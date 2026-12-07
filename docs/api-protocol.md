@@ -1,0 +1,293 @@
+# Pi TV — Hub API and Protocol (v1)
+
+This is the contract between the hub and every client: the native iOS and Android apps, their share targets, `pitvctl` and test tools. Change it only together with:
+
+- the pydantic models in `hub/src/pitv_hub/api/models.py`
+- the JSON fixtures in `protocol/fixtures/`
+- the Swift models in `ios/PiTVKit/Sources/PiTVKit/Protocol/`
+- the Kotlin models in `android/core/src/main/kotlin/…/protocol/`
+
+## 1. Basics
+
+| Item | Value |
+|---|---|
+| Transport | HTTP/1.1 + WebSocket on the LAN. v1: plain `http://` / `ws://` (TLS planned, FR-SEC-07) |
+| Default port | `8765` |
+| Encoding | JSON, UTF-8. Unknown fields MUST be ignored by both sides |
+| API version | Integer `api` = **1**. The hub supports clients with `api` in `[min_client_api, api]` |
+| Auth | `Authorization: Bearer <token>` on every endpoint except `GET /api/v1/info`, `POST /api/v1/pair/start` and `POST /api/v1/pair/confirm` |
+| Source filter | Requests from non-local addresses get `403 forbidden_source` (FR-SEC-05) |
+| Time units | Seconds (float) for media positions; milliseconds (int) for timestamps |
+
+### 1.1 Discovery
+
+- **mDNS service type:** `_pitv._tcp.local.`
+- **Instance name:** hub name (e.g. "Pi TV").
+- **TXT records:**
+
+| Key | Example | Meaning |
+|---|---|---|
+| `id` | `5b6f0c2e-…` | Stable hub id |
+| `api` | `1` | API version |
+| `ver` | `0.3.0` | Hub version |
+
+Clients identify a hub by `id`, not by IP. If the IP changes, they re-resolve.
+
+### 1.2 Errors
+
+HTTP errors and WebSocket acks use the same error object:
+
+```json
+{"error": {"code": "invalid_code", "message": "Wrong code", "details": {"attempts_left": 3}}}
+```
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `unauthorized` | 401 | Missing, invalid or revoked token |
+| `forbidden_source` | 403 | Source address not allowed |
+| `invalid_args` | 422 | Schema validation failed |
+| `unknown_command` | 400 | WS command not recognized |
+| `not_found` | 404 | App, action, device or queue item missing |
+| `unsupported_url` | 422 | No URL found, or a play-only mode with a non-playable URL |
+| `busy` | 409 | Conflicting operation in progress (e.g. same action already running) |
+| `timeout` | 504 | Backend did not complete in time |
+| `invalid_code` | 400 | Wrong pairing code |
+| `expired` | 410 | Pairing session expired |
+| `locked` | 429 | Too many attempts / rate limited |
+| `incompatible_api` | 426 | Client API outside the supported range |
+| `internal` | 500 | Unexpected error (details logged on the hub) |
+
+## 2. HTTP endpoints
+
+### `GET /api/v1/info` (no auth)
+
+```json
+{"id": "5b6f0c2e-…", "name": "Pi TV", "version": "0.3.0", "api": 1, "min_client_api": 1, "tls": false}
+```
+
+### `POST /api/v1/pair/start` (no auth)
+
+Request:
+
+```json
+{"device_name": "Kuba's iPhone", "platform": "ios", "client_api": 1}
+```
+
+Response `200`:
+
+```json
+{"pairing_id": "p_9f3c…", "expires_in": 120, "code_length": 6}
+```
+
+- Side effect: the TV shows the code (FR-TV-07).
+- Rate limit: 3 per minute per source IP. Otherwise `429 locked`.
+- A new start cancels any earlier pending pairing from the same IP.
+
+### `POST /api/v1/pair/confirm` (no auth)
+
+Request:
+
+```json
+{"pairing_id": "p_9f3c…", "code": "482913"}
+```
+
+Response `200`:
+
+```json
+{"device_id": "d_1a2b…", "token": "base64url-32-bytes", "hub": {"id": "…", "name": "Pi TV", "api": 1}}
+```
+
+Errors:
+
+- `400 invalid_code` with `attempts_left`
+- `410 expired`
+- `429 locked`: after 5 wrong codes there is a 60 s lockout. The TV hides the code and shows "Pairing locked".
+
+### `GET /api/v1/state`
+
+Returns the same snapshot as the WebSocket `hello.state` (§3.2).
+
+### `POST /api/v1/play`
+
+Used by share extensions and Shortcuts.
+
+Request:
+
+```json
+{"url": "https://youtu.be/abc?si=x", "mode": "auto", "sponsorblock": null, "start": null, "source": "share-ios"}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `url` | string | May be free text; the first http(s) URL is extracted |
+| `mode` | `auto` \| `now` \| `queue` \| `browser` | Default from config `default_share_mode` |
+| `sponsorblock` | bool \| null | null = config default |
+| `start` | float \| null | Start position in seconds |
+| `source` | string | Free label for logs/toasts (e.g. "share-android", "shortcut") |
+
+Response `202`:
+
+```json
+{"result": "starting", "item_id": "q_77…", "normalized_url": "https://www.youtube.com/watch?v=abc"}
+```
+
+`result` is one of `starting`, `queued` or `opened_in_browser`.
+
+### Apps, actions, devices, system
+
+| Method & path | Body | Response |
+|---|---|---|
+| `GET /api/v1/apps` | — | `{"apps": [App]}` |
+| `POST /api/v1/apps/{id}/launch` | — | `202 {"result": "launched" \| "focused"}` |
+| `POST /api/v1/apps/{id}/close` | — | `202 {}` |
+| `GET /api/v1/actions` | — | `{"actions": [Action]}` |
+| `POST /api/v1/actions/{id}/run` | `{"confirm": true}` if the action needs it | `202 {"run_id": "r_…"}`; result arrives as `evt action_finished` |
+| `GET /api/v1/devices` | — | `{"devices": [{"id", "name", "platform", "paired_at", "last_seen", "is_self"}]}` |
+| `DELETE /api/v1/devices/{id}` | — | `204` |
+| `GET /api/v1/system/status` | — | `SystemStatus` (§3.4) |
+| `POST /api/v1/system/{op}` | `{"confirm": true}` | `202 {}`; `op` ∈ `reboot`, `shutdown`, `restart_hub` |
+| `GET /api/v1/debug/screenshot` | — | `image/png`. Only if `debug.screenshots: true`, else `404` |
+| `GET /api/v1/ws` | — | WebSocket upgrade (§3) |
+
+`App`:
+
+```json
+{"id": "netflix", "title": "Netflix", "icon": "movie", "kind": "web", "running": false}
+```
+
+`Action`:
+
+```json
+{"id": "update-ytdlp", "title": "Update yt-dlp", "icon": "sync", "confirm": false, "output": "toast", "group": null}
+```
+
+## 3. WebSocket
+
+### 3.1 Connection
+
+- **URL:** `ws://<host>:8765/api/v1/ws`.
+- **Auth:** `Authorization: Bearer <token>` header. Clients that cannot set headers MAY use `?token=`; the hub accepts it and logs a warning.
+- **Keepalive:** the client sends `{"t":"ping","ts":<ms>}` every 5 s. The hub answers `{"t":"pong","ts":<echo>,"hub_ts":<ms>}`. The hub closes connections silent for 15 s.
+- **On close** (any reason): the hub releases all keys/buttons held by that connection.
+- **Ordering:** messages on one connection are processed in order. Pointer messages may be coalesced but are never reordered with buttons. A button event flushes pending motion first.
+
+### 3.2 Hub → client
+
+First message after the upgrade:
+
+```json
+{"t": "hello", "hub": {"id": "…", "name": "Pi TV", "version": "0.3.0", "api": 1},
+ "session": "s_…", "device_id": "d_…",
+ "state": {
+   "foreground": {"app": "launcher", "app_id": "pitv-launcher"},
+   "playback": {"status": "idle", "item": null, "position": null, "duration": null,
+                "paused": false, "speed": 1.0, "live": false, "queue": []},
+   "volume": {"level": 45, "muted": false, "sink": {"id": "52", "name": "HDMI"}},
+   "tv": {"power": "on", "active_source": true, "cec_available": true},
+   "mirroring": {"airplay": {"enabled": true, "active": false, "client": null},
+                 "android": {"active": false, "device": null}},
+   "apps_version": 3, "actions_version": 1
+ }}
+```
+
+Events:
+
+```json
+{"t": "evt", "evt": "<name>", "data": {…}}
+```
+
+| Event | `data` |
+|---|---|
+| `playback` | Same shape as `state.playback`. `item` = `{"id","url","title","thumbnail","source"}`. `status` ∈ `idle`, `loading`, `playing`, `paused`, `error`. When `error`: `error` = `{"code","message"}` |
+| `volume` | Same shape as `state.volume` |
+| `foreground` | `{"app": "<apps id>" \| "launcher" \| "mpv" \| "desktop" \| "mirroring" \| "unknown", "app_id": "…"}` |
+| `tv` | Same shape as `state.tv` |
+| `mirroring` | Same shape as `state.mirroring` |
+| `apps_changed` | `{"apps_version": n}`; client refetches `/apps` |
+| `actions_changed` | `{"actions_version": n}`; client refetches `/actions` |
+| `action_finished` | `{"run_id","id","exit_code","duration_ms","output_tail"}` (`output_tail` ≤ 4 KB, only if output mode ≠ none) |
+| `toast` | `{"level": "info" \| "warn" \| "error", "message": "…"}` |
+| `device_revoked` | `{"device_id"}`. If it is the connection's own device, the hub closes with code 4401 right after |
+
+Position updates arrive as `playback` events at 1 Hz while playing.
+
+### 3.3 Client → hub
+
+**Commands** (acknowledged):
+
+```json
+{"t": "cmd", "id": 17, "cmd": "<name>", "args": {…}}
+```
+
+Success:
+
+```json
+{"t": "ack", "id": 17, "ok": true, "result": {…}}
+```
+
+Failure:
+
+```json
+{"t": "ack", "id": 17, "ok": false, "error": {"code": "…", "message": "…"}}
+```
+
+**High-rate input** (not acknowledged):
+
+| Message | Meaning |
+|---|---|
+| `{"t":"m","dx":3.5,"dy":-1.25}` | Pointer move in pixels after client-side acceleration. The hub carries fractions |
+| `{"t":"s","dx":0,"dy":-0.4}` | Scroll in wheel notches (1.0 = one notch; positive dy = content moves up). Hub emits hi-res wheel events (×120) |
+| `{"t":"b","b":"left","a":"down"}` | Pointer button: `b` ∈ `left`, `right`, `middle`; `a` ∈ `down`, `up`, `click`, `double` |
+
+Rate limits per connection:
+
+- `m`/`s`: 250 msg/s. Excess is coalesced; no error.
+- Commands: 50/s. Excess gets `locked`.
+
+### 3.4 Command catalog
+
+| `cmd` | `args` | `result` |
+|---|---|---|
+| `key` | `{"key": "up", "action": "tap"}` or `{"combo": "ctrl+l"}`. Named keys: `up down left right ok back menu playpause enter esc backspace tab space delete home_key end page_up page_down f1…f12`. `action` ∈ `tap` (default), `down`, `up` | `{}` |
+| `text` | `{"text": "zażółć gęślą jaźń"}` (≤4096 bytes) | `{}` |
+| `nav` | `{"to": "home" \| "desktop" \| "tv"}` | `{"foreground": "…"}` |
+| `play` | Same as `POST /api/v1/play` body | Same as its response |
+| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "speed" \| "next" \| "subtitles" \| "audio_track", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `speed`: 0.25–3.0 | `{}` |
+| `queue` | `{"op": "list" \| "remove" \| "clear" \| "move", "item_id": "…", "index": 2}` | `{"queue": [Item]}` |
+| `volume` | `{"op": "set" \| "step" \| "mute" \| "unmute" \| "toggle_mute", "value": 50}`. `step` value ± percent, default 5 | `{"level", "muted"}` |
+| `audio_output` | `{"op": "list" \| "set", "sink_id": "…"}` | `{"sinks": [{"id", "name", "default"}]}` |
+| `launch` | `{"app": "netflix"}` | `{"result": "launched" \| "focused"}` |
+| `close_app` | `{"app": "netflix"}` | `{}` |
+| `action` | `{"id": "update-ytdlp", "confirm": true}` | `{"run_id": "r_…"}` |
+| `action_cancel` | `{"run_id": "r_…"}` | `{}` |
+| `tv` | `{"op": "wake" \| "standby" \| "activate_input" \| "status"}` | `state.tv` |
+| `mirror` | `{"op": "airplay_enable" \| "airplay_disable" \| "status"}` | `state.mirroring` |
+| `mirror` | `{"op": "android_pair", "host": "192.168.1.23", "port": 37123, "code": "123456"}` | `{"paired": true}` |
+| `mirror` | `{"op": "android_start", "host": "192.168.1.23", "port": 40111}` / `{"op": "android_stop"}` | `state.mirroring` |
+| `system` | `{"op": "status"}` | `SystemStatus` |
+| `system` | `{"op": "reboot" \| "shutdown" \| "restart_hub", "confirm": true}` | `{}` |
+
+`SystemStatus`:
+
+```json
+{"hub_version": "0.3.0", "uptime_s": 86400, "ips": ["192.168.1.40"], "wifi": {"ssid": "home", "signal_dbm": -55},
+ "cpu_temp_c": 52.1, "load": [0.21, 0.30, 0.28], "mem": {"total_mb": 8048, "used_mb": 1210},
+ "disk": {"free_gb": 41.2}, "throttled": "0x0",
+ "versions": {"mpv": "0.40.0", "yt_dlp": "2026.11.30", "deno": "2.5.6"},
+ "display": {"mode": "1920x1080@60"}}
+```
+
+## 4. Versioning rules
+
+- Adding optional fields, events or commands does **not** bump `api`.
+- Removing or renaming anything, or changing semantics, bumps `api` and `min_client_api` as needed.
+- Clients MUST ignore unknown events and fields. On an unknown `cmd` the hub replies `unknown_command`.
+- The app compares `api` from `/info` with its own supported range and shows "Update the app" or "Update the hub" (NFR-MAINT-03).
+
+## 5. Shared fixtures
+
+`protocol/fixtures/` holds one JSON file per message type: `hello.json`, `evt_playback_playing.json`, `cmd_key_up.json`, `ack_error_invalid_code.json`, and so on.
+
+- Python tests validate each fixture against the pydantic models.
+- Swift (`PiTVKit`) and Kotlin (`:core`) tests decode and re-encode each fixture.
+- A fixture change that breaks any of the three fails the tests.

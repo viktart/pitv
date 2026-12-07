@@ -1,0 +1,202 @@
+# Pi TV — Architecture Decision Records
+
+Status values: **Accepted** · **Pending spike** (to be confirmed or changed by the named spike story) · **Superseded**.
+
+When a spike finishes, record its findings under the ADR (date, setup, measurements, outcome) and update its status. Add new ADRs at the end; don't renumber.
+
+---
+
+## ADR-001 — Stay on Raspberry Pi OS's default labwc Wayland session
+
+**Status:** Accepted
+
+**Context.** Several tools (KDE Connect remote input, Flex Launcher's author's recommendation, older VNC servers) prefer X11. Plasma Bigscreen would replace the desktop entirely. The owner wants the stock Pi OS desktop to stay as it is.
+
+**Decision.** Everything must work in the default labwc Wayland session. No component may require X11, another compositor or another desktop environment.
+
+**Consequences.**
+
+- Remote input uses kernel uinput plus the Wayland virtual-keyboard protocol (`wtype`), not KDE Connect (ADR-005).
+- Window control uses wlr protocols (`wlrctl`) or labwc keybinds (ADR-010).
+- Flex Launcher on Wayland is less tested, so it gets a spike and a fallback (ADR-003).
+
+## ADR-002 — Native playback with mpv + yt-dlp; 1080p H.264 by default
+
+**Status:** Accepted (tuning pending spike E04-S01)
+
+**Context.** YouTube in a browser struggles on the Pi 5. The Pi 5 hardware-decodes only HEVC; H.264, VP9 and AV1 are decoded on the CPU. yt-dlp needs Deno and yt-dlp-ejs for YouTube.
+
+**Decision.**
+
+- Play handed-off URLs in mpv, spawned per session, with yt-dlp as the extractor.
+- Default format: ≤1080p, preferring avc1 → vp9 → av01.
+- Install `yt-dlp[default]` with `uv tool`, plus Deno, and auto-update daily.
+
+**Consequences.**
+
+- Fast startup, no browser overhead, ad-free streams.
+- YouTube breakages need yt-dlp updates (handled automatically).
+- 4K YouTube is out of scope by default but configurable.
+
+**Spike E04-S01 findings:** _to be filled_ (VO choice, hwdec setting, frame drops per codec/fps/speed, CPU %, startup time).
+
+## ADR-003 — Flex Launcher as the TV launcher; GTK4 launcher as contingency
+
+**Status:** Pending spike E06-S01
+
+**Context.**
+
+- We need a lightweight native 10-foot launcher that runs on labwc.
+- Flex Launcher (SDL2) supports both X11 and Wayland, ships arm64 packages, navigates with arrows/Enter and runs arbitrary commands per tile. Its author recommends X11.
+- Plasma Bigscreen needs KDE, and Pegasus is game-focused, so both are rejected.
+
+**Decision.**
+
+- Use Flex Launcher, with its config generated from `apps.yaml`.
+- If the spike shows blocking issues on labwc, build `pitv-launcher` (GTK4/PyGObject, same `apps.yaml`), as specified in E06-S08. Blocking issues are: no reliable full-screen, broken keyboard navigation, focus problems returning from apps, or >80 MB RSS.
+
+**Spike E06-S01 findings:** _to be filled_.
+
+## ADR-004 — Hub implemented in Python (asyncio + FastAPI)
+
+**Status:** Accepted
+
+**Context.** The hub coordinates subprocesses, Unix-socket IPC, uinput and a small HTTP/WS API. yt-dlp is a Python library, and its extractors can classify URLs in-process.
+
+**Decision.**
+
+- Python 3.13 (Debian 13 default), managed with `uv`.
+- FastAPI + uvicorn, pydantic v2, python-evdev, Typer for the CLI.
+- mypy `--strict` and ruff.
+
+**Consequences.**
+
+- Fast iteration and direct yt-dlp integration.
+- Performance is ample for LAN control rates.
+- python-evdev is Linux-only, so it is imported only by the real uinput backend; fakes work on macOS.
+
+## ADR-005 — Input via uinput (keys, pointer) + wtype (Unicode text)
+
+**Status:** Pending spike E05-S01
+
+**Context.**
+
+- uinput devices are seen by libinput like real hardware and work in any compositor without permission prompts.
+- uinput can't type arbitrary Unicode independent of the keyboard layout (e.g. Polish diacritics).
+- `wtype` uses `zwp_virtual_keyboard_v1` with a custom keymap, which labwc supports (Pi OS uses an on-screen keyboard with it).
+
+**Decision.**
+
+- Keys and pointer go through python-evdev uinput devices.
+- Text strings go through `wtype`.
+- Fallback for text if wtype fails: clipboard (`wl-copy`) + paste shortcut.
+
+**Spike E05-S01 findings:** _to be filled_ (device visibility, latency, Unicode in Brave/terminal, libinput acceleration on the virtual pointer, labwc per-device config).
+
+## ADR-006 — Mobile: two native apps (Swift/SwiftUI and Kotlin/Jetpack Compose)
+
+**Status:** Accepted (revised: Flutter dropped at the owner's request)
+
+**Context.**
+
+- The owner wants native apps for iOS and Android, not a web UI and not a cross-platform framework.
+- Share targets must run inside the source app (iOS Share Extension, Android translucent activity) and must read the pairing token.
+- The owner already has an iOS/Android toolchain on the Mac (Xcode, Android Studio, Gradle).
+
+**Decision.**
+
+- **iOS:** Swift + SwiftUI (iOS 17+, Observation framework), Network framework `NWBrowser` for discovery, `URLSessionWebSocketTask` for the WebSocket. The Xcode project is generated from `ios/project.yml` with XcodeGen, so Claude Code can change targets without editing `.pbxproj` files. A local Swift package **`PiTVKit`** holds:
+  - protocol models
+  - hub client
+  - discovery
+  - secure store (Keychain access group + App Group)
+  - URL extraction
+
+  Both the app and the `PiTVShare` extension use it.
+- **Android:** Kotlin + Jetpack Compose (Material 3, API 29+), `NsdManager` for discovery, OkHttp for HTTP and WebSocket, kotlinx.serialization, coroutines/Flow. The module **`:core`** holds the same responsibilities as `PiTVKit`. It is used by `:app`, including `ShareActivity`.
+- **No shared code** between the platforms. Consistency comes from `api-protocol.md`, the shared `protocol/fixtures/`, and the same acceptance criteria applied to both (E09–E11).
+- Kotlin Multiplatform for the core was considered and rejected for v1: it adds build complexity, and the shared surface (models + client) is small.
+
+**Consequences.**
+
+- Two codebases, so features are built twice. To get a working app sooner, the lead platform (OQ-01) is built first (M2a), then the second (M2b).
+- Each platform gets first-class native features: App Intents on iOS; volume-key handling and media notifications on Android.
+- iOS builds need the owner's Mac. Free provisioning means reinstalling every 7 days.
+
+## ADR-007 — Discovery via mDNS `_pitv._tcp`
+
+**Status:** Accepted
+
+**Decision.**
+
+- On the Pi, publish with a static Avahi service file (Avahi already runs on Pi OS; this avoids two mDNS responders).
+- In fake mode on a Mac/Linux dev machine, publish with python-zeroconf.
+- TXT: `id`, `api`, `ver`.
+- The apps use `NWBrowser` (iOS) and `NsdManager` (Android), with manual host:port as fallback.
+
+## ADR-008 — LAN-only security with on-TV pairing codes and bearer tokens
+
+**Status:** Accepted (TLS pinning deferred to E14-S02)
+
+**Decision.**
+
+- Source-IP filter to local networks.
+- 6-digit pairing code shown on the TV (120 s, 5 attempts, 60 s lockout).
+- 256-bit bearer tokens, stored hashed on the hub and in secure storage on phones.
+- No arbitrary-command endpoint.
+- v1 runs plain HTTP/WS on the LAN.
+
+**Consequences.**
+
+- A device on the LAN that sniffs traffic could capture a token. Accepted for v1 on a trusted home network.
+- TLS with a certificate fingerprint pinned at pairing is planned.
+
+## ADR-009 — Brave as default browser; per-tile browser for DRM
+
+**Status:** Pending spike E13-S02
+
+**Context.**
+
+- The owner wants Brave for its built-in ad blocking.
+- Widevine DRM on Linux arm64 is available in Chrome and the Pi's Chromium. Brave arm64 DRM is unverified.
+- Netflix limits Linux browsers to about 720p.
+
+**Decision.**
+
+- Brave is the system default browser (`x-scheme-handler/http(s)`).
+- Each web tile may name a different browser, from the `browser.browsers` map in `config.yaml`.
+
+**Spike E13-S02 findings:** _to be filled_ (Bitmovin DRM test + at least one real service per browser, max resolution).
+
+## ADR-010 — Window management on labwc via wlrctl, keybind fallback
+
+**Status:** Pending spike E06-S01
+
+**Context.** labwc has no IPC or D-Bus control. It implements wlr-foreign-toplevel-management, which taskbars use to list, focus and minimize windows.
+
+**Decision.**
+
+- `WindowBackend` uses `wlrctl toplevel …`.
+- If a needed operation is missing (e.g. setting full-screen), use labwc keybinds in a marked `rc.xml` block, triggered via the uinput keyboard.
+
+**Spike findings:** _to be filled_ (app_ids for each app, which operations work, timings for Home ≤1 s).
+
+## ADR-011 — Fake backends and shared protocol fixtures
+
+**Status:** Accepted
+
+**Decision.**
+
+- Every backend has a fake. `pitv-hub --fake` runs on macOS/Linux, advertises over zeroconf and simulates playback, so the app can be built without the Pi.
+- `protocol/fixtures/*.json` are validated by the Python, Swift (`PiTVKit`) and Kotlin (`:core`) test suites.
+
+## ADR-012 — On-TV overlay via a GTK4 layer-shell helper
+
+**Status:** Pending spike E06-S07
+
+**Context.** The pairing code (Must), volume bar, loading and toasts must appear above full-screen apps. Flex Launcher can't show dynamic text. mpv's OSD exists only while mpv runs.
+
+**Decision.**
+
+- `pitv-overlay` is a persistent Python + GTK4 + gtk4-layer-shell process on the `overlay` layer, without keyboard focus. It is controlled by the hub over a Unix socket (JSON lines).
+- Fallback if layer-shell isn't usable: `notify-send` for toasts, plus a small undecorated always-on-top window for the pairing code.

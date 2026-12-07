@@ -1,0 +1,87 @@
+# E07 — System controls (volume, CEC, power, status)
+
+**Milestone:** M1 · **Depends on:** E02, E06-S07 (overlay for volume HUD) · **Status:** Todo
+**Requirements:** FR-CTRL-01, FR-CTRL-03…08, FR-PLAY-15, FR-INPUT-07
+
+## Goal
+
+Volume, audio output, TV power/input, Pi power and system status are controllable through the hub API.
+
+## Stories
+
+### E07-S01 — Audio backend (PipeWire via wpctl)
+
+Acceptance criteria:
+
+- [ ] `backends/wpctl.py`:
+  - get/set/step volume (0–100 %, capped at 100) and mute on `@DEFAULT_AUDIO_SINK@`
+  - list sinks with ids and names; set default sink
+  - `[fake]` (parser tests on captured `wpctl` output), `[device]`
+- [ ] WS `volume` and `audio_output` commands work. `evt volume` is emitted after commands and when an external change is detected (1 Hz poll while clients are connected). `[fake]`, `[device]`
+- [ ] Each change shows the overlay volume bar for 1.5 s. `[manual]`
+
+### E07-S02 — Spike: CEC on the owner's TV
+
+Acceptance criteria:
+
+- [ ] Which `/dev/cecN` matches the connected HDMI port is identified. The installer/hub auto-detects it (connected connector in `/sys/class/drm/*/status` ↔ cec device). `[device]`
+- [ ] Tested and recorded for the owner's TV:
+  - `--playback --osd-name "Pi TV"` registration
+  - power status query
+  - `--image-view-on` (wake)
+  - `--active-source`
+  - `--standby`
+  - whether remote key presses arrive (`cec-ctl -M`)
+  - `[device]`
+- [ ] Results recorded in this epic's notes (answers OQ-02).
+
+### E07-S03 — CEC backend and TV commands
+
+Acceptance criteria:
+
+- [ ] `backends/cec.py` registers as a playback device at hub start and implements `power_status`, `wake`, `standby` and `make_active_source`. Every call has a 3 s timeout. `[fake]`, `[device]`
+- [ ] WS `tv` command and `state.tv`. `cec_available=false` is reported gracefully when there is no device or the TV doesn't respond. `[fake]`
+- [ ] `wake` followed by `make_active_source` switches the TV from another input to the Pi within 5 s (TV-dependent; record the result). `[device]`
+
+### E07-S04 — Could: TV remote passthrough
+
+Acceptance criteria:
+
+- [ ] TV remote arrows/OK/Back/Play reach the Pi, either through kernel RC passthrough or by translating `cec-ctl -M` user-control events into uinput keys. They navigate the launcher and control mpv. `[device]`, `[manual]`
+- [ ] Can be disabled in config. Off by default if it conflicts with the TV's own menus.
+
+### E07-S05 — Power actions
+
+Acceptance criteria:
+
+- [ ] `system` ops `reboot`, `shutdown` and `restart_hub` require `confirm: true`. Without it the hub returns `invalid_args`. `[fake]`
+- [ ] Reboot/shutdown use `systemctl reboot|poweroff` as the logged-in user, without sudo; whether polkit allows it on Pi OS is verified and recorded. The hub notifies clients with a toast before acting. `[device]` (ask the user before testing)
+- [ ] A "sleep" convenience action pauses playback and sends TV standby. `[device]`
+
+### E07-S06 — System status
+
+Acceptance criteria:
+
+- [ ] `system status` returns the `SystemStatus` shape:
+  - IPs, Wi-Fi SSID/signal (NetworkManager `nmcli` or `iw`)
+  - CPU temperature, load, memory, disk free
+  - `vcgencmd get_throttled`
+  - versions (hub, mpv, yt-dlp, Deno), display mode
+  - `[fake]` (parsers), `[device]`
+- [ ] Collection takes ≤500 ms and is cached for 5 s. `[device]`
+
+### E07-S07 — Could: display mode switch
+
+Acceptance criteria:
+
+- [ ] `wlr-randr` lists modes. A `display` command switches between 1920x1080@60 and 3840x2160@60, and reverts automatically after 15 s unless confirmed. `[device]`, `[manual]`
+
+### E07-S08 — Could: CEC volume target
+
+Acceptance criteria:
+
+- [ ] With `tv.volume_target: cec`, volume step/mute are sent as CEC user-control presses to the TV/AVR. Behavior on the owner's TV is recorded. `[device]`
+
+## Implementation notes
+
+_(append here)_

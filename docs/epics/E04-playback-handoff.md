@@ -1,0 +1,145 @@
+# E04 — Video handoff & playback
+
+**Milestone:** M1 · **Depends on:** E01, E02 · **Status:** Todo
+**Requirements:** FR-PLAY-01…15, FR-INPUT-02, FR-TV-06, FR-SHARE-05, NFR-PERF-03, NFR-PERF-04
+
+## Goal
+
+A URL sent to the hub plays full-screen in mpv at TV resolution, smoothly, with remote control and live now-playing state. It returns to the previous screen when done.
+
+## Stories
+
+### E04-S01 — Spike: mpv/yt-dlp baseline on Pi 5
+
+As the developer, I want measured settings before writing the player backend.
+
+Acceptance criteria:
+
+- [ ] Test matrix on the Pi with a 1080p30 and a 1080p60 YouTube video:
+  - codecs avc1 / vp9 / av01
+  - speeds 1.0× / 1.25×
+  - VO `gpu-next` / `gpu` / `dmabuf-wayland`
+- [ ] Recorded per cell:
+  - `frame-drop-count` + `decoder-frame-drop-count` over 60 s
+  - average CPU %
+  - time from start to first frame
+  - `[device]`
+- [ ] HEVC hardware decode verified on a local HEVC file; the working `hwdec` value is recorded. `[device]`
+- [ ] Findings and the chosen `mpv.conf` values are written under ADR-002. The chosen config meets NFR-PERF-04 for avc1 1080p30/60 at 1.0× and 1.25×, or the gap is documented and agreed with the owner. `[device]`
+
+### E04-S02 — mpv configuration package
+
+Acceptance criteria:
+
+- [ ] `pi/mpv/mpv.conf`: values from S01, plus `fs`, `force-window=immediate`, `keep-open=no`, `stop-screensaver=yes`, a TV-sized OSD (font ≥40 px at 1080p), `osd-on-seek=msg-bar`. `[device]`
+- [ ] `pi/mpv/input.conf` implements FR-INPUT-02: Left/Right ±`seek_step_s`, Enter/Space toggle pause, Esc quit, Up/Down show progress. `[device]`
+- [ ] Installer `mpv` step copies these to `~/.config/mpv/`. `[device]`
+- [ ] With the remote keys from E05, D-pad behavior in mpv matches FR-INPUT-02. `[manual]`
+
+### E04-S03 — Player backend (mpv JSON IPC)
+
+Acceptance criteria:
+
+- [ ] `backends/mpv.py`:
+  - spawns mpv with `--input-ipc-server=$XDG_RUNTIME_DIR/pitv/mpv.sock`, `--ytdl-format=<built string>` and `--script-opts=ytdl_hook-ytdl_path=<yt-dlp path>`
+  - connects to the socket with retry
+  - sends commands with `request_id` and awaits replies
+  - `[fake]` (unit tests with a mock socket server), `[device]`
+- [ ] Observes `time-pos`, `duration`, `pause`, `speed`, `media-title`, `playlist`, `playlist-pos`, `eof-reached`, `demuxer-via-network` and `idle-active`. Subscribes to `log-message` at level `warn`. `[fake]`
+- [ ] Detects process exit (normal, error or crash) and emits `ended(reason)`. A crash never takes down the hub (NFR-REL-01). `[fake]`
+- [ ] The format string builder turns `max_height` + `codec_preference` + TV output height into the string in `architecture.md` §5.2 (unit tests cover each preference order). `[fake]`
+
+### E04-S04 — URL router
+
+Acceptance criteria:
+
+- [ ] Implements `architecture.md` §5.1. A fixture list of ≥30 URLs with expected normalized URL and class passes. It covers:
+  - YouTube watch / youtu.be / Shorts / live / music / playlist / `&list=` with `playlist_behavior`
+  - `t=` preservation and tracking parameter stripping
+  - Vimeo
+  - direct mp4/m3u8
+  - text with a URL embedded in a sentence
+  - a non-video article → browser
+  - garbage → `unsupported_url`
+  - `[fake]`
+- [ ] Classification uses in-process `yt_dlp` extractors (excluding Generic) without any network access, in ≤50 ms per URL on the Pi. `[device]`
+
+### E04-S05 — Play endpoint and command
+
+Acceptance criteria:
+
+- [ ] `POST /api/v1/play` and WS `play` behave as in `api-protocol.md`, with modes auto/now/queue/browser and the default mode from config. `[fake]`
+- [ ] The TV shows "Loading…" ≤500 ms after the request, via mpv's immediate window + OSD or `pitv-overlay`. `[device]`
+- [ ] `browser` mode (and `auto` for non-playable URLs) opens the URL in the default browser from `config.browser`. `[device]`
+- [ ] A toast "Received from <device name>" appears on the TV (if the overlay is available). `[device]`
+- [ ] Share → first frame meets NFR-PERF-03 (`tools/perf/share_to_frame.py`). `[device]`
+
+### E04-S06 — Now-playing state
+
+Acceptance criteria:
+
+- [ ] `evt playback` matches the protocol:
+  - `status` transitions loading → playing ⇄ paused → idle, or error
+  - position at 1 Hz while playing; other changes immediately
+  - `[fake]`
+- [ ] Title and thumbnail come from YouTube oEmbed (one HTTP call, 2 s timeout, cached per URL), falling back to mpv `media-title`. `[fake]` (mock HTTP)
+- [ ] Live streams report `live: true` and `duration: null`. `[device]`
+
+### E04-S07 — Playback controls and queue
+
+Acceptance criteria:
+
+- [ ] WS `playback` ops toggle/play/pause/stop/seek/seek_to/speed/next work. Speed is clamped to 0.25–3.0, and pitch correction stays on (mpv default scaletempo2). `[fake]`, `[device]`
+- [ ] WS `queue` ops list/remove/clear/move map to the mpv playlist. "Add to queue" appends. When the last item ends, mpv exits and the previous window is visible (FR-PLAY-06, FR-TV-06). `[fake]`, `[device]`
+- [ ] `nav home` with `home_behavior: stop` stops playback. With `background`, the video keeps playing behind the launcher with audio, and the phone can still control it. `[device]`
+
+### E04-S08 — Errors and yt-dlp auto-repair
+
+Acceptance criteria:
+
+- [ ] An extraction failure (detected from `log-message`/exit status) makes the hub run the yt-dlp update once (rate limit: once per 6 h) and retry the same URL once. `[fake]` (simulated failure)
+- [ ] On a final failure:
+  - the TV overlay shows a readable error for 5 s
+  - `evt playback` has `status: error` with a code/message
+  - an HTTP `/play` caller still got its 202; the error arrives as an event and a toast
+  - `[fake]`, `[manual]`
+- [ ] A network loss during playback shows mpv's buffering state and doesn't crash; status is reported as `loading`. `[device]`
+
+### E04-S09 — Interim share path (no app yet)
+
+As the owner, I want to share from Brave on my phones before the native app exists (FR-SHARE-05).
+
+Acceptance criteria:
+
+- [ ] `docs/interim-share.md` gives step-by-step instructions:
+  - **iOS Shortcut:** accepts URLs/text from the Share Sheet → Get Contents of URL (POST `http://pitv.local:8765/api/v1/play`, JSON body, `Authorization: Bearer <token>`) → Show Notification.
+  - **Android HTTP Shortcuts:** "Send to Pi TV" share target with the same request.
+  - Token from `pitvctl devices add --name "iPhone Shortcut"`.
+  - Optional: remote-control shortcuts calling `pitvctl` commands, e.g. via KDE Connect "Run command" buttons for Home/Back/Play.
+- [ ] Sharing from Brave on iOS and on Android plays on the TV. `[phone]`
+
+### E04-S10 — Wake TV on play
+
+Acceptance criteria:
+
+- [ ] When `tv.wake_on_play` is true and CEC reports the TV off or another input active, play first wakes the TV and makes the Pi the active source (E07-S03), then starts playback. `[device]`
+- [ ] If CEC is unavailable, playback proceeds and a debug-level log notes it. `[fake]`
+
+### E04-S11 — SponsorBlock
+
+Acceptance criteria:
+
+- [ ] A SponsorBlock mpv script is chosen (prefer a Lua + curl variant with no extra runtime), installed by the `mpv` step, and configured from `playback.sponsorblock`. The choice is recorded in ADR-002 notes. `[device]`
+- [ ] The per-request `sponsorblock` flag overrides the config default, passed via `--script-opts`. `[fake]`
+- [ ] A video with known sponsor segments skips them and shows an OSD message "Skipped sponsor". `[manual]`
+
+### E04-S12 — Could: subtitles, audio tracks, resume
+
+Acceptance criteria:
+
+- [ ] `playback` ops `subtitles` (cycle/off) and `audio_track` (next) work. `[device]`
+- [ ] Optional resume: the position per normalized URL is stored on stop (if >60 s in and >60 s from the end) and offered via a `resume_from` field in `evt playback`. `[fake]`
+
+## Implementation notes
+
+_(append here)_

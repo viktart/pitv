@@ -1,0 +1,82 @@
+# E14 — Hardening, packaging & release
+
+**Milestone:** M4 · **Depends on:** all previous epics · **Status:** Todo
+**Requirements:** FR-SEC-07, FR-OPS-02, FR-OPS-07, NFR-PERF-01…07, NFR-REL-01…03, NFR-SEC-01, NFR-PRIV-01
+
+## Goal
+
+v1 is measurably fast and reliable, reviewed for security, removable, and documented for daily use.
+
+## Stories
+
+### E14-S01 — Security review
+
+Acceptance criteria:
+
+- [ ] Automated test enumerates every FastAPI route and asserts that each non-exempt route returns 401 without a token. `[fake]`
+- [ ] Source-IP filter, rate limits, lockout and revocation are covered by tests (re-run). `[fake]`
+- [ ] No subprocess call uses `shell=True` except the user-configured `shell:` actions (grep test). All subprocess argv are lists. `[fake]`
+- [ ] Log redaction test passes. `devices.json` and `admin.token` have mode 0600 on the device. `[fake]`, `[device]`
+- [ ] Dependency audit (`pip-audit`; Swift packages in `Package.resolved`; Gradle dependencies via the version catalog and `./gradlew dependencyUpdates` or an equivalent check) with findings triaged in notes. `[fake]`
+- [ ] Network check: the hub sends nothing outbound except yt-dlp/mpv content fetches, oEmbed, SponsorBlock and update sources (NFR-PRIV-01). Checked by reviewing code paths and a 10-minute `ss`/`nethogs` capture. `[device]`
+
+### E14-S02 — TLS with pinned certificate (Should)
+
+Acceptance criteria:
+
+- [ ] The installer generates a self-signed certificate (ECDSA P-256, 10 years). The hub serves HTTPS/WSS on the same port.
+- [ ] `/info` exposes `tls: true` and the certificate's SHA-256 fingerprint.
+- [ ] Pairing over the existing channel stores the fingerprint. The app and share extensions pin it, and a mismatch is a hard error with a re-pair prompt. `[fake]`, `[phone]`
+- [ ] The migration path for already-paired devices is documented, and `api` is bumped if needed.
+
+### E14-S03 — Performance verification
+
+Acceptance criteria:
+
+- [ ] Run every script in `testing.md` §4 on the device. Record the results in the §6 table with date and commit. Each NFR-PERF item is met, or the deviation is explicitly accepted by the owner and noted. `[device]`
+- [ ] 24-hour soak test (hub + periodic synthetic commands + hourly playback): no crash, <20% RSS growth. A 7-day run is optional (NFR-REL-03). `[device]`
+
+### E14-S04 — Uninstall
+
+Acceptance criteria:
+
+- [ ] `pi/uninstall.sh` removes:
+  - units and timers
+  - marker blocks in labwc files
+  - udev rule, modules-load entry, Avahi service
+  - generated configs (asks before deleting `~/.config/pitv`)
+  - optionally the apt packages the installer added (`--purge-packages`)
+  - `[device]`
+- [ ] After uninstall + reboot, the Pi boots to the normal desktop with no Pi TV processes. `[device]`
+
+### E14-S05 — Could: self-update
+
+Acceptance criteria:
+
+- [ ] `pitvctl self-update`:
+  - pulls `~/pitv` (if it's a git checkout), runs `install.sh`, restarts
+  - runs `doctor`; on failure, checks out the previous commit and reinstalls
+  - `[device]`
+
+### E14-S06 — User guide and release
+
+Acceptance criteria:
+
+- [ ] `docs/user-guide.md`:
+  - setup summary
+  - daily use (share, remote, trackpad, Home/Desktop, mirroring)
+  - pairing new phones
+  - known limits (720p Netflix, DRM black when mirroring, yt-dlp breakages)
+  - troubleshooting (doctor output, common fixes)
+- [ ] Versioning: hub and app follow semver, and the API version is documented. A `CHANGELOG.md` lists v1.0.0.
+- [ ] Owner sign-off on the manual checklists in `testing.md` §5. `[manual]`
+
+### E14-S07 — Could: config backup and restore
+
+Acceptance criteria:
+
+- [ ] `pitvctl backup` writes a tarball of `~/.config/pitv` (and optionally `devices.json`). `pitvctl restore <file>` validates the tarball before applying it. `[device]`
+
+## Implementation notes
+
+_(append here)_

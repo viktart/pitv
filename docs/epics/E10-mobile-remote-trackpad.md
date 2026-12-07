@@ -1,0 +1,133 @@
+# E10 — Mobile remote, now playing, trackpad & keyboard
+
+**Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** Todo
+**Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01…06, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
+
+## Goal
+
+The everyday screens: an Apple TV-style remote with a now-playing card, a fluid trackpad with a Unicode keyboard, the Apps and Actions screens, and Settings. They are built natively in SwiftUI (iOS) and Jetpack Compose (Android) on top of each platform's core layer from E09.
+
+Platform tracking works as in E09: unmarked criteria apply to both apps, **[iOS]**/**[Android]** criteria to one. Tick each platform in the story's status line.
+
+## Stories
+
+### E10-S01 — Remote screen
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Layout, top to bottom:
+  - Now Playing card (S02, collapsed when idle)
+  - D-pad
+  - row Back · Home · Desktop
+  - transport row −10 s · Play/Pause · +10 s
+  - speed chips 1.0 · 1.25 · 1.5 · 2.0
+  - volume − · mute · +
+  - `[fake]`
+- [ ] D-pad offers two modes, chosen in Settings:
+  - **buttons:** four arrows + center OK
+  - **touch surface** (Siri Remote-like): swipe = arrow (repeats while held past an edge), tap = OK
+  - `[phone]`
+- [ ] Every press sends the matching `key`/`nav`/`playback`/`volume` command and gives haptic feedback (toggleable). The D-pad is ≥1/3 of screen width (NFR-UX-01). `[fake]`, `[phone]`
+- [ ] Button → key emitted ≤100 ms p95 on 5 GHz Wi-Fi (NFR-PERF-01, measured with `tools/perf/latency.py` plus in-app timestamps). `[device]`
+
+### E10-S02 — Now Playing card
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Shows thumbnail, title, a progress scrubber (seeks on release via `seek_to`), elapsed/remaining time, a live badge, a Stop button, and the queue count. `[fake]`
+- [ ] Expands to a queue sheet with remove and clear (and reorder, if `move` is implemented). `[fake]`
+- [ ] Updates smoothly between 1 Hz events by interpolating position while playing. `[fake]`
+
+### E10-S03 — Trackpad surface
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Gestures (FR-INPUT-03):
+  - one-finger move
+  - tap = left click
+  - two-finger tap = right click
+  - two-finger pan = scroll, with optional inertia
+  - long-press then move = drag
+  - `[phone]`
+- [ ] Client-side acceleration curve adjustable by sensitivity. Natural scrolling toggle. Scroll speed slider (FR-INPUT-06). `[fake]`
+- [ ] Sends coalesced `m`/`s` messages at 60–120 Hz. A 2-minute pointer session shows no visible stutter on the TV (NFR-PERF-02). `[phone]`, `[manual]`
+- [ ] Optional keep-screen-awake while on this tab (FR-APP-08). `[phone]`
+
+### E10-S04 — Keyboard
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Keyboard button opens the native keyboard. Two modes:
+  - **Live:** each insertion is sent as `text`, each deletion as `key backspace`
+  - **Compose:** type, then Send
+  - `[fake]`
+- [ ] Special keys row: Esc, Tab, ←, →, ↑, ↓, Enter, Backspace, Ctrl+L, Ctrl+T, Ctrl+W, Alt+←, F11. `[fake]`
+- [ ] "zażółć gęślą jaźń" and an emoji typed on the phone appear exactly in Brave on the TV. `[device]`, `[phone]`
+
+### E10-S05 — Apps screen
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Grid of apps from `/apps`, with icons (**[Android]** Material Symbols; **[iOS]** mapped to SF Symbols, see `architecture.md` §9) and running indicators. Tap launches; long-press shows Close (FR-APPS-03). `[fake]`
+- [ ] Refreshes on `apps_changed`. `[fake]`
+
+### E10-S06 — Actions screen
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Grid of actions (grouped if `group` is set) with a confirmation dialog for `confirm: true`. Shows a spinner while running. `[fake]`
+- [ ] When `action_finished` arrives: output `toast` → snackbar; output `sheet` → bottom sheet with a monospace output tail and the exit code (FR-ACT-02). `[fake]`
+
+### E10-S07 — Settings
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Hubs: rename locally, forget, re-pair, and paired devices list with revoke (FR-SEC-04). `[fake]`
+- [ ] Input: D-pad mode, sensitivity, scroll speed, natural scroll, haptics, keep awake. `[fake]`
+- [ ] Playback: default share mode (auto/now/queue/browser, stored in the shared prefs used by the extensions), SponsorBlock default. `[fake]`
+- [ ] TV and audio: audio output picker (FR-CTRL-03), TV on/standby/switch input (FR-CTRL-04), AirPlay receiver toggle (from E12). `[fake]`
+- [ ] System: status view from `system status` (FR-CTRL-06); Restart hub / Reboot / Shut down with confirmation (FR-CTRL-05); about (app + hub versions). `[fake]`
+
+### E10-S08 — Android hardware volume buttons
+
+Platform status: Android ☐
+
+Acceptance criteria:
+
+- [ ] **[Android]** While the app is in the foreground and connected, the phone's volume keys (intercepted in the activity's key handling) send `volume step ±5` instead of changing phone volume (FR-CTRL-02). This can be turned off in Settings. `[phone]`
+
+### E10-S09 — Accessibility and polish
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] All controls have accessibility labels (**[iOS]** VoiceOver; **[Android]** TalkBack content descriptions). Large text works on all screens. Dark-first theme (FR-APP-07). `[fake]` (UI tests), `[phone]`
+- [ ] UI tests (**[iOS]** XCUITest or ViewInspector-style view tests; **[Android]** Compose UI tests) cover Remote, Trackpad, Apps, Actions and Settings in the connected, reconnecting and offline states. `[fake]`
+
+### E10-S10 — Could: Android media notification, iOS Shortcuts actions
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] **[Android]** While connected and something is playing, an ongoing media-style notification offers play/pause and ±10 s (FR-APP-09). `[phone]`
+- [ ] **[iOS]** App Intents "Send URL to Pi TV", "Play/Pause Pi TV" and "Pi TV Home", usable from Shortcuts/Siri (FR-APP-10). `[phone]`
+
+## Implementation notes
+
+_(append here)_

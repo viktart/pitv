@@ -1,0 +1,157 @@
+# E09 — Mobile app foundation (native iOS + Android)
+
+**Milestone:** M2 · **Depends on:** E02 (API), E03-S05 (fake hub) · **Status:** Todo
+**Requirements:** FR-APP-01…05, FR-SEC-03, NFR-COMP-02, NFR-REL-02, NFR-MAINT-01, NFR-MAINT-03
+
+## Goal
+
+Two native apps: **iOS in Swift/SwiftUI** and **Android in Kotlin/Jetpack Compose**. They share behavior and the protocol, not code (ADR-006). Each platform has:
+
+- a **core layer**: protocol models, hub client, discovery, secure store. The share target reuses it (E11).
+- the app shell, discovery and pairing UI, and robust connection handling.
+
+## Platform tracking
+
+Mobile stories (E09–E11) are tracked per platform. Unmarked acceptance criteria apply to **both** platforms; criteria marked **[iOS]** or **[Android]** apply to one. Under each story heading, keep a status line like `Platform status: iOS ☐ · Android ☐`, and tick each platform separately.
+
+Build the **lead platform** (OQ-01, default iOS) through E09–E11 first (milestone M2a), then the second platform (M2b).
+
+## Stories
+
+### E09-S01 — iOS project scaffold
+
+Platform status: iOS ☐
+
+Acceptance criteria:
+
+- [ ] **[iOS]** `ios/project.yml` (XcodeGen) generates `PiTV.xcodeproj` with:
+  - the `PiTV` app target (iOS 17.0)
+  - the `PiTVShare` Share Extension target (body comes in E11)
+  - a local Swift package `ios/PiTVKit`, used by both targets
+
+  The generated `.xcodeproj` is git-ignored. `make ios-project` (or `xcodegen generate`) recreates it. `[fake]`
+- [ ] **[iOS]** `PiTVKit` declares platforms iOS 17 and macOS 14, so `swift test` runs on the Mac without a simulator. `[fake]`
+- [ ] **[iOS]** Bundle id prefix and development team come from `ios/Config/Signing.xcconfig`. That file is git-ignored and created from `Signing.example.xcconfig`. App and extension share one App Group and one Keychain access group via entitlements. `[fake]`
+- [ ] **[iOS]** SwiftUI app with the Observation framework (`@Observable`). Dark theme tokens (colors, spacing, typography) in one file. SwiftLint config added. `[fake]`
+- [ ] **[iOS]** Builds with zero warnings. `swift test` in `PiTVKit` and `xcodebuild test` on an available simulator (pick one from `xcrun simctl list devices available`) both pass. `[fake]`
+
+### E09-S02 — Android project scaffold
+
+Platform status: Android ☐
+
+Acceptance criteria:
+
+- [ ] **[Android]** `android/` is a Gradle (Kotlin DSL) project with a version catalog and two modules:
+  - `:core`: Android library. Code that doesn't need Android stays in plain Kotlin, tested with JVM unit tests.
+  - `:app`: Jetpack Compose UI and `ShareActivity`.
+
+  Kotlin 2.x, minSdk 29, target the latest stable SDK. `[fake]`
+- [ ] **[Android]** Libraries: Compose BOM + Material 3 (dark theme), Navigation Compose, AndroidX Lifecycle/ViewModel, kotlinx.coroutines, kotlinx.serialization, OkHttp, DataStore. `[fake]`
+- [ ] **[Android]** `applicationId` is set in `gradle.properties` (default `com.example.pitv`). `[fake]`
+- [ ] **[Android]** ktlint and Android Lint are clean. `./gradlew test lint assembleDebug` passes. The app runs on an emulator. `[fake]`
+
+### E09-S03 — Protocol models
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Models cover every message in `api-protocol.md`. **[iOS]** `Codable` structs/enums in `PiTVKit`. **[Android]** `@Serializable` classes in `:core`. `[fake]`
+- [ ] Unit tests decode every file in `protocol/fixtures/` and re-encode it. Known fields must round-trip equal, and unknown fields are ignored without error. `[fake]`
+- [ ] Tests read the fixtures straight from the repo's `protocol/fixtures/` folder, never from copies:
+  - **[iOS]** package test resources point at that folder, through a symlink or a build step
+  - **[Android]** test resources `srcDir` points at `../protocol/fixtures`
+  - `[fake]`
+
+### E09-S04 — Hub client
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] The WebSocket sits behind a `HubTransport` abstraction:
+  - **[iOS]** `URLSessionWebSocketTask`
+  - **[Android]** OkHttp `WebSocket`
+  - a fake transport for unit tests
+  - `[fake]`
+- [ ] `HubClient` behaves the same on both platforms:
+  - handles `hello` and exposes typed event streams (**[iOS]** `AsyncStream`; **[Android]** `Flow`)
+  - `send(cmd)` returns the ack, with a 3 s timeout
+  - pings every 5 s
+  - has a pointer channel that coalesces to ≤120 Hz
+  - provides HTTP helpers with Bearer auth
+  - `[fake]`
+- [ ] While in the foreground it reconnects with backoff from 250 ms up to 2 s. Pending commands fail with "disconnected" and are never replayed (NFR-REL-02). `[fake]`
+- [ ] Compatibility check against `/info` (`api`, `min_client_api`) shows an "Update the app" or "Update the hub" screen when they're incompatible. `[fake]`
+- [ ] Contract smoke test: `tools/test-mobile-contract.sh` starts the fake hub, then runs a client test that pairs (code taken from `pitvctl pair` on the fake hub), connects, sends `play` and receives `evt playback`. `[fake]`
+
+### E09-S05 — Discovery
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] **[iOS]** `NWBrowser` (Network framework) browses `_pitv._tcp` with TXT records and resolves endpoints. `[phone]`
+- [ ] **[iOS]** Info.plist has `NSLocalNetworkUsageDescription`, `NSBonjourServices: [_pitv._tcp]` and ATS `NSAllowsLocalNetworking: true`. If Local Network permission is denied, the app explains how to enable it in Settings. `[phone]`
+- [ ] **[Android]** `NsdManager` discovers and resolves services, using `registerServiceInfoCallback` on API 34+ and `resolveService` below that. The app takes a multicast lock only while discovering. `[phone]`
+- [ ] Hubs are listed by name and deduplicated by TXT `id`, showing IP and version. Manual add by `host[:port]` is validated through `/info`. `[fake]`
+- [ ] Both the fake hub on the Mac and the real Pi are discovered within 3 s. `[phone]`
+
+### E09-S06 — Pairing flow
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Choose a hub → `pair/start` (device name from the OS, editable) → enter the 6-digit code in large digits with OTP-style input → `pair/confirm`. `[fake]`
+- [ ] Handles three states: invalid code (shows attempts left), expired (restart button) and locked (countdown). `[fake]`
+- [ ] On success, the token and hub record are stored with the secure store (S07) and the app opens the Remote tab. `[phone]`
+
+### E09-S07 — Secure store shared with the share target
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] **[iOS]** `PiTVKit.SecureStore` keeps tokens in the Keychain under the shared access group (`kSecAttrAccessibleAfterFirstUnlock`). Non-secret prefs (hub list, last hub, default share mode) go in App Group `UserDefaults`. The `PiTVShare` extension reads them (verified in E11-S01). `[phone]`
+- [ ] **[Android]** `:core` `SecureStore` encrypts tokens with an AES-GCM key held in the Android Keystore and saves them in DataStore. Non-secret prefs go in plain DataStore. `ShareActivity` in the same app reads both. `[phone]`
+- [ ] Tokens never appear in logs. **[iOS]** `os.Logger` interpolations use `privacy: .private`. **[Android]** no `Log` call takes a token (lint rule or code-review checklist item). `[fake]`
+
+### E09-S08 — Connection management UX
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] On launch the app connects to the last used hub automatically. A status pill shows Connected, Reconnecting… or Offline, and the app bar has a hub switcher. `[fake]`
+- [ ] Reconnects within 2 s after app resume, and within 2 s after the network returns from airplane mode (NFR-REL-02). `[phone]`
+- [ ] If `device_revoked` names this device, or the socket closes with code 4401, the app clears the token and opens pairing with an explanation. `[fake]`
+
+### E09-S09 — App shell and navigation
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] Tabs: Remote · Trackpad · Apps · Actions, with Settings behind a gear icon. **[iOS]** `TabView` + `NavigationStack`. **[Android]** Material 3 `NavigationBar` + Navigation Compose. The placeholder screens show the connection state. `[fake]`
+- [ ] Tap targets are at least 44 pt (iOS) / 48 dp (Android). At the largest accessibility text size, the shell screens don't truncate or overlap. **[iOS]** checked with a UI test or preview snapshot. **[Android]** checked with a Compose UI test at font scale 2.0. `[fake]`
+
+### E09-S10 — Build and install docs
+
+Platform status: iOS ☐ · Android ☐
+
+Acceptance criteria:
+
+- [ ] **[iOS]** `ios/README.md` covers:
+  - Mac prerequisites: Xcode, XcodeGen, SwiftLint
+  - generating the project and setting signing
+  - installing with free provisioning (expires after 7 days; at most 3 apps, and the extension counts with its app) or a paid account
+- [ ] **[Android]** `android/README.md` covers:
+  - prerequisites: Android Studio or SDK command-line tools, JDK
+  - `./gradlew installDebug` or `assembleRelease` + `adb install`
+  - signing a release APK with a local keystore kept outside the repo
+- [ ] The app is installed on the owner's iPhone and Android phone. `[phone]`
+
+## Implementation notes
+
+_(append here)_

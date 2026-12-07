@@ -1,0 +1,67 @@
+# E13 — Browser, DRM, streaming apps & extras
+
+**Milestone:** M3 · **Depends on:** E06 · **Status:** Todo
+**Requirements:** FR-WEB-01…04, FR-STREAM-01, FR-STREAM-02, FR-PLAY-16, FR-TV-02
+
+## Goal
+
+Brave is the everyday browser with ad blocking and extensions. Streaming services play in a DRM-capable browser. Steam Link and Moonlight are one tile away.
+
+## Stories
+
+### E13-S01 — Brave as default browser
+
+Acceptance criteria:
+
+- [ ] Installer `brave` step adds Brave's official apt repository (signed keyring), installs `brave-browser` and sets it as the default for `x-scheme-handler/http`, `https` and `text/html` (`xdg-settings`/`xdg-mime`). `[device]`
+- [ ] The browser app and web tiles open Brave with the user's persistent default profile (extensions, logins survive restarts). `[device]`
+- [ ] Web tile launch flags are decided and recorded here. Tiles start full-screen; F11 via the phone keyboard leaves full-screen; the Back key does not close the browser (FR-WEB-02). `[device]`, `[manual]`
+- [ ] Brave runs natively on Wayland (its Ozone platform), with the app_id recorded. Typing and scrolling via E05 work. `[device]`
+
+### E13-S02 — Spike: DRM per browser
+
+Acceptance criteria:
+
+- [ ] For Brave, Pi OS Chromium (with `libwidevinecdm0` if needed) and Google Chrome arm64: test the Bitmovin DRM demo plus the owner's priority services (OQ-07). Record works/doesn't and the observed max resolution. `[device]`, `[manual]`
+- [ ] ADR-009 updated. The default `browser` for streaming tiles in the default `apps.yaml` is set accordingly. `[device]`
+
+### E13-S03 — YouTube TV-style tile
+
+Acceptance criteria:
+
+- [ ] Check whether VacuumTube offers a Linux arm64 build (release asset or Flatpak). If yes: install it in the `youtube-tv` step, tile `youtube` launches it, D-pad navigation works. `[device]`
+- [ ] If no arm64 build: the tile opens `https://www.youtube.com/tv` in Brave with a TV user-agent in a separate profile, or the tile is dropped. The outcome is recorded (FR-WEB-04). `[device]`
+
+### E13-S04 — Steam Link
+
+Acceptance criteria:
+
+- [ ] `steamlink` installed (`apt install steamlink`). The tile launches it. Exiting returns to the launcher (FR-STREAM-01). `[device]`
+- [ ] Remote keys and a gamepad work inside Steam Link. Conflicting hub behaviors (e.g. `back` = Esc) are recorded. `[manual]`
+
+### E13-S05 — Moonlight
+
+Acceptance criteria:
+
+- [ ] `moonlight-qt` installed via Moonlight's official Raspberry Pi instructions (installer step). The tile launches it. `[device]`
+- [ ] A 4K60 HEVC stream from the owner's PC shows hardware decoding in Moonlight's stats overlay (FR-STREAM-02). Exit returns to the launcher. `[manual]`
+
+### E13-S06 — Local media tile (placeholder until OQ-04)
+
+Acceptance criteria:
+
+- [ ] Default tile opens mpv on `~/Videos` as a playlist (full-screen, same mpv config). Documented as a placeholder pending OQ-04. `[device]`
+
+### E13-S07 — Could: "Play on TV player" from Brave on the Pi
+
+Acceptance criteria:
+
+- [ ] A native-messaging host (ff2mpv-compatible manifest in Brave's `NativeMessagingHosts`) calls `pitvctl play <url>`. A browser extension or context-menu entry sends the current page/link (FR-PLAY-16). `[device]`
+
+### E13-S08 — Backlog (Won't v1): YouTube cast receiver
+
+- Document only: yt-cast-receiver (Node) with an mpv-backed player would add the Pi to the YouTube app's Cast button. The project calls itself work-in-progress. Revisit after v1.
+
+## Implementation notes
+
+_(append here)_

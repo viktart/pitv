@@ -1,0 +1,72 @@
+# E12 — Screen mirroring (AirPlay, Android)
+
+**Milestone:** M3 · **Depends on:** E02, E06 · **Status:** Todo
+**Requirements:** FR-MIRROR-01…06
+
+## Goal
+
+iPhones mirror to "Pi TV" from Control Center. Android phones mirror through a guided scrcpy flow. Both play nicely with video playback and Home.
+
+## Stories
+
+### E12-S01 — Spike: UxPlay on Pi 5 under labwc
+
+Acceptance criteria:
+
+- [ ] `uxplay -n "Pi TV" -nh` works from an iPhone: video and audio, latency noted, portrait and landscape letterboxing checked. `[phone]`, `[manual]`
+- [ ] Full-screen on labwc works (`-fs` with the Wayland video sink, or a labwc window rule). The working flags and the window's app_id are recorded. `[device]`
+- [ ] The YouTube app AirPlay video mode (`-hls`) is tried and the result recorded (FR-MIRROR-06). `[phone]`
+- [ ] Findings recorded in this epic's notes.
+
+### E12-S02 — AirPlay receiver service
+
+Acceptance criteria:
+
+- [ ] `pi/systemd/pitv-uxplay.service` runs UxPlay with the flags from S01 and the name from `mirroring.airplay_name`, `Restart=on-failure`. The installer adds it to `pitv-session.target` when `airplay_enabled`. `[device]`
+- [ ] WS `mirror airplay_enable|airplay_disable|status` starts/stops the unit, persists the choice to config and updates `state.mirroring` (FR-MIRROR-02). `[fake]`, `[device]`
+
+### E12-S03 — Mirror session awareness
+
+Acceptance criteria:
+
+- [ ] The hub follows UxPlay's output (journal) and detects client connect/disconnect, including the client name if logged. `state.mirroring.airplay.active` and `client` stay current. `[device]`
+- [ ] On connect: pause mpv if playing, set foreground `mirroring`, and show the toast "Mirroring from <name>". On disconnect: restore the previous focus (FR-MIRROR-05). `[device]`
+- [ ] `nav home` during mirroring brings the launcher to the front. Mirroring continues in the background unless the user stops it on the phone. This behavior is documented. `[manual]`
+
+### E12-S04 — Android pairing and connection via the hub
+
+Acceptance criteria:
+
+- [ ] `mirror android_pair {host, port, code}` runs `adb pair host:port code` and returns success or a clear error. The phone's IP defaults to the WebSocket peer address. `[device]`
+- [ ] Finds the connect port via `adb mdns services` (or user input) and runs `adb connect`. The paired device is stored for next time. `[device]`
+- [ ] Requires Android 11+. Older versions get an explanatory error. `[fake]`
+
+### E12-S05 — scrcpy session
+
+Acceptance criteria:
+
+- [ ] `mirror android_start` launches scrcpy full-screen for the connected device:
+  - audio on (Android 11+)
+  - keeps the phone interactive
+  - window app_id recorded
+  - `[phone]`
+- [ ] `android_stop`, a phone disconnect and scrcpy exit all update `state.mirroring.android` and restore the previous focus. `[device]`
+
+### E12-S06 — App UI for mirroring
+
+Acceptance criteria:
+
+- [ ] Settings → Mirroring in both apps: AirPlay receiver toggle. **[iOS]** It also shows a one-line how-to ("Control Center → Screen Mirroring → Pi TV"). `[fake]`
+- [ ] **[Android]** "Mirror this phone" opens a guided flow:
+  - enable Developer options
+  - Wireless debugging → Pair with code
+  - enter port + code
+  - connect
+  - start
+  - each step explains what to tap
+  - `[phone]`
+- [ ] Documents that DRM apps show black when mirrored. `[fake]`
+
+## Implementation notes
+
+_(append here)_

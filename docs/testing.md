@@ -1,0 +1,90 @@
+# Pi TV — Test strategy
+
+## 1. Levels
+
+| Level | Where | Tools | Covers |
+|---|---|---|---|
+| Unit | Mac / CI | pytest, pytest-asyncio; `swift test` (PiTVKit); `./gradlew test` (`:core`) | URL router, format string builder, key maps, pairing rules, config validation; mobile models, hub client (fake transport), coalescer, URL extraction |
+| Contract | Mac / CI | `protocol/fixtures/*.json` validated by pydantic, Swift and Kotlin; `tools/test-mobile-contract.sh` against the fake hub | Python ↔ Swift ↔ Kotlin protocol compatibility (ADR-011) |
+| UI | Mac | XCUITest (iOS simulator); Compose UI tests (emulator) | Main screens in connected / reconnecting / offline states; large text |
+| Integration (fake) | Mac / CI | Hub in fake mode + httpx + websockets client | Full API flows: pair → connect → play → events → revoke |
+| Device smoke | Pi via SSH | `tools/smoke-test.sh` | Real mpv, uinput, wlrctl, CEC, overlay; screenshots |
+| Performance | Pi via SSH | `tools/perf/*.py` | NFR-PERF-01…07 |
+| Manual | Human + TV + phones | Checklists below | UX, share flows, mirroring, readability |
+
+## 2. Verification tags used in stories
+
+| Tag | Meaning |
+|---|---|
+| `[fake]` | Verified by automated tests in fake mode (no hardware) |
+| `[device]` | Needs the real Pi (Claude Code runs it over SSH and checks logs and screenshots) |
+| `[phone]` | Needs a real phone (user confirms, or Claude Code instructs and the user reports) |
+| `[manual]` | Needs human eyes or ears on the TV |
+
+A story is **Done** only when every acceptance criterion is checked with its tag satisfied. If `[device]`/`[phone]`/`[manual]` checks are still waiting on the user, mark the story **Awaiting verification** in the epic file and list exactly what the user should check.
+
+## 3. Device smoke test (`tools/smoke-test.sh`)
+
+1. `pitvctl doctor --json`: all required checks pass.
+2. `pitvctl play $TEST_URL`: within 8 s `pitvctl status` shows `playing` and a TV screenshot shows video.
+3. Sample `frame-drop-count` and `decoder-frame-drop-count` for 30 s: ≤1% of frames.
+4. `pitvctl playback seek 10`: position advances ~10 s.
+5. `pitvctl playback speed 1.25`: speed reported 1.25 and drops still ≤1%.
+6. `pitvctl key back`: mpv exits, the foreground is the launcher, and a screenshot shows it.
+7. `pitvctl nav desktop`, screenshot (desktop visible); `pitvctl nav home`, screenshot (launcher visible).
+8. `pitvctl text "zażółć gęślą jaźń"` into a test text field (opened by the smoke test). Clipboard check confirms the exact string.
+
+## 4. Performance tests (`tools/perf/`)
+
+| Script | Measures | Target |
+|---|---|---|
+| `frames.py` | mpv drop counters over 60 s for 1080p30/60 at 1.0×/1.25× | NFR-PERF-04 |
+| `latency.py` | WS `key` command RTT + hub-side processing time (from logs) over 500 samples | NFR-PERF-01 |
+| `pointer.py` | 2-minute pointer stream at 120 Hz; hub receive→emit p95; dropped/coalesced counts | NFR-PERF-02 |
+| `share_to_frame.py` | `POST /play` → first `playing` event, 10 runs | NFR-PERF-03 |
+| `idle.py` | Hub/launcher CPU% and RSS over 10 minutes idle | NFR-PERF-05 |
+| `home.py` | `nav home` from mpv/Brave/desktop → launcher focused | NFR-PERF-07 |
+| boot timing | `systemd-analyze --user` + hub log "launcher visible" timestamp after reboot (ask the user before rebooting) | NFR-PERF-06 |
+
+Record results in the table in §6 with the date and commit.
+
+## 5. Manual checklists
+
+### 5.1 TV experience
+
+- [ ] Launcher readable from 3 m. Focus ring obvious. No flicker.
+- [ ] Every tile launches. Home returns within 1 s from each.
+- [ ] Desktop button shows the normal desktop. Home returns to TV mode.
+- [ ] Overlays (volume, loading, error, pairing code) appear above the launcher, mpv and full-screen Brave.
+- [ ] No screen blanking during a 30-minute video.
+
+### 5.2 Phone app
+
+- [ ] Discovers the Pi within 3 s on first launch (iOS Local Network prompt accepted).
+- [ ] Pairing: wrong code → attempts left shown; 5 wrong → lockout; correct → paired.
+- [ ] Remote buttons have haptics; D-pad navigates the launcher.
+- [ ] Trackpad: move, tap, two-finger tap (right-click), two-finger scroll, drag a window.
+- [ ] Keyboard: Polish diacritics and emoji typed into Brave's address bar.
+- [ ] Airplane mode on/off → reconnects within 2 s after the network returns.
+
+### 5.3 Share flows (each on iOS and Android)
+
+- [ ] Brave → Share → Send to Pi TV → plays. Brave stays in front.
+- [ ] YouTube app → Share → Send to Pi TV → plays.
+- [ ] Safari / Chrome → Share → plays.
+- [ ] Non-video page with mode auto → opens in Brave on the Pi.
+- [ ] Share while playing → "Add to queue" → plays after the current item.
+- [ ] Pi offline → clear error within 10 s.
+
+### 5.4 Mirroring
+
+- [ ] iPhone Control Center lists "Pi TV". Mirroring is full-screen with audio and pauses mpv.
+- [ ] Stopping mirroring returns to the previous screen.
+- [ ] Android guided pairing works. scrcpy is full-screen with audio (Android 11+).
+- [ ] Netflix in the mirrored phone shows black: expected, and documented in the user guide.
+
+## 6. Results log
+
+| Date | Commit | Test | Result | Notes |
+|---|---|---|---|---|
+| | | | | |

@@ -1,0 +1,439 @@
+# Pi TV — Architecture
+
+Read `requirements.md` first. Decisions and their reasons are in `decisions.md` (ADR-xxx). The phone ↔ Pi contract is in `api-protocol.md`.
+
+## 1. System overview
+
+```mermaid
+flowchart LR
+  subgraph Phone["Phone: native iOS app (SwiftUI) or Android app (Compose)"]
+    APP["Pi TV app<br/>(UI + PiTVKit / :core)"]
+    SHX["Share target<br/>(PiTVShare / ShareActivity)"]
+    SS[("Secure store<br/>Keychain / Keystore")]
+    APP --- SS
+    SHX --- SS
+  end
+
+  subgraph Pi["Raspberry Pi 5 · Raspberry Pi OS · labwc (Wayland)"]
+    HUB["pitv-hub<br/>(Python, asyncio)"]
+    CLI["pitvctl"]
+    LAUNCH["Launcher<br/>(Flex Launcher)"]
+    OVL["pitv-overlay<br/>(GTK4 layer-shell)"]
+    MPV["mpv + yt-dlp + Deno"]
+    BR["Brave / DRM browser"]
+    UX["UxPlay"]
+    SCR["scrcpy + adb"]
+    GAME["Steam Link / Moonlight"]
+    SYS["uinput · wtype · wlrctl<br/>wpctl · cec-ctl · grim"]
+    AVAHI["Avahi (mDNS)"]
+    HUB --> MPV & BR & UX & SCR & GAME & SYS & OVL
+    LAUNCH -- "tiles run" --> CLI --> HUB
+  end
+
+  APP -- "HTTP + WebSocket (LAN)" --> HUB
+  SHX -- "HTTP POST /play" --> HUB
+  APP -. "mDNS _pitv._tcp" .-> AVAHI
+  Mac["Mac (dev)"] -- "SSH" --> Pi
+```
+
+**Principles**
+
+1. **The Pi does the heavy lifting; the phone sends intents.** The phone sends a URL, a key or a pointer delta. The Pi fetches and plays the media itself at TV resolution.
+2. **Native everywhere and no browser in always-on paths.** Video plays in mpv and the launcher is native. A browser runs only when the user opens a web tile.
+3. **Stay on the stock desktop.** Everything works inside the default labwc Wayland session (ADR-001).
+4. **Hardware behind interfaces.** Every OS interaction is a backend with a fake, so the hub and the app can be built on a Mac (ADR-011).
+
+## 2. Components
+
+### 2.1 On the Pi
+
+| Component | Tech | Responsibility |
+|---|---|---|
+| `pitv-hub` | Python 3.13, asyncio, FastAPI + uvicorn, pydantic v2 | HTTP + WebSocket API, pairing/auth, state and event bus, orchestration of all backends |
+| `pitvctl` | Python (same package), Typer | CLI for humans, SSH sessions and launcher tiles; talks to the hub over a local admin socket |
+| Launcher | Flex Launcher (SDL2, arm64 .deb), config generated from `apps.yaml` | 10-foot home screen; contingency: `pitv-launcher` in GTK4 (ADR-003) |
+| `pitv-overlay` | Python + GTK4 + gtk4-layer-shell, persistent helper | Toasts, volume bar, loading, pairing code above all windows (ADR-012) |
+| Video | mpv + yt-dlp (`yt-dlp[default]`, includes yt-dlp-ejs) + Deno | Playback, spawned per session with a JSON IPC socket (ADR-002) |
+| Browser | Brave (default), Chromium/Chrome for DRM tiles | Web tiles and general browsing (ADR-009) |
+| Input | `/dev/uinput` via python-evdev, plus `wtype` for Unicode text | Virtual keyboard + pointer (ADR-005) |
+| Windows | `wlrctl` (wlr-foreign-toplevel-management), labwc keybinds as fallback | Focus, minimize and close windows for Home/Desktop (ADR-010) |
+| Audio | PipeWire/WirePlumber via `wpctl` | Volume, mute, sink selection |
+| TV | Kernel CEC via `cec-ctl` (v4l-utils) | Wake, standby, active source, optional remote passthrough |
+| Mirroring | UxPlay (AirPlay), scrcpy + adb (Android) | Screen mirroring |
+| Game streaming | `steamlink`, `moonlight-qt` | Launched as tiles |
+| Discovery | Avahi static service file | Advertise `_pitv._tcp` (ADR-007) |
+| Screenshots | `grim` | Debug screenshots of the TV |
+| Units | systemd **user** units + labwc autostart | Start everything inside the graphical session |
+
+### 2.2 On the phone
+
+There are two native apps with the same features and no shared code (ADR-006).
+
+| Concern | iOS (Swift) | Android (Kotlin) |
+|---|---|---|
+| UI | SwiftUI, Observation (`@Observable`), `NavigationStack` + `TabView` | Jetpack Compose, Material 3, Navigation Compose, ViewModel |
+| Core library (shared with share target) | Local Swift package `PiTVKit` (iOS 17 + macOS 14, so `swift test` runs on the Mac) | Gradle module `:core` (plain-Kotlin parts tested on the JVM) |
+| Protocol models | `Codable` | kotlinx.serialization |
+| HTTP / WebSocket | `URLSession` / `URLSessionWebSocketTask` | OkHttp (HTTP + WebSocket) |
+| Async | Swift concurrency (`async/await`, `AsyncStream`) | Coroutines + `Flow` |
+| Discovery | Network framework `NWBrowser` (Bonjour + TXT) | `NsdManager` (+ multicast lock while browsing) |
+| Secure store | Keychain with a shared access group; App Group `UserDefaults` for non-secret prefs | Android Keystore AES-GCM key + DataStore |
+| Share target | `PiTVShare` Share Extension (SwiftUI sheet) | `ShareActivity`, translucent, Compose dialog |
+| Project setup | XcodeGen `ios/project.yml` → generated `.xcodeproj` (git-ignored) | Gradle Kotlin DSL + version catalog |
+| Lint / tests | SwiftLint · Swift Testing/XCTest · XCUITest | ktlint + Android Lint · JUnit · Compose UI tests |
+| Platform extras | App Intents (Shortcuts/Siri), Could | Volume-key control; media notification (Could) |
+
+## 3. Hub internals
+
+```
+hub/src/pitv_hub/
+  __main__.py            # entry: pitv-hub [--fake] [--config-dir]
+  cli.py                 # pitvctl (Typer)
+  config.py              # pydantic models for config.yaml, apps.yaml, actions.yaml; reload
+  app.py                 # builds services + backends, lifecycle, signal handling
+  api/
+    http.py              # FastAPI routes /api/v1/*
+    ws.py                # WebSocket session: hello, cmd dispatch, ptr channel, heartbeat
+    auth.py              # bearer auth, source-IP filter, rate limits
+    models.py            # protocol models (single source; exported to JSON Schema)
+  services/
+    events.py            # in-process event bus (asyncio), state snapshot
+    pairing.py           # codes, attempts, lockout, device store (hashed tokens)
+    playback.py          # URL router → player/browser, queue, now-playing, retries
+    url_router.py        # normalize + classify URLs
+    input.py             # key map, text, pointer coalescing, stuck-key safety
+    windows.py           # Home / Desktop / TV mode, foreground tracking
+    apps.py              # registry, launch / focus / close, supervision
+    actions.py           # run configured commands, capture output
+    system.py            # volume, sinks, CEC, power, status
+    mirroring.py         # UxPlay + scrcpy sessions
+    overlay.py           # client for pitv-overlay helper
+  backends/
+    base.py              # typing.Protocol interfaces
+    mpv.py  uinput.py  wtype.py  wlrctl.py  wpctl.py  cec.py
+    process.py  uxplay.py  scrcpy.py  overlay_gtk.py  systemctl.py
+    fake/                # in-memory fakes for all of the above
+```
+
+### 3.1 Backend interfaces (summary)
+
+| Interface | Key methods / events |
+|---|---|
+| `PlayerBackend` | `start(url, opts)`, `enqueue(url)`, `command(name, *args)`, `get(prop)`, `stop()`; events: `property_changed`, `ended(reason)`, `log(level, text)` |
+| `InputBackend` | `key(code, action)`, `combo(keys)`, `pointer(dx, dy)`, `button(btn, action)`, `scroll(dx, dy)`, `release_all()` |
+| `TextBackend` | `type_text(str)` |
+| `WindowBackend` | `list()`, `focused()`, `focus(app_id)`, `minimize(app_id)`, `close(app_id)`, `set_fullscreen(app_id, bool)` |
+| `AudioBackend` | `volume()`, `set_volume(pct)`, `step(delta)`, `set_mute(bool)`, `sinks()`, `set_default_sink(id)` |
+| `CecBackend` | `power_status()`, `wake()`, `standby()`, `make_active_source()`; events: `remote_key(key)` |
+| `ProcessBackend` | `spawn(argv, env, name)`, `is_running(name)`, `terminate(name)`; events: `exited(name, code)` |
+| `OverlayBackend` | `toast(text, level, ms)`, `volume(pct, muted)`, `loading(text)`, `pairing_code(code, seconds)`, `clear()` |
+| `MirrorBackend` | `airplay_set(enabled)`, `airplay_status()`, `android_pair(host, port, code)`, `android_connect(host, port)`, `android_start(serial)`, `android_stop()` |
+| `SystemBackend` | `reboot()`, `shutdown()`, `status()` |
+
+The fakes record calls and simulate behavior: fake playback advances position once a second and ends at the duration; fake windows track focus; fake audio stores volume.
+
+### 3.2 Session and process model
+
+- Desktop auto-login starts labwc. A marked block in `~/.config/labwc/autostart` runs:
+  1. `dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE`
+  2. `systemctl --user start pitv-session.target`
+- `pitv-session.target` wants `pitv-hub.service`. `pitv-uxplay.service` is optional and toggled by the hub.
+- The hub starts and supervises the launcher and `pitv-overlay`, restarting them if they crash.
+- mpv is spawned **per playback session** with `--input-ipc-server=$XDG_RUNTIME_DIR/pitv/mpv.sock`. It exits at the end of the queue (FR-PLAY-06).
+- All child processes inherit the session environment, so GUI apps and actions can open windows (FR-ACT-03).
+- The hub never needs root. System changes happen only in `pi/install.sh`.
+
+### 3.3 Files and locations
+
+| Path | Purpose | Owner |
+|---|---|---|
+| `~/pitv/` | Deployed repo checkout (code, templates) | deploy script |
+| `~/.config/pitv/config.yaml` | Main config (example below) | user |
+| `~/.config/pitv/apps.yaml` | Apps registry | user |
+| `~/.config/pitv/actions.yaml` | Quick actions | user |
+| `~/.local/state/pitv/devices.json` | Paired devices, token hashes (0600) | hub |
+| `~/.local/state/pitv/admin.token` | Local CLI admin token (0600) | hub |
+| `~/.local/state/pitv/install.log` | Installer log | installer |
+| `$XDG_RUNTIME_DIR/pitv/` | Sockets: `hub.sock` (admin), `mpv.sock`, `overlay.sock` | hub |
+| `~/.config/flex-launcher/config.ini` | **Generated**, do not edit | `pitvctl launcher render` |
+| `~/.config/mpv/{mpv.conf,input.conf,scripts/}` | Player config from `pi/mpv/` | installer |
+| `~/.config/systemd/user/pitv-*.{service,target,timer}` | Units from `pi/systemd/` | installer |
+| `/etc/udev/rules.d/99-pitv-uinput.rules` | uinput access for group `input` | installer (sudo) |
+| `/etc/modules-load.d/pitv.conf` | Load `uinput` at boot | installer (sudo) |
+| `/etc/avahi/services/pitv.service` | mDNS advertisement | installer (sudo) |
+
+### 3.4 Configuration example
+
+```yaml
+# ~/.config/pitv/config.yaml
+hub:
+  id: "generated-uuid-at-install"
+  name: "Pi TV"
+  port: 8765
+  extra_allowed_networks: []        # e.g. ["100.64.0.0/10"] for Tailscale
+playback:
+  max_height: 1080                  # capped further by TV output height
+  codec_preference: [avc1, vp9, av01]
+  seek_step_s: 10
+  default_share_mode: auto          # auto | now | queue | browser
+  playlist_behavior: video_only     # video_only | whole_playlist (for watch?v=…&list=…)
+  home_behavior: stop               # stop | background
+  sponsorblock:
+    enabled: true
+    categories: [sponsor, selfpromo, interaction]
+  test_url: ""                      # short Creative Commons video for smoke tests
+input:
+  pointer_scale: 1.0
+  scroll_scale: 1.0
+tv:
+  cec_device: auto                  # auto | /dev/cec0 | /dev/cec1
+  osd_name: "Pi TV"
+  wake_on_play: true
+  volume_target: pi                 # pi | cec (Could, E07-S08)
+  remote_passthrough: false         # TV remote → launcher/mpv (Could, E07-S04)
+mirroring:
+  airplay_enabled: true
+  airplay_name: "Pi TV"
+  airplay_youtube_hls: false
+browser:
+  default: brave                    # id of a browser entry below
+  browsers:
+    brave:    { command: ["brave-browser"], app_id: "brave-browser" }
+    chromium: { command: ["chromium"],      app_id: "chromium" }
+launcher:
+  backend: flex-launcher            # flex-launcher | pitv-launcher
+  idle_dim_minutes: 10
+actions:
+  hide_builtins: []                 # e.g. ["sys.shutdown"]
+debug:
+  screenshots: false                # enables GET /api/v1/debug/screenshot
+```
+
+```yaml
+# ~/.config/pitv/apps.yaml
+apps:
+  - { id: youtube,   title: "YouTube",    icon: smart_display, kind: command, command: ["vacuumtube"], app_id: "VacuumTube", single_instance: true }
+  - { id: browser,   title: "Browser",    icon: public,        kind: browser, single_instance: true }
+  - { id: netflix,   title: "Netflix",    icon: movie,         kind: web, url: "https://www.netflix.com", browser: chromium }
+  - { id: media,     title: "Local media",icon: video_library, kind: command, command: ["mpv", "--fs", "/home/pi/Videos"] }
+  - { id: steamlink, title: "Steam Link", icon: sports_esports,kind: command, command: ["steamlink"] }
+  - { id: moonlight, title: "Moonlight",  icon: cast,          kind: command, command: ["moonlight-qt"] }
+  - { id: desktop,   title: "Desktop",    icon: desktop_windows,kind: builtin, builtin: desktop }
+```
+
+```yaml
+# ~/.config/pitv/actions.yaml
+actions:
+  - { id: update-ytdlp, title: "Update yt-dlp",  icon: sync,     command: ["pitvctl", "ytdlp-update"], output: toast, timeout_s: 120 }
+  - { id: terminal,     title: "Terminal on TV", icon: terminal, command: ["lxterminal"] }
+  - { id: restart-brave,title: "Restart browser",icon: restart_alt, command: ["pkill", "-f", "brave"], confirm: true }
+```
+
+Icons use **Material Symbols** names. The launcher renderer and the Android app use them directly. The iOS app maps them to SF Symbols through a table in `PiTVKit`, falling back to a generic symbol. An optional per-entry `icon_ios` field overrides the mapping.
+
+## 4. Key flows
+
+### 4.1 Pairing (UC-08)
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant H as Hub
+  participant T as TV (overlay)
+  A->>H: GET /api/v1/info
+  A->>H: POST /api/v1/pair/start {device_name, platform}
+  H->>T: show 6-digit code (120 s)
+  H-->>A: {pairing_id, expires_in}
+  A->>H: POST /api/v1/pair/confirm {pairing_id, code}
+  H->>H: create token, store SHA-256 hash
+  H->>T: toast "Paired: Kuba's iPhone"
+  H-->>A: {device_id, token}
+  A->>A: save token in secure store (shared with extension)
+```
+
+### 4.2 Share → play (UC-01)
+
+```mermaid
+sequenceDiagram
+  participant S as Share extension
+  participant H as Hub
+  participant C as CEC
+  participant P as mpv
+  S->>H: POST /api/v1/play {url, mode}
+  H->>H: normalize + classify URL
+  alt TV off / other input and wake_on_play
+    H->>C: wake + make active source
+  end
+  H->>P: spawn mpv (force-window=immediate, OSD "Loading…")
+  H-->>S: 202 {result: "starting"}
+  P->>P: ytdl_hook → yt-dlp (+Deno) → streams
+  P-->>H: IPC property events (media-title, time-pos…)
+  H-->>H: broadcast evt playback to app(s)
+  P-->>H: process exit at end of queue
+  H-->>H: playback idle; launcher/browser visible again
+```
+
+### 4.3 Home / Desktop
+
+- **Home:** if mpv is running and `home_behavior=stop`, stop it. Minimize the focused non-launcher window. Focus the launcher and make it full-screen. Done in ≤1 s (NFR-PERF-07).
+- **Desktop:** minimize the launcher and any full-screen app windows, leaving the normal Pi OS desktop.
+- The hub tracks the foreground app through `WindowBackend.focused()`, polled at 2 Hz while clients are connected and refreshed after each command. It publishes `evt foreground`.
+
+### 4.4 Trackpad stream
+
+The phone accelerates and coalesces touch deltas and sends `{"t":"m","dx":…,"dy":…}` at 60–120 Hz. The hub sums deltas per 8 ms tick and emits `REL_X/REL_Y`, carrying fractional remainders. Scroll uses high-resolution wheel events (`REL_WHEEL_HI_RES`, 120 units per notch). When a connection closes, held buttons and keys are released (FR-INPUT-08).
+
+## 5. Playback design
+
+### 5.1 URL routing
+
+1. Extract the first `https?://` URL from shared text and trim trailing punctuation.
+2. Normalize:
+   - `youtu.be/ID` and `youtube.com/shorts/ID` become `youtube.com/watch?v=ID`, keeping `t=`.
+   - `m.youtube.com` becomes `www.youtube.com`.
+   - Strip `si`, `feature`, `pp` and `utm_*`.
+3. Classify:
+   - **direct media** (extension mp4/webm/mkv/m3u8/mp3/m4a) → mpv
+   - **yt-dlp supported**: the first in-process `yt_dlp` extractor whose `suitable(url)` is true, excluding `Generic` → mpv
+   - **else** → browser
+4. Apply the mode: `auto` (classification decides), `now`, `queue` or `browser`. `now`/`queue` with a non-playable URL returns error `unsupported_url`.
+
+### 5.2 Format selection
+
+Default (`max_height` H = min(config, TV output height)):
+
+```
+bv*[height<=H][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<=H][vcodec~='^vp0?9']+ba/bv*[height<=H]+ba/b[height<=H]/b
+```
+
+Generated from `codec_preference` and passed as `--ytdl-format`. Pass `--script-opts=ytdl_hook-ytdl_path=<uv tool path to yt-dlp>` so mpv uses the auto-updated yt-dlp.
+
+### 5.3 mpv configuration (template `pi/mpv/`)
+
+- `mpv.conf`: `fs=yes`, `force-window=immediate`, `keep-open=no`, `idle=no`, `stop-screensaver=yes`, large OSD fonts for 10-foot viewing, `osd-on-seek=msg-bar`, cache tuned for streaming, `hwdec=auto-safe` (HEVC). The final values come from the E04-S01 spike.
+- `input.conf` (FR-INPUT-02): `LEFT seek -10`, `RIGHT seek 10`, `ENTER cycle pause`, `ESC quit`, `UP show-progress`, `DOWN show-progress`, `SPACE cycle pause`. Keep defaults for the rest.
+- Scripts: SponsorBlock (minimal Lua variant preferred; chosen in E04-S11). Optionally `mpris` for media keys.
+
+### 5.4 Metadata
+
+- Title: YouTube oEmbed (`https://www.youtube.com/oembed?url=…&format=json`). This returns the title and thumbnail fast, with no second yt-dlp run. Otherwise mpv's `media-title`.
+- Position, duration, pause, speed and live state: mpv `observe_property` on `time-pos`, `duration`, `pause`, `speed`, `media-title`, `playlist`, `eof-reached` and `demuxer-via-network`.
+- Throttle position broadcasts to 1 Hz. Send other changes immediately.
+
+### 5.5 Failure handling
+
+- Detect extraction errors from mpv `log-message` events (ytdl_hook) and the exit status.
+- On the first failure for a URL, run `ytdlp-update` (at most once per 6 h) and retry. On the second failure, show an error overlay and emit an error to the sender.
+
+## 6. Input design
+
+- Two uinput devices: **"Pi TV Keyboard"** (full keyboard key set) and **"Pi TV Pointer"** (REL_X/Y, BTN_LEFT/RIGHT/MIDDLE, REL_WHEEL/HWHEEL + hi-res).
+- Text goes through `wtype` (virtual-keyboard protocol). It uploads a custom keymap, so any Unicode character types correctly whatever the keyboard layout. Strings longer than 4 KB are rejected.
+- Named remote keys map to evdev codes in one table (`services/input.py`). `home`/`desktop` are not keys; they call `WindowService`.
+- `playpause`: if mpv is running, send IPC `cycle pause`; otherwise emit `KEY_PLAYPAUSE`.
+- Pointer acceleration happens on the phone. The hub applies only `pointer_scale`. If libinput adds its own acceleration to the virtual pointer, the installer sets a flat profile for that device in labwc's `rc.xml`, if supported (verified in spike E05-S01).
+
+## 7. Window management on labwc
+
+labwc has no IPC socket and no D-Bus control. It speaks only Wayland and wlr protocols.
+
+- **Primary:** `wlrctl toplevel list|focus|minimize|close app_id:<id>` over `wlr-foreign-toplevel-management`. This is the same protocol the Pi OS taskbar uses.
+- **Fallback:** labwc keybinds in a marked block of `~/.config/labwc/rc.xml`, bound to unusual combos (e.g. `Super+Ctrl+Alt+H` for show launcher) that the hub triggers through the uinput keyboard.
+- Window identifiers (Wayland `app_id`):
+  - launcher: set via `SDL_VIDEO_WAYLAND_WMCLASS=pitv-launcher` when starting Flex Launcher
+  - mpv: `mpv`
+  - Brave: `brave-browser`
+  - Chromium: `chromium`
+  - others: recorded in the E06-S01 spike.
+
+## 8. Security model
+
+- LAN-only source-IP filter (FR-SEC-05), applied to HTTP and WebSocket upgrades.
+- Pairing code shown on the TV only. Tokens are 32 random bytes, base64url. The hub stores the SHA-256 hash.
+- Every request after pairing carries `Authorization: Bearer <token>`.
+- The local CLI uses `admin.token` over the Unix socket `hub.sock`, which is never exposed on the network.
+- No generic exec endpoint. Actions run from argv lists in `actions.yaml`. `shell:` strings are allowed only when the user writes them in config.
+- Log redaction: tokens, pairing codes and Authorization headers are never logged.
+- v1 transport is plain HTTP/WS (documented risk). E14 adds TLS with the certificate fingerprint pinned at pairing.
+
+## 9. Mobile app architecture
+
+Both apps use the same layering:
+
+1. **UI:** screens per feature
+2. **State:** view models
+3. **Core library:** hub client, discovery, secure store, protocol models
+4. **Platform services**
+
+The share target links only the core library, plus a small sheet UI.
+
+```
+ios/
+  project.yml                 # XcodeGen spec: targets PiTV (app) + PiTVShare (extension)
+  Config/                     # Signing.example.xcconfig (copy to Signing.xcconfig, git-ignored)
+  PiTVKit/                    # Swift package
+    Sources/PiTVKit/
+      Protocol/               # Codable models (mirror api-protocol.md)
+      Client/                 # HubClient, HubTransport (URLSessionWebSocketTask), PointerCoalescer
+      Discovery/              # NWBrowser wrapper, manual add
+      Storage/                # SecureStore (Keychain access group), SharedPrefs (App Group)
+      Util/                   # URL extraction, icon mapping (Material → SF Symbols)
+    Tests/PiTVKitTests/       # fixture round-trip, client with fake transport
+  PiTV/                       # App target
+    App/  Features/{Connect,Remote,Trackpad,Apps,Actions,Settings}/  DesignSystem/
+  PiTVShare/                  # Share Extension target (SwiftUI sheet using PiTVKit)
+  PiTVUITests/
+
+android/
+  settings.gradle.kts  build.gradle.kts  gradle/libs.versions.toml
+  core/src/main/kotlin/…/
+    protocol/                 # @Serializable models
+    client/                   # HubClient, HubTransport (OkHttp), PointerCoalescer
+    discovery/                # NsdManager wrapper, manual add
+    storage/                  # SecureStore (Keystore + DataStore), prefs
+    util/                     # URL extraction
+  core/src/test/              # fixture round-trip (srcDir ../protocol/fixtures), client tests
+  app/src/main/kotlin/…/
+    MainActivity.kt  ShareActivity.kt
+    ui/{connect,remote,trackpad,apps,actions,settings}/  ui/theme/
+  app/src/androidTest/        # Compose UI tests
+```
+
+- **One connection per hub** while in the foreground. Ping every 5 s; the hub closes after 15 s of silence.
+- **Reconnect** with backoff from 250 ms up to 2 s.
+- **Pointer channel** is fire-and-forget, coalesced at 120 Hz. Commands use ids and wait for acks (timeout 3 s).
+- **iOS Info.plist** (app and extension as needed; see E11-S01):
+  - `NSLocalNetworkUsageDescription`
+  - `NSBonjourServices = [_pitv._tcp]`
+  - `NSAppTransportSecurity.NSAllowsLocalNetworking = true`
+  - an App Group + Keychain access group shared by app and extension
+- **Android manifest:**
+  - `INTERNET`, `ACCESS_NETWORK_STATE`, `CHANGE_WIFI_MULTICAST_STATE`
+  - `ShareActivity` with an `ACTION_SEND` `text/plain` intent filter
+  - `usesCleartextTraffic` limited to the LAN through a network security config. Note that its domain rules can't express IP ranges, so document the chosen approach in E09-S04's notes.
+
+## 10. Observability
+
+- **Logs:** structured logs (logfmt) to stdout, captured by journald.
+  - A request id is attached to each command.
+  - Latency (receive → backend done) is logged at debug level.
+  - A per-minute summary at info level: p50/p95 command latency and pointer rate.
+- **Diagnostics:** `pitvctl doctor` (see E02-S08) and `pitvctl status`.
+- **Screenshots:** `GET /api/v1/debug/screenshot` returns a `grim` capture, only when `debug.screenshots: true`. The dev scripts use SSH instead (E03-S04).
+
+## 11. References
+
+- yt-dlp external JS runtime (Deno) requirement: https://github.com/yt-dlp/yt-dlp/issues/15012 · https://github.com/yt-dlp/yt-dlp/wiki/EJS
+- mpv JSON IPC: https://mpv.io/manual/stable/#json-ipc
+- Flex Launcher: https://github.com/complexlogic/flex-launcher · config: https://github.com/complexlogic/flex-launcher/blob/master/docs/configuration.md · Linux setup: https://complexlogic.github.io/flex-launcher/setup_linux
+- labwc on Raspberry Pi OS: https://www.raspberrypi.com/news/a-new-release-of-raspberry-pi-os/
+- KDE Connect remote input not supported outside KWin on Wayland: https://bugs.kde.org/show_bug.cgi?id=508079
+- Remote Touchpad (uinput approach reference): https://github.com/Unrud/remote-touchpad
+- UxPlay: https://github.com/FDH2/UxPlay
+- scrcpy: https://github.com/Genymobile/scrcpy
+- cec-ctl: https://manpages.debian.org/unstable/v4l-utils/cec-ctl.1.en.html
+- Brave on Linux (arm64): https://brave.com/linux/
+- Chrome arm64 on Pi 5 (Widevine): https://www.cnx-software.com/2026/08/17/google-chrome-is-now-available-for-arm-linux-we-tested-it-on-a-raspberry-pi-5/
+- Steam Link on Pi 5: https://www.raspberrypi.com/news/valves-steam-link-on-raspberry-pi/
+- VacuumTube: https://github.com/shy1132/VacuumTube
+- yt-cast-receiver (backlog): https://github.com/patrickkfkan/yt-cast-receiver

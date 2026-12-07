@@ -1,0 +1,118 @@
+# E06 — TV launcher, apps registry, window management & overlay
+
+**Milestone:** M1 · **Depends on:** E01, E02, E05-S02 (keyboard for navigation tests) · **Status:** Todo
+**Requirements:** FR-TV-01…09, FR-APPS-01…03, FR-WEB-03, FR-ACT-04, NFR-PERF-05, NFR-PERF-06, NFR-PERF-07, NFR-UX-02, NFR-UX-03
+
+## Goal
+
+The TV boots into a native launcher built from `apps.yaml`. Home and Desktop switch instantly without leaving the stock desktop session, and overlays appear above everything.
+
+## Stories
+
+### E06-S01 — Spike: Flex Launcher and window control on labwc
+
+Acceptance criteria:
+
+- [ ] Flex Launcher (latest arm64 .deb from its GitHub releases) runs in the labwc session, full-screen and undecorated, started with `SDL_VIDEO_WAYLAND_WMCLASS=pitv-launcher`. The resulting `app_id` is confirmed via `wlrctl toplevel list`. `[device]`
+- [ ] Navigation with the uinput keyboard (arrows/Enter/Backspace) works. Tiles running `pitvctl launch <id>` work. `[device]`
+- [ ] Behavior when a launched app exits: the launcher is visible and focused again. Each `OnLaunch` setting (None/Blank) is tested. `[device]`
+- [ ] Idle RSS and CPU recorded (target <80 MB, ~0% CPU). `[device]`
+- [ ] `wlrctl` operations on labwc tested and recorded: list, focus, minimize, close and full-screen, for app_ids of mpv, Brave, Chromium, launcher, UxPlay window, Steam Link and Moonlight. `[device]`
+- [ ] If any operation is missing, a labwc keybind fallback is prototyped (e.g. `Super+Ctrl+Alt+H`). Its `rc.xml` snippet and the labwc version are recorded. `[device]`
+- [ ] Decision recorded in ADR-003 and ADR-010: Flex Launcher kept, or switch to contingency S08.
+
+### E06-S02 — Apps registry and app service
+
+Acceptance criteria:
+
+- [ ] `apps.yaml` schema:
+  - fields: `id`, `title`, `icon` (Material Symbols name), `icon_ios` (optional SF Symbol override), `app_id`, `single_instance`, `hidden`
+  - `kind` ∈ `command` | `web` | `browser` | `builtin`
+  - `command` for kind `command`; `url` + optional `browser` for kind `web`; `builtin` ∈ `desktop`
+  - validated with clear errors
+  - `[fake]`
+- [ ] `GET /api/v1/apps`, `POST /apps/{id}/launch|close` and WS `launch`/`close_app` work. Launching a running single-instance app focuses it (`result: focused`). `[fake]`, `[device]`
+- [ ] Web tiles launch the named browser (default `config.browser.default`) with a separate window full-screen. Exact flags come from E13-S01; until then use `--start-fullscreen`. `[device]`
+- [ ] Running state per app is tracked (pid and/or app_id presence) and included in `/apps`. `[fake]`
+- [ ] A default `apps.yaml` with the tiles from `architecture.md` §3.4 is installed if none exists. `[device]`
+
+### E06-S03 — Launcher config generator and theme
+
+Acceptance criteria:
+
+- [ ] `pitvctl launcher render` generates `~/.config/flex-launcher/config.ini` and the icon PNGs from `apps.yaml`, using templates in `pi/flex-launcher/`. Every tile command is `pitvctl launch <id>`. `[fake]` (golden-file test), `[device]`
+- [ ] Theme:
+  - dark background (solid or slideshow from `~/.config/pitv/backgrounds/`)
+  - large tiles, visible highlight, optional clock
+  - titles ≥32 px at 1080p (NFR-UX-02)
+  - `[manual]` (screenshot attached in notes)
+- [ ] Rendering runs automatically on `apps.yaml` change (via config reload), and the launcher restarts to pick it up. `[device]`
+
+### E06-S04 — Boot to launcher and supervision
+
+Acceptance criteria:
+
+- [ ] The hub starts the launcher at startup and restarts it if it exits unexpectedly (backoff 1 s → 10 s). `[fake]`, `[device]`
+- [ ] After a reboot (ask the user first), the launcher is visible in ≤45 s from power-on (NFR-PERF-06). Time recorded. `[device]`
+- [ ] The launcher idle dim/screensaver follows `launcher.idle_dim_minutes`. `[manual]`
+
+### E06-S05 — Window backend for labwc
+
+Acceptance criteria:
+
+- [ ] `backends/wlrctl.py` implements `WindowBackend` with the operations confirmed in S01 and the keybind fallback where needed. Subprocess calls have a 1 s timeout. `[device]`
+- [ ] `focused()` returns the app_id. The windows service maps it to an apps id / `launcher` / `mpv` / `desktop`, and publishes `evt foreground` on change (polled at 2 Hz while clients are connected). `[fake]`, `[device]`
+
+### E06-S06 — Home, Desktop and TV mode
+
+Acceptance criteria:
+
+- [ ] `nav home`:
+  - applies `home_behavior` to mpv
+  - minimizes the focused non-launcher window
+  - focuses the launcher full-screen
+  - ≤1 s from mpv, Brave full-screen, Steam Link and the desktop (NFR-PERF-07, `tools/perf/home.py`)
+  - `[device]`
+- [ ] `nav desktop` minimizes the launcher and full-screen apps, so the normal Pi OS desktop with panel is visible. `nav tv` restores the launcher without stopping anything. `[device]`
+- [ ] No dead ends: after any app exits, something visible is focused (launcher in TV mode, desktop in Desktop mode). `[manual]`
+
+### E06-S07 — TV overlay helper (`pitv-overlay`)
+
+Acceptance criteria:
+
+- [ ] Spike first:
+  - a GTK4 + gtk4-layer-shell window on the `overlay` layer, no keyboard focus, click-through
+  - appears above the launcher, full-screen mpv and full-screen Brave on labwc
+  - result recorded in ADR-012; otherwise implement the fallback described there
+  - `[device]`
+- [ ] Persistent process started and supervised by the hub. JSON-lines protocol over `$XDG_RUNTIME_DIR/pitv/overlay.sock`:
+  - `toast{text, level, ms}`
+  - `volume{pct, muted}`
+  - `loading{text}`
+  - `pairing_code{code, seconds}` with countdown
+  - `clear{}`
+  - `[fake]` (protocol tests), `[device]`
+- [ ] Visual: rounded dark panel, text ≥40 px at 1080p, fade in/out, no layout jumps. `[manual]`
+- [ ] Idle CPU ~0% and RSS <60 MB. `[device]`
+
+### E06-S08 — Contingency: `pitv-launcher` (only if S01 rejects Flex Launcher)
+
+Acceptance criteria:
+
+- [ ] A GTK4/PyGObject full-screen launcher reads `apps.yaml` directly:
+  - horizontal tile rows; arrow/Enter/Escape navigation; focus ring
+  - clock; background image
+  - launches via the hub's admin socket
+  - `[device]`
+- [ ] Meets the same ACs as S03 (theme) and S04 (boot/supervision). `[device]`, `[manual]`
+- [ ] If not needed, mark this story "N/A — Flex Launcher accepted" with a link to ADR-003.
+
+### E06-S09 — No blanking during media
+
+Acceptance criteria:
+
+- [ ] During mpv playback (idle inhibit via `stop-screensaver`), UxPlay mirroring and Steam Link/Moonlight sessions, the screen does not blank for 30 minutes. The inhibitor mechanism per app is recorded. `[manual]`
+
+## Implementation notes
+
+_(append here)_
