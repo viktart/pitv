@@ -1,0 +1,18 @@
+{
+  "apps": [
+    {
+      "id": "youtube",
+      "title": "YouTube",
+      "icon": "smart_display",
+      "kind": "command",
+      "running": false
+    },
+    {
+      "id": "netflix",
+      "title": "Netflix",
+      "icon": "movie",
+      "kind": "web",
+      "running": true
+    }
+  ]
+}

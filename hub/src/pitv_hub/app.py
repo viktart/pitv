@@ -1,0 +1,198 @@
+"""Hub context: builds services and backends, wires events, owns the lifecycle (architecture.md §3)."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import signal
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from . import __version__, paths
+from .api import models as m
+from .api.auth import Principal
+from .api.commands import CommandRegistry, register_stubs
+from .backends import build_backends
+from .backends.base import Backends
+from .clock import Clock, SystemClock
+from .config import ConfigError, ConfigManager, ReloadResult
+from .metrics import Metrics
+from .services import system as system_service
+from .services.events import EventBus, SessionQueue, StateStore
+from .services.pairing import AdminToken, DeviceStore, PairingService
+
+if TYPE_CHECKING:
+    from fastapi import WebSocket
+
+log = logging.getLogger("pitv.app")
+
+
+@dataclass
+class WsSession:
+    """One authenticated WebSocket connection."""
+
+    id: str
+    principal: Principal
+    websocket: WebSocket
+    queue: SessionQueue
+    remote_ip: str | None
+    close_code: int | None = None
+
+    def request_close(self, code: int) -> None:
+        """Flush what is queued, then close the socket with ``code``."""
+        if self.close_code is None:
+            self.close_code = code
+        self.queue.close()
+
+
+class SessionRegistry:
+    def __init__(self) -> None:
+        self._sessions: dict[str, WsSession] = {}
+
+    def add(self, s: WsSession) -> None:
+        self._sessions[s.id] = s
+
+    def remove(self, s: WsSession) -> None:
+        self._sessions.pop(s.id, None)
+
+    def __len__(self) -> int:
+        return len(self._sessions)
+
+    def close_device(self, device_id: str, code: int = 4401) -> int:
+        n = 0
+        for s in list(self._sessions.values()):
+            if s.principal.device_id == device_id:
+                s.request_close(code)
+                n += 1
+        return n
+
+
+PointerHook = Callable[[WsSession, m.PointerMove | m.PointerScroll | m.PointerButton], Awaitable[None]]
+SessionClosedHook = Callable[[WsSession], Awaitable[None]]
+
+
+@dataclass
+class Hooks:
+    """Extension points for later epics (E05 pointer/keys)."""
+
+    pointer: PointerHook | None = None
+    session_closed: list[SessionClosedHook] = field(default_factory=list)
+
+
+@dataclass
+class HubContext:
+    config: ConfigManager
+    bus: EventBus
+    state: StateStore
+    devices: DeviceStore
+    admin: AdminToken
+    pairing: PairingService
+    backends: Backends
+    commands: CommandRegistry
+    metrics: Metrics
+    clock: Clock
+    sessions: SessionRegistry
+    hooks: Hooks
+    fake: bool
+    started_monotonic: float = field(default_factory=time.monotonic)
+    background: list[asyncio.Task[None]] = field(default_factory=list)
+
+    # -- identity
+    def info(self) -> m.Info:
+        cfg = self.config.bundle.config
+        from . import API_VERSION, MIN_CLIENT_API
+
+        return m.Info(
+            id=self.config.hub_id, name=cfg.hub.name, version=__version__, api=API_VERSION, min_client_api=MIN_CLIENT_API, tls=False
+        )
+
+    def hub_ref(self) -> m.HubRef:
+        i = self.info()
+        return m.HubRef(id=i.id, name=i.name, api=i.api)
+
+    # -- reload / revocation hooks
+    def _on_reload(self, result: ReloadResult) -> None:
+        if result.apps_changed:
+            self.state.set_apps_version(self.config.apps_version)
+        if result.actions_changed:
+            self.state.set_actions_version(self.config.actions_version)
+
+    def _on_device_revoked(self, device_id: str) -> None:
+        self.bus.publish("device_revoked", m.DeviceRevoked(device_id=device_id))
+        self.sessions.close_device(device_id, 4401)
+
+    # -- lifecycle
+    def start_background(self) -> None:
+        self.background.append(asyncio.create_task(self.config.watch(), name="config-watch"))
+        self.background.append(asyncio.create_task(self.metrics.summary_loop(), name="metrics-summary"))
+
+    async def stop_background(self) -> None:
+        for t in self.background:
+            t.cancel()
+        for t in self.background:
+            with contextlib.suppress(asyncio.CancelledError):
+                await t
+        self.background.clear()
+
+    def install_sighup(self, loop: asyncio.AbstractEventLoop) -> None:
+        def _reload() -> None:
+            try:
+                self.config.reload()
+                log.info("config reloaded (SIGHUP)")
+            except ConfigError as exc:
+                log.error("config reload rejected, keeping previous configuration: %s", exc)
+
+        with contextlib.suppress(NotImplementedError, AttributeError):
+            loop.add_signal_handler(signal.SIGHUP, _reload)
+
+
+def build_context(
+    *,
+    config_dir: Path | None = None,
+    state_dir: Path | None = None,
+    fake: bool = False,
+    clock: Clock | None = None,
+    backends: Backends | None = None,
+) -> HubContext:
+    """Load config (raises :class:`ConfigError`) and assemble all services."""
+    clock = clock or SystemClock()
+    cm = ConfigManager(config_dir=config_dir or paths.config_dir(), state_dir=state_dir or paths.state_dir(), fake=fake)
+    cm.load()
+    sdir = cm.state_dir
+    bus = EventBus()
+    backends = backends or build_backends(fake)
+    devices = DeviceStore(sdir / "devices.json", clock)
+    devices.load()
+    admin = AdminToken(sdir / "admin.token")
+    admin.ensure()
+    state = StateStore(bus)
+    state.state.apps_version = cm.apps_version
+    state.state.actions_version = cm.actions_version
+    ctx = HubContext(
+        config=cm,
+        bus=bus,
+        state=state,
+        devices=devices,
+        admin=admin,
+        pairing=PairingService(devices, backends.overlay, clock),
+        backends=backends,
+        commands=CommandRegistry(),
+        metrics=Metrics(),
+        clock=clock,
+        sessions=SessionRegistry(),
+        hooks=Hooks(),
+        fake=fake,
+    )
+    cm.on_reload = ctx._on_reload
+    devices.on_revoked = ctx._on_device_revoked
+    register_core_commands(ctx)
+    return ctx
+
+
+def register_core_commands(ctx: HubContext) -> None:
+    ctx.commands.register("system", m.SystemArgs, system_service.handle_system)
+    register_stubs(ctx.commands)  # everything else answers not_implemented until its epic lands

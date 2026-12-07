@@ -1,0 +1,15 @@
+{
+  "t": "evt",
+  "evt": "mirroring",
+  "data": {
+    "airplay": {
+      "enabled": true,
+      "active": true,
+      "client": "Kuba's iPhone"
+    },
+    "android": {
+      "active": false,
+      "device": null
+    }
+  }
+}

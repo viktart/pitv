@@ -1,0 +1,11 @@
+{
+  "t": "cmd",
+  "id": 30,
+  "cmd": "mirror",
+  "args": {
+    "op": "android_pair",
+    "host": "192.168.1.23",
+    "port": 37123,
+    "code": "123456"
+  }
+}

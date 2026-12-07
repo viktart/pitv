@@ -1,0 +1,80 @@
+[project]
+name = "pitv-hub"
+version = "0.1.0"
+description = "Pi TV hub: API, pairing, playback, input and system control for a Raspberry Pi 5 TV box"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7",
+  "typer>=0.12",
+  "pyyaml>=6",
+  "zeroconf>=0.132",
+  "httpx>=0.27",
+  "websockets>=13",
+]
+
+[project.optional-dependencies]
+# Linux-only: real uinput backend (imported lazily, never on macOS/fake mode).
+linux = ["evdev>=1.7"]
+
+[project.scripts]
+pitv-hub = "pitv_hub.__main__:main"
+pitvctl = "pitv_hub.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "pytest-cov>=5",
+  "mypy>=1.11",
+  "ruff>=0.6",
+  "types-PyYAML",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pitv_hub"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["evdev.*", "zeroconf.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PL", "S", "T20"]
+ignore = [
+  "PLR2004",  # magic values in comparisons are fine in protocol code
+  "PLR0913",  # many-arg constructors for services
+  "S101",     # assert in tests
+  "RUF012",
+  "PLR0911", "PLR0912", "PLR0915",
+  "PLC0415",  # lazy imports are deliberate (real backends, optional extras: ADR-011)
+  "ASYNC109", # `timeout` parameters on async helpers are fine
+  "ASYNC230", "ASYNC240", "ASYNC110",  # tiny sync fs calls at startup / polling loops are fine
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLC", "T20"]
+"src/pitv_hub/cli.py" = ["T20"]
+"src/pitv_hub/__main__.py" = ["T20"]

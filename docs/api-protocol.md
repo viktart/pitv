@@ -55,6 +55,7 @@ HTTP errors and WebSocket acks use the same error object:
 | `expired` | 410 | Pairing session expired |
 | `locked` | 429 | Too many attempts / rate limited |
 | `incompatible_api` | 426 | Client API outside the supported range |
+| `not_implemented` | 501 | Command exists in the catalog but is not available in this hub version |
 | `internal` | 500 | Unexpected error (details logged on the hub) |
 
 ## 2. HTTP endpoints
@@ -167,7 +168,7 @@ Response `202`:
 
 - **URL:** `ws://<host>:8765/api/v1/ws`.
 - **Auth:** `Authorization: Bearer <token>` header. Clients that cannot set headers MAY use `?token=`; the hub accepts it and logs a warning.
-- **Keepalive:** the client sends `{"t":"ping","ts":<ms>}` every 5 s. The hub answers `{"t":"pong","ts":<echo>,"hub_ts":<ms>}`. The hub closes connections silent for 15 s.
+- **Keepalive:** the client sends `{"t":"ping","ts":<ms>}` every 5 s. The hub answers `{"t":"pong","ts":<echo>,"hub_ts":<ms>}`. The hub closes connections silent for 15 s (close code `4408`; `4401` = token revoked, `4429` = client too slow).
 - **On close** (any reason): the hub releases all keys/buttons held by that connection.
 - **Ordering:** messages on one connection are processed in order. Pointer messages may be coalesced but are never reordered with buttons. A button event flushes pending motion first.
 

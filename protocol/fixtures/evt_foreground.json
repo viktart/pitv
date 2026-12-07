@@ -1,0 +1,8 @@
+{
+  "t": "evt",
+  "evt": "foreground",
+  "data": {
+    "app": "mpv",
+    "app_id": "mpv"
+  }
+}

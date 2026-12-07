@@ -1,0 +1,8 @@
+{
+  "t": "cmd",
+  "id": 18,
+  "cmd": "key",
+  "args": {
+    "combo": "ctrl+l"
+  }
+}

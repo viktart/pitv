@@ -1,0 +1,7 @@
+{
+  "t": "evt",
+  "evt": "actions_changed",
+  "data": {
+    "actions_version": 2
+  }
+}

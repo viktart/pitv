@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "invalid_code",
+    "message": "Wrong code",
+    "details": {
+      "attempts_left": 3
+    }
+  }
+}

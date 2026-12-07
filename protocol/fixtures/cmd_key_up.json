@@ -1,0 +1,9 @@
+{
+  "t": "cmd",
+  "id": 17,
+  "cmd": "key",
+  "args": {
+    "key": "up",
+    "action": "tap"
+  }
+}

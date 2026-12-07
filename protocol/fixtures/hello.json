@@ -1,0 +1,53 @@
+{
+  "t": "hello",
+  "hub": {
+    "id": "5b6f0c2e-1c4f-4d52-9a39-7e1a2b3c4d5e",
+    "name": "Pi TV",
+    "api": 1,
+    "version": "0.3.0"
+  },
+  "session": "s_a1b2c3d4e5f6",
+  "device_id": "d_1a2b3c4d5e6f",
+  "state": {
+    "foreground": {
+      "app": "launcher",
+      "app_id": "pitv-launcher"
+    },
+    "playback": {
+      "status": "idle",
+      "item": null,
+      "position": null,
+      "duration": null,
+      "paused": false,
+      "speed": 1.0,
+      "live": false,
+      "queue": []
+    },
+    "volume": {
+      "level": 45,
+      "muted": false,
+      "sink": {
+        "id": "52",
+        "name": "HDMI"
+      }
+    },
+    "tv": {
+      "power": "on",
+      "active_source": true,
+      "cec_available": true
+    },
+    "mirroring": {
+      "airplay": {
+        "enabled": true,
+        "active": false,
+        "client": null
+      },
+      "android": {
+        "active": false,
+        "device": null
+      }
+    },
+    "apps_version": 3,
+    "actions_version": 1
+  }
+}

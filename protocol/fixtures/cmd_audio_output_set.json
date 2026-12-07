@@ -1,0 +1,9 @@
+{
+  "t": "cmd",
+  "id": 26,
+  "cmd": "audio_output",
+  "args": {
+    "op": "set",
+    "sink_id": "52"
+  }
+}

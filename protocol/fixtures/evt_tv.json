@@ -1,0 +1,9 @@
+{
+  "t": "evt",
+  "evt": "tv",
+  "data": {
+    "power": "standby",
+    "active_source": false,
+    "cec_available": true
+  }
+}

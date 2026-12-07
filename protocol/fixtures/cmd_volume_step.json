@@ -1,0 +1,9 @@
+{
+  "t": "cmd",
+  "id": 25,
+  "cmd": "volume",
+  "args": {
+    "op": "step",
+    "value": -5
+  }
+}

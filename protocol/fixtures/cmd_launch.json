@@ -1,0 +1,8 @@
+{
+  "t": "cmd",
+  "id": 27,
+  "cmd": "launch",
+  "args": {
+    "app": "netflix"
+  }
+}

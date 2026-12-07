@@ -1,0 +1,24 @@
+{
+  "t": "evt",
+  "evt": "playback",
+  "data": {
+    "status": "error",
+    "item": {
+      "id": "q_77aa01",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "title": "Never Gonna Give You Up",
+      "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      "source": "share-ios"
+    },
+    "position": null,
+    "duration": null,
+    "paused": false,
+    "speed": 1.0,
+    "live": false,
+    "queue": [],
+    "error": {
+      "code": "extraction_failed",
+      "message": "Could not extract video (yt-dlp)"
+    }
+  }
+}

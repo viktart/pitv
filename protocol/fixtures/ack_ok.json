@@ -1,0 +1,9 @@
+{
+  "t": "ack",
+  "id": 17,
+  "ok": true,
+  "result": {
+    "level": 55,
+    "muted": false
+  }
+}

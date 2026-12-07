@@ -1,0 +1,12 @@
+{
+  "t": "cmd",
+  "id": 21,
+  "cmd": "play",
+  "args": {
+    "url": "https://youtu.be/dQw4w9WgXcQ",
+    "mode": "queue",
+    "sponsorblock": true,
+    "start": 30.0,
+    "source": "app-ios"
+  }
+}

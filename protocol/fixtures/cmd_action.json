@@ -1,0 +1,9 @@
+{
+  "t": "cmd",
+  "id": 28,
+  "cmd": "action",
+  "args": {
+    "id": "restart-brave",
+    "confirm": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "t": "evt",
+  "evt": "toast",
+  "data": {
+    "level": "info",
+    "message": "Received from Kuba's iPhone"
+  }
+}

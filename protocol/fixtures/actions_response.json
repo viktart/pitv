@@ -1,0 +1,20 @@
+{
+  "actions": [
+    {
+      "id": "update-ytdlp",
+      "title": "Update yt-dlp",
+      "icon": "sync",
+      "confirm": false,
+      "output": "toast",
+      "group": null
+    },
+    {
+      "id": "restart-brave",
+      "title": "Restart browser",
+      "icon": "restart_alt",
+      "confirm": true,
+      "output": "none",
+      "group": "Browser"
+    }
+  ]
+}

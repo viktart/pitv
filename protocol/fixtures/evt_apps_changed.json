@@ -1,0 +1,7 @@
+{
+  "t": "evt",
+  "evt": "apps_changed",
+  "data": {
+    "apps_version": 4
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "devices": [
+    {
+      "id": "d_1a2b3c4d5e6f",
+      "name": "Kuba's iPhone",
+      "platform": "ios",
+      "paired_at": 1767225600000,
+      "last_seen": 1767229200000,
+      "is_self": true
+    },
+    {
+      "id": "d_6f5e4d3c2b1a",
+      "name": "Pixel 9",
+      "platform": "android",
+      "paired_at": 1767312000000,
+      "last_seen": null,
+      "is_self": false
+    }
+  ]
+}

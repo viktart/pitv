@@ -1,0 +1,28 @@
+{
+  "t": "evt",
+  "evt": "playback",
+  "data": {
+    "status": "playing",
+    "item": {
+      "id": "q_77aa01",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "title": "Never Gonna Give You Up",
+      "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      "source": "share-ios"
+    },
+    "position": 42.5,
+    "duration": 213.0,
+    "paused": false,
+    "speed": 1.25,
+    "live": false,
+    "queue": [
+      {
+        "id": "q_77aa02",
+        "url": "https://www.youtube.com/watch?v=abc",
+        "title": null,
+        "thumbnail": null,
+        "source": "share-android"
+      }
+    ]
+  }
+}

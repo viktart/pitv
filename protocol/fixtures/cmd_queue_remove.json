@@ -1,0 +1,9 @@
+{
+  "t": "cmd",
+  "id": 24,
+  "cmd": "queue",
+  "args": {
+    "op": "remove",
+    "item_id": "q_77aa02"
+  }
+}

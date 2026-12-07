@@ -1,0 +1,12 @@
+{
+  "t": "evt",
+  "evt": "volume",
+  "data": {
+    "level": 50,
+    "muted": true,
+    "sink": {
+      "id": "52",
+      "name": "HDMI"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "t": "cmd",
+  "id": 20,
+  "cmd": "nav",
+  "args": {
+    "to": "home"
+  }
+}

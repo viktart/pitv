@@ -1,0 +1,354 @@
+"""``pitvctl``: command-line client for the hub (E02-S07).
+
+Talks to the hub over the admin Unix socket (``$XDG_RUNTIME_DIR/pitv/hub.sock``), authenticated with
+``admin.token`` (mode 0600), so it also works over SSH (``ssh pitv pitvctl status``).
+Commands are sent through the same WebSocket ``cmd`` pipeline the phone uses.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Annotated, Any, NoReturn
+
+import httpx
+import typer
+
+from . import __version__, paths
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Control the Pi TV hub.")
+devices_app = typer.Typer(no_args_is_help=True, help="Paired devices.")
+launcher_app = typer.Typer(no_args_is_help=True, help="TV launcher.")
+app.add_typer(devices_app, name="devices")
+app.add_typer(launcher_app, name="launcher")
+
+JsonOpt = Annotated[bool, typer.Option("--json", help="machine-readable output")]
+EXIT_NOT_IMPLEMENTED = 2
+
+
+class CliError(Exception):
+    def __init__(self, message: str, code: int = 1) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _fail(message: str, code: int = 1) -> NoReturn:
+    typer.echo(f"error: {message}", err=True)
+    raise typer.Exit(code)
+
+
+def _admin_token() -> str:
+    path = paths.admin_token_file()
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise CliError(f"cannot read admin token {path}: {exc.strerror} (has the hub run once as this user?)") from exc
+
+
+def _client() -> httpx.Client:
+    sock = paths.admin_socket()
+    if not sock.exists():
+        raise CliError(f"hub not reachable: no admin socket at {sock}. Is it running? systemctl --user status pitv-hub")
+    return httpx.Client(
+        transport=httpx.HTTPTransport(uds=str(sock)),
+        base_url="http://pitv-hub",
+        headers={"Authorization": f"Bearer {_admin_token()}"},
+        timeout=15,
+    )
+
+
+def _api(method: str, path: str, **kw: Any) -> Any:
+    with _client() as c:
+        try:
+            r = c.request(method, path, **kw)
+        except httpx.TransportError as exc:
+            raise CliError(f"hub not reachable on {paths.admin_socket()}: {exc}") from exc
+    if r.status_code == 204:
+        return None
+    body = r.json() if r.content else {}
+    if r.status_code >= 400:
+        err = body.get("error", {})
+        code = EXIT_NOT_IMPLEMENTED if err.get("code") == "not_implemented" else 1
+        raise CliError(f"{err.get('code', r.status_code)}: {err.get('message', r.text)}", code)
+    return body
+
+
+async def _ws_cmd_async(cmd: str, args: dict[str, Any]) -> dict[str, Any]:
+    from websockets.asyncio.client import unix_connect
+
+    sock = paths.admin_socket()
+    if not sock.exists():
+        raise CliError(f"hub not reachable: no admin socket at {sock}. Is it running? systemctl --user status pitv-hub")
+    async with unix_connect(str(sock), "ws://pitv-hub/api/v1/ws", additional_headers={"Authorization": f"Bearer {_admin_token()}"}) as ws:
+        await asyncio.wait_for(ws.recv(), 5)  # hello
+        await ws.send(json.dumps({"t": "cmd", "id": 1, "cmd": cmd, "args": args}))
+        while True:
+            msg = json.loads(await asyncio.wait_for(ws.recv(), 20))
+            if msg.get("t") == "ack" and msg.get("id") == 1:
+                if msg.get("ok"):
+                    return dict(msg.get("result") or {})
+                err = msg.get("error", {})
+                code = EXIT_NOT_IMPLEMENTED if err.get("code") == "not_implemented" else 1
+                raise CliError(f"{err.get('code')}: {err.get('message')}", code)
+
+
+def _cmd(cmd: str, **args: Any) -> dict[str, Any]:
+    clean = {k: v for k, v in args.items() if v is not None}
+    try:
+        return asyncio.run(_ws_cmd_async(cmd, clean))
+    except (OSError, TimeoutError) as exc:
+        raise CliError(f"hub not reachable: {exc}") from exc
+
+
+def _print(data: Any, as_json: bool = True) -> None:
+    typer.echo(json.dumps(data, indent=2, ensure_ascii=False) if as_json else str(data))
+
+
+def _run(fn: Any) -> Any:
+    try:
+        return fn()
+    except CliError as exc:
+        _fail(str(exc), exc.code)
+
+
+# ------------------------------------------------------------------ commands
+
+
+@app.command()
+def status(as_json: JsonOpt = False) -> None:
+    """Hub, playback, volume and system status."""
+
+    def go() -> None:
+        info = _api("GET", "/api/v1/info")
+        state = _api("GET", "/api/v1/state")
+        system = _api("GET", "/api/v1/system/status")
+        if as_json:
+            _print({"info": info, "state": state, "system": system})
+            return
+        pb = state["playback"]
+        typer.echo(f"{info['name']} (id {info['id'][:8]}…) hub {info['version']} api {info['api']}")
+        typer.echo(f"foreground: {state['foreground']['app']}")
+        title = (pb.get("item") or {}).get("title") or (pb.get("item") or {}).get("url") or "-"
+        typer.echo(f"playback:   {pb['status']} {title} pos={pb.get('position')} dur={pb.get('duration')} speed={pb['speed']}")
+        v = state["volume"]
+        typer.echo(f"volume:     {v['level']}%{' (muted)' if v['muted'] else ''}")
+        typer.echo(f"tv:         power={state['tv']['power']} cec={state['tv']['cec_available']}")
+        typer.echo(f"system:     up {system['uptime_s']}s, ips {', '.join(system.get('ips', []))}, cpu {system.get('cpu_temp_c')} °C")
+
+    _run(go)
+
+
+@app.command()
+def play(url: str, mode: Annotated[str | None, typer.Option(help="auto | now | queue | browser")] = None) -> None:
+    """Play a URL on the TV."""
+    _run(lambda: _print(_cmd("play", url=url, mode=mode, source="pitvctl")))
+
+
+@app.command()
+def playback(op: str, value: Annotated[str | None, typer.Argument()] = None) -> None:
+    """Playback control: toggle|play|pause|stop|seek|seek_to|speed|next|subtitles|audio_track [value]."""
+
+    def go() -> None:
+        parsed: float | str | None = value
+        if value is not None:
+            try:
+                parsed = float(value)
+            except ValueError:
+                parsed = value
+        _print(_cmd("playback", op=op, value=parsed))
+
+    _run(go)
+
+
+@app.command()
+def key(
+    name: Annotated[str | None, typer.Argument(help="up|down|left|right|ok|back|menu|playpause|…")] = None,
+    combo: Annotated[str | None, typer.Option("--combo", help="e.g. ctrl+l")] = None,
+    action: Annotated[str, typer.Option(help="tap | down | up")] = "tap",
+) -> None:
+    """Send a key (or a key combo) to the focused app."""
+    _run(lambda: _print(_cmd("key", key=name, combo=combo, action=action)))
+
+
+@app.command()
+def text(value: str) -> None:
+    """Type Unicode text into the focused app."""
+    _run(lambda: _print(_cmd("text", text=value)))
+
+
+@app.command()
+def nav(to: Annotated[str, typer.Argument(help="home | desktop | tv")]) -> None:
+    """Switch between the launcher (home), the desktop and TV mode."""
+    _run(lambda: _print(_cmd("nav", to=to)))
+
+
+@app.command()
+def volume(
+    op: Annotated[str, typer.Argument(help="set|step|mute|unmute|toggle_mute")], value: Annotated[int | None, typer.Argument()] = None
+) -> None:
+    """Volume control."""
+    _run(lambda: _print(_cmd("volume", op=op, value=value)))
+
+
+@app.command()
+def launch(app_id: str) -> None:
+    """Launch (or focus) an app from apps.yaml."""
+    _run(lambda: _print(_cmd("launch", app=app_id)))
+
+
+@app.command()
+def action(action_id: str, confirm: Annotated[bool, typer.Option("--confirm")] = False) -> None:
+    """Run an action from actions.yaml."""
+    _run(lambda: _print(_cmd("action", id=action_id, confirm=confirm)))
+
+
+@app.command()
+def pair() -> None:
+    """Show the currently valid pairing code(s) (for headless setups)."""
+
+    def go() -> None:
+        pending = _api("GET", "/api/v1/admin/pairing")["pending"]
+        if not pending:
+            typer.echo("No pairing in progress. Start one from the phone app (it shows the code on the TV).")
+        for p in pending:
+            typer.echo(f"{p['device_name']}: code {p['code']} (expires in {p['expires_in']} s)")
+
+    _run(go)
+
+
+@app.command()
+def reload() -> None:
+    """Re-read config.yaml, apps.yaml and actions.yaml."""
+
+    def go() -> None:
+        r = _api("POST", "/api/v1/admin/reload")
+        changed = [k for k, v in r.items() if v] or ["nothing"]
+        typer.echo("reloaded; changed: " + ", ".join(changed))
+
+    _run(go)
+
+
+@app.command()
+def logs(
+    follow: Annotated[bool, typer.Option("-f", "--follow")] = False, since: Annotated[str | None, typer.Option(help="e.g. 10m")] = None
+) -> None:
+    """Hub logs from journald."""
+    argv = ["journalctl", "--user", "-u", "pitv-hub", "-o", "cat", "--no-pager"]
+    if follow:
+        argv.append("-f")
+    if since:
+        argv += ["--since", f"-{since}" if since[0].isdigit() else since]
+    if shutil.which("journalctl") is None:
+        _fail("journalctl not found (this command runs on the Pi)")
+    os.execvp(argv[0], argv)  # noqa: S606
+
+
+@app.command()
+def doctor(as_json: JsonOpt = False) -> None:
+    """Check dependencies, permissions and session state."""
+    from .doctor import CheckResult, exit_code, run_checks
+
+    def go() -> int:
+        try:
+            checks = _api("GET", "/api/v1/admin/doctor")["checks"]
+            results = [CheckResult(**c) for c in checks]
+        except CliError:
+            results = asyncio.run(run_checks(None))  # hub down: run what can run locally
+        if as_json:
+            _print({"ok": exit_code(results) == 0, "checks": [r.as_dict() for r in results]})
+        else:
+            icon = {"ok": "ok  ", "warn": "WARN", "fail": "FAIL", "skipped": "skip"}
+            for r in results:
+                typer.echo(f"[{icon[r.status]}] {r.id:<26} {r.detail}")
+                if r.fix and r.status in ("warn", "fail"):
+                    typer.echo(f"       fix: {r.fix}")
+        return exit_code(results)
+
+    code = go()
+    raise typer.Exit(code)
+
+
+@app.command("ytdlp-update")
+def ytdlp_update() -> None:
+    """Update yt-dlp (and Deno weekly) now."""
+    candidates = [
+        Path(os.environ.get("PITV_ROOT", "")) / "pi/lib/ytdlp-update.sh",
+        Path.home() / "pitv/pi/lib/ytdlp-update.sh",
+        Path(__file__).resolve().parents[3] / "pi/lib/ytdlp-update.sh",
+    ]
+    script = next((c for c in candidates if c.is_file()), None)
+    if script is None:
+        _fail("pi/lib/ytdlp-update.sh not found (deploy the repo first: tools/deploy.sh)")
+    raise typer.Exit(subprocess.run([str(script)], check=False).returncode)  # noqa: S603
+
+
+@launcher_app.command("render")
+def launcher_render() -> None:
+    """Regenerate the Flex Launcher config from apps.yaml (E06)."""
+    _fail("launcher render is not implemented yet (E06-S03)", EXIT_NOT_IMPLEMENTED)
+
+
+# -------------------------------------------------------------------- devices
+
+
+@devices_app.command("list")
+def devices_list(as_json: JsonOpt = False) -> None:
+    """List paired devices."""
+
+    def go() -> None:
+        devices = _api("GET", "/api/v1/devices")["devices"]
+        if as_json:
+            _print({"devices": devices})
+            return
+        if not devices:
+            typer.echo("no paired devices")
+        for d in devices:
+            typer.echo(f"{d['id']}  {d['name']:<24} {d['platform']:<8} paired {d['paired_at']} last_seen {d.get('last_seen')}")
+
+    _run(go)
+
+
+@devices_app.command("revoke")
+def devices_revoke(device_id: str) -> None:
+    """Revoke a device (its token stops working and live connections close)."""
+
+    def go() -> None:
+        _api("DELETE", f"/api/v1/devices/{device_id}")
+        typer.echo(f"revoked {device_id}")
+
+    _run(go)
+
+
+@devices_app.command("add")
+def devices_add(name: Annotated[str, typer.Option("--name", help="label, e.g. 'iPhone Shortcut'")]) -> None:
+    """Create a device token without the TV flow (for Shortcuts). The token is printed once."""
+
+    def go() -> None:
+        r = _api("POST", "/api/v1/devices", json={"name": name, "platform": "other"})
+        typer.echo(f"device {r['device_id']} created. Token (shown once):")
+        typer.echo(r["token"])
+
+    _run(go)
+
+
+@app.command()
+def version() -> None:
+    """Print the pitvctl version."""
+    typer.echo(__version__)
+
+
+def main() -> None:
+    try:
+        app()
+    except CliError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        raise SystemExit(exc.code) from exc
+
+
+if __name__ == "__main__":
+    main()

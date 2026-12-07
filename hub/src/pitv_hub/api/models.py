@@ -1,0 +1,514 @@
+"""Protocol models: the single Python source for docs/api-protocol.md.
+
+Rules (api-protocol.md §1, §4): unknown fields are ignored; ``null`` and an absent key are equivalent.
+Change these together with the docs, ``protocol/fixtures/``, the Swift models and the Kotlin models.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+# --------------------------------------------------------------------------- base
+
+
+class Msg(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+
+class ErrorBody(Msg):
+    code: str
+    message: str
+    details: dict[str, Any] | None = None
+
+
+class ErrorResponse(Msg):
+    error: ErrorBody
+
+
+class ApiError(Exception):
+    """Raised by services/handlers; mapped to an HTTP error or a WebSocket error ack."""
+
+    def __init__(self, code: str, message: str, status: int | None = None, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status if status is not None else HTTP_STATUS.get(code, 500)
+        self.details = details
+
+    def body(self) -> ErrorBody:
+        return ErrorBody(code=self.code, message=self.message, details=self.details)
+
+
+HTTP_STATUS: dict[str, int] = {
+    "unauthorized": 401,
+    "forbidden_source": 403,
+    "invalid_args": 422,
+    "unknown_command": 400,
+    "not_found": 404,
+    "unsupported_url": 422,
+    "busy": 409,
+    "timeout": 504,
+    "invalid_code": 400,
+    "expired": 410,
+    "locked": 429,
+    "incompatible_api": 426,
+    "not_implemented": 501,
+    "internal": 500,
+}
+
+# ------------------------------------------------------------------------- HTTP
+
+
+class HubRef(Msg):
+    id: str
+    name: str
+    api: int
+
+
+class Info(Msg):
+    id: str
+    name: str
+    version: str
+    api: int
+    min_client_api: int
+    tls: bool = False
+
+
+class PairStartRequest(Msg):
+    device_name: Annotated[str, Field(min_length=1, max_length=64)]
+    platform: Literal["ios", "android", "cli", "other"] = "other"
+    client_api: int = 1
+
+
+class PairStartResponse(Msg):
+    pairing_id: str
+    expires_in: int
+    code_length: int = 6
+
+
+class PairConfirmRequest(Msg):
+    pairing_id: str
+    code: Annotated[str, Field(min_length=1, max_length=16)]
+
+
+class PairConfirmResponse(Msg):
+    device_id: str
+    token: str
+    hub: HubRef
+
+
+PlayMode = Literal["auto", "now", "queue", "browser"]
+
+
+class PlayRequest(Msg):
+    url: Annotated[str, Field(min_length=1, max_length=8192)]
+    mode: PlayMode | None = None
+    sponsorblock: bool | None = None
+    start: float | None = Field(default=None, ge=0)
+    source: str = ""
+
+
+class PlayResponse(Msg):
+    result: Literal["starting", "queued", "opened_in_browser"]
+    item_id: str | None = None
+    normalized_url: str | None = None
+
+
+class App(Msg):
+    id: str
+    title: str
+    icon: str
+    kind: Literal["command", "browser", "web", "builtin"]
+    running: bool = False
+
+
+class Action(Msg):
+    id: str
+    title: str
+    icon: str
+    confirm: bool = False
+    output: Literal["none", "toast", "tail"] = "none"
+    group: str | None = None
+
+
+class AppsResponse(Msg):
+    apps: list[App]
+
+
+class ActionsResponse(Msg):
+    actions: list[Action]
+
+
+class Device(Msg):
+    id: str
+    name: str
+    platform: str
+    paired_at: int
+    last_seen: int | None = None
+    is_self: bool = False
+
+
+class DevicesResponse(Msg):
+    devices: list[Device]
+
+
+class SystemStatus(Msg):
+    hub_version: str
+    uptime_s: int
+    ips: list[str] = Field(default_factory=list)
+    wifi: dict[str, Any] | None = None
+    cpu_temp_c: float | None = None
+    load: list[float] = Field(default_factory=list)
+    mem: dict[str, int] | None = None
+    disk: dict[str, float] | None = None
+    throttled: str | None = None
+    versions: dict[str, str] = Field(default_factory=dict)
+    display: dict[str, str] | None = None
+
+
+# ------------------------------------------------------------------------- state
+
+
+class Foreground(Msg):
+    app: str = "launcher"
+    app_id: str = "pitv-launcher"
+
+
+class PlaybackItem(Msg):
+    id: str
+    url: str
+    title: str | None = None
+    thumbnail: str | None = None
+    source: str | None = None
+
+
+class PlaybackError(Msg):
+    code: str
+    message: str
+
+
+PlaybackStatus = Literal["idle", "loading", "playing", "paused", "error"]
+
+
+class PlaybackState(Msg):
+    status: PlaybackStatus = "idle"
+    item: PlaybackItem | None = None
+    position: float | None = None
+    duration: float | None = None
+    paused: bool = False
+    speed: float = 1.0
+    live: bool = False
+    queue: list[PlaybackItem] = Field(default_factory=list)
+    error: PlaybackError | None = None
+    resume_from: float | None = None
+
+
+class SinkRef(Msg):
+    id: str
+    name: str
+
+
+class VolumeState(Msg):
+    level: int = 0
+    muted: bool = False
+    sink: SinkRef | None = None
+
+
+class TvState(Msg):
+    power: Literal["on", "standby", "transition", "unknown"] = "unknown"
+    active_source: bool = False
+    cec_available: bool = False
+
+
+class AirplayState(Msg):
+    enabled: bool = False
+    active: bool = False
+    client: str | None = None
+
+
+class AndroidMirrorState(Msg):
+    active: bool = False
+    device: str | None = None
+
+
+class MirroringState(Msg):
+    airplay: AirplayState = Field(default_factory=AirplayState)
+    android: AndroidMirrorState = Field(default_factory=AndroidMirrorState)
+
+
+class State(Msg):
+    foreground: Foreground = Field(default_factory=Foreground)
+    playback: PlaybackState = Field(default_factory=PlaybackState)
+    volume: VolumeState = Field(default_factory=VolumeState)
+    tv: TvState = Field(default_factory=TvState)
+    mirroring: MirroringState = Field(default_factory=MirroringState)
+    apps_version: int = 1
+    actions_version: int = 1
+
+
+# ------------------------------------------------------------- WebSocket: hub → client
+
+
+class HelloHub(Msg):
+    id: str
+    name: str
+    version: str
+    api: int
+
+
+class Hello(Msg):
+    t: Literal["hello"] = "hello"
+    hub: HelloHub
+    session: str
+    device_id: str
+    state: State
+
+
+class Evt(Msg):
+    t: Literal["evt"] = "evt"
+    evt: str
+    data: dict[str, Any]
+
+
+class Ack(Msg):
+    t: Literal["ack"] = "ack"
+    id: int
+    ok: bool
+    result: dict[str, Any] | None = None
+    error: ErrorBody | None = None
+
+    def wire(self) -> dict[str, Any]:
+        """Wire form: ``result`` on success, ``error`` on failure (never both)."""
+        out: dict[str, Any] = {"t": "ack", "id": self.id, "ok": self.ok}
+        if self.ok:
+            out["result"] = self.result if self.result is not None else {}
+        elif self.error is not None:
+            out["error"] = self.error.model_dump(mode="json", exclude_none=True)
+        return out
+
+
+class Pong(Msg):
+    t: Literal["pong"] = "pong"
+    ts: int
+    hub_ts: int
+
+
+# Event payloads (``Evt.data`` per event name)
+
+
+class AppsChanged(Msg):
+    apps_version: int
+
+
+class ActionsChanged(Msg):
+    actions_version: int
+
+
+class ActionFinished(Msg):
+    run_id: str
+    id: str
+    exit_code: int
+    duration_ms: int
+    output_tail: str | None = None
+
+
+class Toast(Msg):
+    level: Literal["info", "warn", "error"] = "info"
+    message: str
+
+
+class DeviceRevoked(Msg):
+    device_id: str
+
+
+EVENT_MODELS: dict[str, type[Msg]] = {
+    "playback": PlaybackState,
+    "volume": VolumeState,
+    "foreground": Foreground,
+    "tv": TvState,
+    "mirroring": MirroringState,
+    "apps_changed": AppsChanged,
+    "actions_changed": ActionsChanged,
+    "action_finished": ActionFinished,
+    "toast": Toast,
+    "device_revoked": DeviceRevoked,
+}
+
+# ------------------------------------------------------------- WebSocket: client → hub
+
+
+class Ping(Msg):
+    t: Literal["ping"] = "ping"
+    ts: int = 0
+
+
+class Cmd(Msg):
+    t: Literal["cmd"] = "cmd"
+    id: int
+    cmd: str
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
+class PointerMove(Msg):
+    t: Literal["m"] = "m"
+    dx: float
+    dy: float
+
+
+class PointerScroll(Msg):
+    t: Literal["s"] = "s"
+    dx: float
+    dy: float
+
+
+class PointerButton(Msg):
+    t: Literal["b"] = "b"
+    b: Literal["left", "right", "middle"]
+    a: Literal["down", "up", "click", "double"]
+
+
+ClientMessage = Annotated[Ping | Cmd | PointerMove | PointerScroll | PointerButton, Field(discriminator="t")]
+
+# ----------------------------------------------------------- command argument models
+
+NAMED_KEYS = [
+    "up",
+    "down",
+    "left",
+    "right",
+    "ok",
+    "back",
+    "menu",
+    "playpause",
+    "enter",
+    "esc",
+    "backspace",
+    "tab",
+    "space",
+    "delete",
+    "home_key",
+    "end",
+    "page_up",
+    "page_down",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9",
+    "f10",
+    "f11",
+    "f12",
+]
+
+
+class KeyArgs(Msg):
+    key: str | None = None
+    combo: str | None = None
+    action: Literal["tap", "down", "up"] = "tap"
+
+    @model_validator(mode="after")
+    def _one_of(self) -> KeyArgs:
+        if bool(self.key) == bool(self.combo):
+            raise ValueError("exactly one of 'key' or 'combo' is required")
+        return self
+
+
+class TextArgs(Msg):
+    text: str
+
+    @field_validator("text")
+    @classmethod
+    def _limit(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > 4096:
+            raise ValueError("text is limited to 4096 bytes")
+        return v
+
+
+class NavArgs(Msg):
+    to: Literal["home", "desktop", "tv"]
+
+
+PlaybackOp = Literal["toggle", "play", "pause", "stop", "seek", "seek_to", "speed", "next", "subtitles", "audio_track"]
+
+
+class PlaybackArgs(Msg):
+    op: PlaybackOp
+    value: float | str | None = None
+
+
+class QueueArgs(Msg):
+    op: Literal["list", "remove", "clear", "move"]
+    item_id: str | None = None
+    index: int | None = None
+
+
+class VolumeArgs(Msg):
+    op: Literal["set", "step", "mute", "unmute", "toggle_mute"]
+    value: int | None = None
+
+
+class AudioOutputArgs(Msg):
+    op: Literal["list", "set"]
+    sink_id: str | None = None
+
+
+class LaunchArgs(Msg):
+    app: str
+
+
+class ActionArgs(Msg):
+    id: str
+    confirm: bool = False
+
+
+class ActionCancelArgs(Msg):
+    run_id: str
+
+
+class TvArgs(Msg):
+    op: Literal["wake", "standby", "activate_input", "status"]
+
+
+class MirrorArgs(Msg):
+    op: Literal["airplay_enable", "airplay_disable", "status", "android_pair", "android_start", "android_stop"]
+    host: str | None = None
+    port: int | None = Field(default=None, ge=1, le=65535)
+    code: str | None = None
+
+
+class SystemArgs(Msg):
+    op: Literal["status", "reboot", "shutdown", "restart_hub"]
+    confirm: bool = False
+
+
+class SystemOpBody(Msg):
+    confirm: bool = False
+
+
+class ActionRunBody(Msg):
+    confirm: bool = False
+
+
+COMMAND_ARGS: dict[str, type[Msg]] = {
+    "key": KeyArgs,
+    "text": TextArgs,
+    "nav": NavArgs,
+    "play": PlayRequest,
+    "playback": PlaybackArgs,
+    "queue": QueueArgs,
+    "volume": VolumeArgs,
+    "audio_output": AudioOutputArgs,
+    "launch": LaunchArgs,
+    "close_app": LaunchArgs,
+    "action": ActionArgs,
+    "action_cancel": ActionCancelArgs,
+    "tv": TvArgs,
+    "mirror": MirrorArgs,
+    "system": SystemArgs,
+}

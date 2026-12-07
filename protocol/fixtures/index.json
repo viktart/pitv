@@ -1,0 +1,147 @@
+{
+  "description": "File -> message kind. Python, Swift (PiTVKit) and Kotlin (:core) tests decode every file by kind. 'lenient' files carry unknown fields and are only decoded, not compared after re-encoding. null and an absent key are equivalent.",
+  "fixtures": {
+    "info.json": {
+      "kind": "http.info"
+    },
+    "pair_start_request.json": {
+      "kind": "http.pair_start.request"
+    },
+    "pair_start_response.json": {
+      "kind": "http.pair_start.response"
+    },
+    "pair_confirm_request.json": {
+      "kind": "http.pair_confirm.request"
+    },
+    "pair_confirm_response.json": {
+      "kind": "http.pair_confirm.response"
+    },
+    "play_request.json": {
+      "kind": "http.play.request"
+    },
+    "play_response.json": {
+      "kind": "http.play.response"
+    },
+    "apps_response.json": {
+      "kind": "http.apps.response"
+    },
+    "actions_response.json": {
+      "kind": "http.actions.response"
+    },
+    "devices_response.json": {
+      "kind": "http.devices.response"
+    },
+    "system_status.json": {
+      "kind": "http.system_status"
+    },
+    "error_invalid_code.json": {
+      "kind": "http.error"
+    },
+    "hello.json": {
+      "kind": "ws.hello"
+    },
+    "hello_unknown_fields.json": {
+      "kind": "ws.hello",
+      "lenient": true
+    },
+    "evt_playback_playing.json": {
+      "kind": "ws.evt"
+    },
+    "evt_playback_error.json": {
+      "kind": "ws.evt"
+    },
+    "evt_volume.json": {
+      "kind": "ws.evt"
+    },
+    "evt_foreground.json": {
+      "kind": "ws.evt"
+    },
+    "evt_tv.json": {
+      "kind": "ws.evt"
+    },
+    "evt_mirroring.json": {
+      "kind": "ws.evt"
+    },
+    "evt_apps_changed.json": {
+      "kind": "ws.evt"
+    },
+    "evt_actions_changed.json": {
+      "kind": "ws.evt"
+    },
+    "evt_action_finished.json": {
+      "kind": "ws.evt"
+    },
+    "evt_toast.json": {
+      "kind": "ws.evt"
+    },
+    "evt_device_revoked.json": {
+      "kind": "ws.evt"
+    },
+    "ack_ok.json": {
+      "kind": "ws.ack"
+    },
+    "ack_error_invalid_code.json": {
+      "kind": "ws.ack"
+    },
+    "pong.json": {
+      "kind": "ws.pong"
+    },
+    "ping.json": {
+      "kind": "ws.client.ping"
+    },
+    "cmd_key_up.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_key_combo.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_text_polish.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_nav_home.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_play.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_playback_seek.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_playback_speed.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_queue_remove.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_volume_step.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_audio_output_set.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_launch.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_action.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_tv_wake.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_mirror_android_pair.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_system_reboot.json": {
+      "kind": "ws.client.cmd"
+    },
+    "ptr_move.json": {
+      "kind": "ws.client.pointer"
+    },
+    "ptr_scroll.json": {
+      "kind": "ws.client.pointer"
+    },
+    "ptr_button.json": {
+      "kind": "ws.client.pointer"
+    }
+  }
+}
