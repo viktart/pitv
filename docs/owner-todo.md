@@ -1,0 +1,20 @@
+# Owner TODO: things that need you
+
+Claude Code adds items here while working autonomously and leaves them for when you are available. Newest at the bottom of each section. Tick or delete items when done.
+
+## Blocking device work (nothing on the Pi can be verified until these are done)
+
+- [ ] **Pi not reachable from this Mac.** `ssh pitv` does not resolve and `~/.ssh/config` has no `Host pitv` block. Flash/boot the Pi per `pi/README.md`, then run `tools/setup-ssh.sh` (once it exists, E03-S01) and `tools/deploy.sh --full`. Until then every `[device]` criterion stays unchecked and its epic is marked *Awaiting verification*.
+- [ ] **sudo password for the first install.** `pi/install.sh` asks for it once, interactively. Run `tools/deploy.sh --full` yourself from a terminal (Claude cannot type it).
+
+## Decisions / answers needed (docs/requirements.md §9)
+
+- [ ] OQ-01: phone models/OS and which platform first. Claude is assuming the default (**iOS first**, then Android).
+- [ ] OQ-03: paid Apple developer account or free (weekly reinstall)? Affects E09 distribution only.
+- [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
+
+## Housekeeping notices
+
+- [ ] `E09-mobile-foundation.md` sits in the repo root and is byte-identical to `docs/epics/E09-mobile-foundation.md`. Looks like a stray copy; Claude left it alone. Delete it if unwanted.
+- [ ] `git init` was run in the repo by Claude (README step 1) and work is committed locally, per story. Nothing is pushed anywhere.
+- [ ] `uv` was installed from PyPI into `~/.local/share/pitv-dev-tools/venv` (a `brew install uv` started compiling cmake from source and was cancelled). Install `uv` your preferred way and delete that folder if you like.

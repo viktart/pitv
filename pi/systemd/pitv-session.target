@@ -1,0 +1,7 @@
+# Pi TV session target. Started from the labwc autostart (pi/labwc, E01-S05) once the
+# graphical session environment has been imported into the user manager.
+# Installed by pi/install.sh (step: units). Do not edit on the Pi.
+[Unit]
+Description=Pi TV session
+Wants=pitv-hub.service
+After=graphical-session.target

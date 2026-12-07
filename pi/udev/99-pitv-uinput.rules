@@ -1,0 +1,2 @@
+# Pi TV: let group "input" create virtual input devices (FR-INPUT-05).
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

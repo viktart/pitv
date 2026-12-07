@@ -1,0 +1,20 @@
+# Pi TV hub. Installed by pi/install.sh (step: units). Do not edit on the Pi.
+[Unit]
+Description=Pi TV hub (API, pairing, playback, input)
+PartOf=pitv-session.target
+After=pitv-session.target
+
+[Service]
+Type=simple
+# Hub runs from the deployed uv environment (tools/deploy.sh runs `uv sync` in hub/).
+ExecStart=@PITV_ROOT@/hub/.venv/bin/pitv-hub
+Restart=on-failure
+RestartSec=2
+Environment=PATH=%h/.local/bin:%h/.deno/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+# Logs are logfmt on stdout -> journald.
+SyslogIdentifier=pitv-hub
+MemoryMax=400M
+
+[Install]
+WantedBy=pitv-session.target

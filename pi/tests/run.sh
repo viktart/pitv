@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Offline tests for pi/lib/common.sh and the user-level installer steps.
+# Runs on macOS and Linux with no Pi: `pi/tests/run.sh`
+# shellcheck disable=SC2015,SC2030,SC2031,SC1091  # subshell-scoped env and A&&B||C reporting are intentional
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PI_DIR=$(cd "${HERE}/.." && pwd)
+FAILS=0
+PASSES=0
+
+ok()   { PASSES=$((PASSES + 1)); printf '  ok   %s\n' "$1"; }
+fail() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
+check() { # check <description> <command...>
+  local d=$1; shift
+  if "$@" >/dev/null 2>&1; then ok "${d}"; else fail "${d}"; fi
+}
+
+SANDBOX=$(mktemp -d)
+trap 'rm -rf "${SANDBOX}"' EXIT
+
+# ---- common.sh helpers -------------------------------------------------
+(
+  export HOME="${SANDBOX}/home1"; mkdir -p "${HOME}"
+  export PITV_LOG_FILE="${SANDBOX}/log"
+  # shellcheck source=../lib/common.sh
+  . "${PI_DIR}/lib/common.sh"
+
+  f="${SANDBOX}/autostart"
+  printf '/usr/bin/lwrespawn /usr/bin/wf-panel-pi\n/usr/bin/kanshi' >"${f}"   # no trailing newline
+  blk="${SANDBOX}/block"; printf 'line one\nline two\n' >"${blk}"
+
+  STEP_CHANGED=0; ensure_block "${f}" "${blk}"
+  [ "${STEP_CHANGED}" = 1 ] || { echo "block not added"; exit 1; }
+  grep -q '^/usr/bin/kanshi$' "${f}" || { echo "existing content damaged"; exit 1; }
+  [ "$(grep -c '^# >>> pitv >>>$' "${f}")" = 1 ] || { echo "marker begin count"; exit 1; }
+
+  before=$(cksum <"${f}")
+  STEP_CHANGED=0; ensure_block "${f}" "${blk}"
+  [ "${STEP_CHANGED}" = 0 ] || { echo "second ensure_block changed something"; exit 1; }
+  [ "$(cksum <"${f}")" = "${before}" ] || { echo "file changed on no-op"; exit 1; }
+
+  printf 'line one\nCHANGED\n' >"${blk}"
+  STEP_CHANGED=0; ensure_block "${f}" "${blk}"
+  [ "${STEP_CHANGED}" = 1 ] && grep -q CHANGED "${f}" && ! grep -q 'line two' "${f}" \
+    || { echo "block not updated in place"; exit 1; }
+  [ "$(grep -c '^# >>> pitv >>>$' "${f}")" = 1 ] || { echo "duplicate block"; exit 1; }
+
+  remove_block "${f}"
+  ! grep -q pitv "${f}" && grep -q kanshi "${f}" || { echo "remove_block"; exit 1; }
+) && ok "marker blocks: add, idempotent, update in place, remove" || fail "marker blocks"
+
+(
+  export HOME="${SANDBOX}/home2"; mkdir -p "${HOME}"
+  . "${PI_DIR}/lib/common.sh"
+  printf 'a=@ONE@ b=@TWO@\n' >"${SANDBOX}/t.in"
+  render_template "${SANDBOX}/t.in" "${SANDBOX}/t.out" 'ONE=x|y&z' 'TWO=2'
+  [ "$(cat "${SANDBOX}/t.out")" = 'a=x|y&z b=2' ]
+) && ok "render_template escapes sed metacharacters" || fail "render_template"
+
+(
+  export HOME="${SANDBOX}/home3"; mkdir -p "${HOME}"
+  . "${PI_DIR}/lib/common.sh"
+  printf 'a=@ONE@\n' >"${SANDBOX}/t2.in"
+  ! (render_template "${SANDBOX}/t2.in" "${SANDBOX}/t2.out" 'TWO=2') 2>/dev/null
+) && ok "render_template rejects unreplaced placeholders" || fail "render_template placeholders"
+
+(
+  . "${PI_DIR}/lib/common.sh"
+  printf 'hub:\n  id: "abc-123"\n  name: "Pi TV"  # comment\n  port: 8765\nplayback:\n  max_height: 1080\n' >"${SANDBOX}/c.yaml"
+  [ "$(yaml_get "${SANDBOX}/c.yaml" hub.id)" = abc-123 ]
+  [ "$(yaml_get "${SANDBOX}/c.yaml" hub.name)" = "Pi TV" ]
+  [ "$(yaml_get "${SANDBOX}/c.yaml" hub.port)" = 8765 ]
+  [ "$(yaml_get "${SANDBOX}/c.yaml" playback.max_height)" = 1080 ]
+  [ -z "$(yaml_get "${SANDBOX}/c.yaml" hub.missing)" ]
+) && ok "yaml_get reads the seed config" || fail "yaml_get"
+
+# ---- installer: user-level steps are idempotent -------------------------
+export PITV_TEST_MODE=1
+H="${SANDBOX}/home4"; mkdir -p "${H}/.config/labwc"
+printf '/usr/bin/kanshi\n' >"${H}/.config/labwc/autostart"
+run_install() { HOME="${H}" PITV_LOG_FILE="${H}/install.log" "${PI_DIR}/install.sh" "$@"; }
+
+run_install --only config,session,units >"${SANDBOX}/run1.txt" 2>&1 || { cat "${SANDBOX}/run1.txt"; fail "first install run"; }
+check "first run changed config/session/units" grep -q 'changed=\[config session units\]' "${SANDBOX}/run1.txt"
+check "config.yaml seeded with hub.id" grep -q 'id: "' "${H}/.config/pitv/config.yaml"
+check "autostart block present, user lines kept" bash -c "grep -q 'systemctl --user start pitv-session.target' '${H}/.config/labwc/autostart' && grep -q kanshi '${H}/.config/labwc/autostart'"
+check "units rendered (no placeholders left)" bash -c "! grep -rq '@PITV_ROOT@' '${H}/.config/systemd/user' && grep -q 'ExecStart=${H}/pitv/hub/.venv/bin/pitv-hub' '${H}/.config/systemd/user/pitv-hub.service'"
+
+hash_tree() { (cd "${H}" && find .config -type f -print0 | sort -z | xargs -0 cksum); }
+before=$(hash_tree)
+run_install --only config,session,units >"${SANDBOX}/run2.txt" 2>&1 || { cat "${SANDBOX}/run2.txt"; fail "second install run"; }
+after=$(hash_tree)
+[ "${before}" = "${after}" ] && ok "second run leaves every file byte-identical" || fail "second run changed files"
+check "second run reports everything already done" grep -q 'changed=\[\] already-done=\[config session units\]' "${SANDBOX}/run2.txt"
+
+# ---- dry-run changes nothing ------------------------------------------------
+H2="${SANDBOX}/home5"; mkdir -p "${H2}"
+HOME="${H2}" "${PI_DIR}/install.sh" --dry-run >"${SANDBOX}/dry.txt" 2>&1 || { cat "${SANDBOX}/dry.txt"; fail "dry-run exit"; }
+check "dry-run prints the plan" grep -q 'DRY RUN' "${SANDBOX}/dry.txt"
+[ -z "$(find "${H2}" -type f 2>/dev/null)" ] && ok "dry-run created no files" || fail "dry-run wrote files"
+
+check "unknown step is rejected" bash -c "! '${PI_DIR}/install.sh' --dry-run --only nope"
+check "--list names the steps" bash -c "'${PI_DIR}/install.sh' --list | grep -qx uinput"
+
+printf '\n%d passed, %d failed\n' "${PASSES}" "${FAILS}"
+[ "${FAILS}" = 0 ]

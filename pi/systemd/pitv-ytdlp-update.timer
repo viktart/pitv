@@ -1,0 +1,12 @@
+# Daily, with a randomized delay, and 5 minutes after boot (FR-PLAY-12).
+[Unit]
+Description=Daily yt-dlp update
+
+[Timer]
+OnBootSec=5min
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+# Updates yt-dlp (and Deno weekly). Installed by pi/install.sh (step: units).
+[Unit]
+Description=Update yt-dlp (and Deno once a week)
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.deno/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@PITV_ROOT@/pi/lib/ytdlp-update.sh
+TimeoutStartSec=300
+SyslogIdentifier=pitv-ytdlp-update
