@@ -10,7 +10,7 @@ Update the Status column as work progresses: `Todo` · `In progress` · `Awaitin
 |---|---|---|---|---|
 | [E01](E01-pi-base-installer.md) | Pi base system & installer | M0 | — | Awaiting verification |
 | [E02](E02-hub-core.md) | Hub core service (API, pairing, fake mode, CLI, doctor) | M0 | E01 (device parts only) | Awaiting verification |
-| [E03](E03-dev-workflow-debugging.md) | Developer workflow & remote debugging | M0 | E01-S01, E02-S07 | Todo |
+| [E03](E03-dev-workflow-debugging.md) | Developer workflow & remote debugging | M0 | E01-S01, E02-S07 | Awaiting verification |
 | [E04](E04-playback-handoff.md) | Video handoff & playback | M1 | E01, E02 | Todo |
 | [E05](E05-input-injection.md) | Input injection (keys, pointer, text) | M1 | E01, E02 | Todo |
 | [E06](E06-launcher-windows-overlay.md) | TV launcher, apps registry, window management & overlay | M1 | E01, E02, E05-S02 | Todo |

@@ -18,3 +18,11 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [ ] `E09-mobile-foundation.md` sits in the repo root and is byte-identical to `docs/epics/E09-mobile-foundation.md`. Looks like a stray copy; Claude left it alone. Delete it if unwanted.
 - [ ] `git init` was run in the repo by Claude (README step 1) and work is committed locally, per story. Nothing is pushed anywhere.
 - [ ] `uv` was installed from PyPI into `~/.local/share/pitv-dev-tools/venv` (a `brew install uv` started compiling cmake from source and was cancelled). Install `uv` your preferred way and delete that folder if you like.
+
+## Needs your approval
+
+- [ ] **E03-S08 `.claude/settings.json`**: Claude was not allowed to write its own permission rules. Please create `.claude/settings.json` (or run `/permissions`) with: allow `Bash(tools/*.sh:*)`, `Bash(tools/wsclient.py:*)`, `Bash(uv run:*)`, `Bash(uv sync:*)`, `Bash(xcodegen:*)`, `Bash(xcodebuild:*)`, `Bash(swift test:*)`, `Bash(./gradlew:*)`, `Bash(ssh pitv:*)`; ask for `Bash(*sudo*)`, `Bash(*reboot*)`, `Bash(*shutdown*)`, `Bash(*rm -rf*)`, `Bash(*/boot/firmware*)`. Then add one line about it to CLAUDE.md.
+
+## Verify when convenient (Mac, no Pi needed)
+
+- [ ] Run `tools/run-fake-hub.sh` (without `--no-advertise`) and `dns-sd -B _pitv._tcp` in another terminal; "Pi TV" should be listed (E02-S06/E03-S05).

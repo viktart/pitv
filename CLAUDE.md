@@ -68,7 +68,8 @@ These are created during E02/E03. Keep this list accurate as they appear.
 | Purpose | Command |
 |---|---|
 | Hub tests / lint / types | `cd hub && uv run pytest` · `uv run ruff check .` · `uv run mypy --strict src` |
-| Fake hub on the Mac | `tools/run-fake-hub.sh` |
+| Fake hub on the Mac | `tools/run-fake-hub.sh` (pairing code prints in that terminal) |
+| Installer tests (offline) | `pi/tests/run.sh` · `shellcheck -x pi/install.sh pi/lib/*.sh tools/*.sh` |
 | Deploy to Pi (quick / full) | `tools/deploy.sh` · `tools/deploy.sh --full` |
 | Pi logs / doctor | `tools/pi-logs.sh -f` · `ssh pitv pitvctl doctor --json` |
 | TV screenshot (then open the printed PNG) | `tools/tv-screenshot.sh` |
