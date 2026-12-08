@@ -185,7 +185,7 @@ def default_apps() -> list[AppEntry]:
             icon="smart_display",
             kind="command",
             command=["vacuumtube"],
-            app_id="VacuumTube",
+            app_id="rocks.shy.VacuumTube",
             single_instance=True,
         ),
         AppEntry(id="browser", title="Browser", icon="public", kind="browser", single_instance=True),

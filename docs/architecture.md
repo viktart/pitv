@@ -214,7 +214,7 @@ debug:
 ```yaml
 # ~/.config/pitv/apps.yaml
 apps:
-  - { id: youtube,   title: "YouTube",    icon: smart_display, kind: command, command: ["vacuumtube"], app_id: "VacuumTube", single_instance: true }
+  - { id: youtube,   title: "YouTube",    icon: smart_display, kind: command, command: ["vacuumtube"], app_id: "rocks.shy.VacuumTube", single_instance: true }
   - { id: browser,   title: "Browser",    icon: public,        kind: browser, single_instance: true }
   - { id: netflix,   title: "Netflix",    icon: movie,         kind: web, url: "https://www.netflix.com", browser: chromium }
   - { id: media,     title: "Local media",icon: video_library, kind: command, command: ["mpv", "--fs", "/home/pi/Videos"] }

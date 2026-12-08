@@ -10,4 +10,8 @@
     <windowRule identifier="uxplay">
       <action name="ToggleFullscreen"/>
     </windowRule>
+    <!-- VacuumTube (YouTube TV, Electron) opens as a floating window; a TV app should fill the screen (E13-S03). -->
+    <windowRule identifier="rocks.shy.VacuumTube">
+      <action name="ToggleFullscreen"/>
+    </windowRule>
   </windowRules>
