@@ -75,6 +75,7 @@ These are created during E02/E03. Keep this list accurate as they appear.
 | TV screenshot (then open the printed PNG) | `tools/tv-screenshot.sh` |
 | Simulate the phone | `ssh pitv pitvctl key down` · `tools/wsclient.py play <url>` |
 | Device smoke test | `tools/smoke-test.sh` |
+| Mobile contract test (fake hub + iOS client) | `tools/test-mobile-contract.sh` |
 | iOS | `cd ios && xcodegen generate` · `cd ios/PiTVKit && swift test` · `xcodebuild -project ios/PiTV.xcodeproj -scheme PiTV -destination 'platform=iOS Simulator,name=<available sim>' test` |
 | Android | `cd android && ./gradlew ktlintCheck lint test` · `./gradlew installDebug` |
 
