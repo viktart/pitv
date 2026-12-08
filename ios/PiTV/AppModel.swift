@@ -11,13 +11,24 @@ enum PairingStage: Equatable {
     case failed(String)
 }
 
+enum Interpolation {
+    /// Position to show now: the last reported position plus elapsed time while actually playing, clamped to the duration.
+    static func position(reported: Double?, stamp: Date, now: Date, speed: Double, playing: Bool, duration: Double?) -> Double {
+        let base = reported ?? 0
+        guard playing else { return base }
+        let p = base + max(0, now.timeIntervalSince(stamp)) * speed
+        return duration.map { min(p, $0) } ?? p
+    }
+}
+
 @MainActor
 @Observable
 final class AppModel {
     private(set) var hubs: [HubRecord]
     private(set) var current: HubRecord?
     private(set) var connection: ConnectionState = .offline
-    private(set) var hubState: HubState?
+    private(set) var hubState: HubState? { didSet { playbackStamp = Date() } }
+    private(set) var playbackStamp = Date()
     private(set) var discovered: [DiscoveredHub] = []
     private(set) var pairing: PairingStage = .idle
     private(set) var apps: [AppTile] = []

@@ -148,3 +148,5 @@ _(append here)_
 - **2026-12-08 · iOS swipe pad.** Settings → D-pad "Swipe pad" now works: a drag maps to the dominant-axis arrow key, a short touch is OK (`SwipeKey`, unit tested), with VoiceOver actions for the five keys. Not yet checked on a phone.
 
 - **2026-12-08 · Android two-finger scroll.** Trackpad area: one finger moves the pointer, two fingers scroll (average delta / 8, natural direction) via `awaitEachGesture`; taps and long-press still click. Builds; the scale factor needs tuning on a phone. Not run on a device.
+
+- **2026-12-08 · iOS position interpolation.** The now-playing scrubber advances between 1 Hz events using `Interpolation.position` (reported position + elapsed x speed while playing, clamped to duration; `TimelineView` at 4 Hz; the stamp is set whenever state changes). 2 unit tests. The E10 interpolation box stays open because the Android side does not interpolate yet.

@@ -139,12 +139,15 @@ struct NowPlayingCard: View {
                     Button("Stop", systemImage: "stop.fill") { model.playback("stop") }.labelStyle(.iconOnly).frame(width: Theme.tapTarget, height: Theme.tapTarget)
                 }
                 if let duration = pb.duration, !pb.live {
-                    Slider(value: Binding(get: { scrub ?? pb.position ?? 0 }, set: { scrub = $0 }), in: 0...max(duration, 1)) { editing in
-                        if !editing, let v = scrub { model.playback("seek_to", v); scrub = nil }
+                    TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+                        let shown = scrub ?? Interpolation.position(reported: pb.position, stamp: model.playbackStamp, now: ctx.date, speed: pb.speed, playing: pb.status == "playing" && !pb.paused, duration: duration)
+                        VStack {
+                            Slider(value: Binding(get: { shown }, set: { scrub = $0 }), in: 0...max(duration, 1)) { editing in
+                                if !editing, let v = scrub { model.playback("seek_to", v); scrub = nil }
+                            }
+                            HStack { Text(format(shown)); Spacer(); Text("−" + format(duration - shown)) }.font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    HStack {
-                        Text(format(scrub ?? pb.position ?? 0)); Spacer(); Text("−" + format(duration - (scrub ?? pb.position ?? 0)))
-                    }.font(.caption).foregroundStyle(.secondary)
                 }
                 if !pb.queue.isEmpty {
                     Button("Queue (\(pb.queue.count))") { queueOpen = true }.frame(minHeight: Theme.tapTarget)
