@@ -433,3 +433,13 @@ def restore(file: Annotated[Path, typer.Argument(help="Tarball made by `pitvctl 
     except tarfile.TarError as exc:
         _fail(f"cannot read {file}: {exc}")
     typer.echo("restored; run `pitvctl reload` (or restart the hub) to apply")
+
+
+@app.command("self-update")
+def self_update_cmd(root: Annotated[Path | None, typer.Option(help="Checkout to update (default ~/pitv)")] = None) -> None:
+    """Pull ~/pitv, reinstall, restart and run doctor; roll back to the previous commit if that fails."""
+    from .selfupdate import self_update
+
+    res = self_update(root or Path.home() / "pitv")
+    typer.echo(res.message)
+    raise typer.Exit(0 if res.ok else 1)
