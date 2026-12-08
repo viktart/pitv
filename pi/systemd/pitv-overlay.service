@@ -1,0 +1,20 @@
+# Pi TV overlay (toasts, volume, pairing code) on the Wayland overlay layer. Installed by pi/install.sh (step: units). Do not edit on the Pi.
+[Unit]
+Description=Pi TV on-screen overlay
+PartOf=pitv-session.target
+After=pitv-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 @PITV_ROOT@/overlay/pitv_overlay.py
+Restart=on-failure
+RestartSec=2
+# gtk4-layer-shell must be loaded before libwayland (E06-S07 spike); the cairo renderer keeps RSS near 50 MB instead of 130 MB (Vulkan).
+Environment=LD_PRELOAD=libgtk4-layer-shell.so.0
+Environment=GSK_RENDERER=cairo
+Environment=GTK_A11Y=none
+SyslogIdentifier=pitv-overlay
+MemoryMax=150M
+
+[Install]
+WantedBy=pitv-session.target

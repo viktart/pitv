@@ -74,7 +74,10 @@ class LauncherSupervisor:
     def __init__(self, hub: HubContext, argv: list[str], env: dict[str, str] | None = None) -> None:
         self.hub = hub
         self.argv = argv
-        self.env = env or {"SDL_VIDEO_WAYLAND_WMCLASS": "pitv-launcher"}
+        self.env = env or {
+            "SDL_VIDEODRIVER": "wayland",
+            "SDL_VIDEO_WAYLAND_WMCLASS": "pitv-launcher",
+        }  # DISPLAY is set (XWayland), so SDL would pick x11
         self._delay = BACKOFF_START_S
         self._started_at = 0.0
         self._pending: asyncio.Task[None] | None = None

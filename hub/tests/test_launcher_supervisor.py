@@ -38,7 +38,7 @@ async def test_spawns_with_wmclass_env_and_stop_prevents_restart(hub: HubContext
     sup = L.LauncherSupervisor(hub, ["flex-launcher", "-c", "x"])
     await sup.start()
     assert proc.is_running("launcher")
-    assert proc._running["launcher"][1] == {"SDL_VIDEO_WAYLAND_WMCLASS": "pitv-launcher"}
+    assert proc._running["launcher"][1] == {"SDL_VIDEODRIVER": "wayland", "SDL_VIDEO_WAYLAND_WMCLASS": "pitv-launcher"}
     await sup.stop()
     await asyncio.sleep(0.05)
     assert sup.restarts == 0 and not proc.is_running("launcher")

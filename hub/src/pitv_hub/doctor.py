@@ -254,7 +254,7 @@ async def _launcher(_hub: HubContext | None) -> CheckResult:
 
 @hardware("overlay.running")
 async def _overlay(_hub: HubContext | None) -> CheckResult:
-    return await _proc_check("overlay.running", "pitv-overlay", "E06")
+    return await _proc_check("overlay.running", "pitv[-_]overlay", "E06")
 
 
 @hardware("uxplay.unit")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 
 import pytest
 
@@ -12,6 +13,8 @@ async def test_fake_hub_advertises_pitv_service_with_txt_records(hub: HubContext
     """E02-S06 [fake]: `dns-sd -B _pitv._tcp` shows the same record on a real LAN."""
     from zeroconf.asyncio import AsyncZeroconf
 
+    name = f"Pi TV test {uuid.uuid4().hex[:8]}"  # unique: a real hub on the same LAN also advertises "Pi TV"
+    hub.config.bundle.config.hub.name = name
     adv = Advertiser(hub, port=18765, ip="127.0.0.1")
     try:
         await adv.start()
@@ -21,7 +24,7 @@ async def test_fake_hub_advertises_pitv_service_with_txt_records(hub: HubContext
     try:
         info = None
         for _ in range(20):
-            info = await zc.async_get_service_info(SERVICE_TYPE, f"Pi TV.{SERVICE_TYPE}", timeout=1000)
+            info = await zc.async_get_service_info(SERVICE_TYPE, f"{name}.{SERVICE_TYPE}", timeout=1000)
             if info:
                 break
             await asyncio.sleep(0.2)

@@ -241,3 +241,13 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 
 - `pitv-overlay` is a persistent Python + GTK4 + gtk4-layer-shell process on the `overlay` layer, without keyboard focus. It is controlled by the hub over a Unix socket (JSON lines).
 - Fallback if layer-shell isn't usable: `notify-send` for toasts, plus a small undecorated always-on-top window for the pairing code.
+
+**Spike E06-S07 findings (2026-12-08, real Pi 5, labwc 0.20.2, GTK4 + gtk4-layer-shell 1.0.4):**
+
+- **Layer-shell works on labwc: a toast sent to `overlay.sock` is drawn above a full-screen mpv window** (screenshot confirmed). No notify-send fallback needed.
+- The helper only works with **`LD_PRELOAD=libgtk4-layer-shell.so.0`** (gtk4-layer-shell must be linked before libwayland; without it the layer surface fails to initialise and nothing shows).
+- **`GSK_RENDERER=cairo`** cuts RSS from ~131 MB (Vulkan renderer, which also logs a harmless Vulkan driver error) to ~50 MB, both at 0% idle CPU. Cairo is used.
+- New `pi/systemd/pitv-overlay.service` (wanted by `pitv-session.target`, `MemoryMax=150M`) carries these variables; `doctor`'s overlay check now matches `pitv[-_]overlay` and reports OK.
+- Not done: volume, loading, pairing-code and clear messages on screen; visibility over Brave; behaviour with the launcher.
+
+**Launcher env (E06-S01 follow-up):** the hub spawns Flex Launcher with `DISPLAY` set, so SDL chose XWayland and the window showed as `flex-launcher`. The supervisor now also sets `SDL_VIDEODRIVER=wayland`; the window then reports `app_id` `pitv-launcher` when started by the hub (idle ~87 MB RSS).

@@ -3,5 +3,5 @@
 # Installed by pi/install.sh (step: units). Do not edit on the Pi.
 [Unit]
 Description=Pi TV session
-Wants=pitv-hub.service
+Wants=pitv-hub.service pitv-overlay.service
 After=graphical-session.target
