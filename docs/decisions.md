@@ -134,7 +134,8 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
   </libinput>
   ```
   Verified with screenshots (`grim -c`): 300 px sent as 300x1 and as 15x20 both land the cursor at x~300 with the block; without it the cursor ends up elsewhere. Note `libinput debug-events` cannot verify this (it uses its own default libinput context).
-- **Not done:** latency measurement, input into Brave and mpv, final status of ADR-005.
+- **Latency (later the same day):** key emit to mpv reaction p50 5.6 ms, p90 32.7 ms (see E05 notes). Input into Brave works (address bar, Unicode incl. emoji via clipboard paste), mpv responds to Enter/arrow keys.
+- **Not done:** final status of ADR-005.
 
 ## ADR-006 — Mobile: two native apps (Swift/SwiftUI and Kotlin/Jetpack Compose)
 
