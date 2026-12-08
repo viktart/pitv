@@ -35,9 +35,9 @@ async def test_sends_json_lines_and_reconnects_and_is_quiet_when_absent() -> Non
         {"t": "clear"},
     ]
     server.close()
-    if b._writer:  # noqa: SLF001
-        b._writer.close()  # noqa: SLF001
-        b._writer = None  # noqa: SLF001
+    if b._writer:
+        b._writer.close()
+        b._writer = None
     await asyncio.wait_for(server.wait_closed(), 2)
     got.clear()
     server2 = await asyncio.start_unix_server(handle, str(sock))  # overlay restarted
@@ -45,6 +45,6 @@ async def test_sends_json_lines_and_reconnects_and_is_quiet_when_absent() -> Non
     await asyncio.sleep(0.1)
     assert got and got[0]["text"] == "again"
     server2.close()
-    if b._writer:  # noqa: SLF001
-        b._writer.close()  # noqa: SLF001
+    if b._writer:
+        b._writer.close()
     shutil.rmtree(d, ignore_errors=True)

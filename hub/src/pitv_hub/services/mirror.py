@@ -96,3 +96,67 @@ def register(hub: HubContext) -> MirrorService:
     hub.commands.register("mirror", m.MirrorArgs, svc.handle)
     hub.mirror_service = svc
     return svc
+
+
+# ---------------------------------------------------- UxPlay session awareness (E12-S03)
+
+import re  # noqa: E402
+
+# UxPlay's wording varies by version; keep the patterns loose and verify on the device (spike E12-S01).
+_CONNECT = re.compile(r"(?:accepted\s+\S+\s+client\s+on\s+socket|connection\s+opened|client\s+connected)", re.I)
+_NAME = re.compile(r"(?:client\s+name|device\s+name|connecting\s+to\s+client)[:=\s]+(.+?)\s*$", re.I)
+_CLOSE = re.compile(r"(?:connection\s+closed|client\s+disconnected|teardown|stopping\s+(?:video|audio))", re.I)
+
+
+def parse_uxplay_line(line: str) -> tuple[str, str | None] | None:
+    """Returns ("name", client) for a client name line, ("connect", None), ("disconnect", None) or None."""
+    if (nm := _NAME.search(line)) and nm.group(1):
+        return ("name", nm.group(1).strip("'\" "))
+    if _CLOSE.search(line):
+        return ("disconnect", None)
+    if _CONNECT.search(line):
+        return ("connect", None)
+    return None
+
+
+class MirrorSessionWatcher:
+    """Turns UxPlay journal lines into state: pause mpv and toast on connect, restore on disconnect (FR-MIRROR-05)."""
+
+    def __init__(self, hub: HubContext) -> None:
+        self.hub = hub
+        self.active = False
+        self.client: str | None = None
+        self._paused_by_us = False
+
+    async def on_line(self, line: str) -> None:
+        ev = parse_uxplay_line(line)
+        if ev is None:
+            return
+        kind, value = ev
+        if kind == "name":
+            self.client = value
+            if self.active:
+                await self._publish()
+            return
+        if kind == "connect" and not self.active:
+            self.active = True
+            await self._on_connect()
+        elif kind == "disconnect" and self.active:
+            self.active = False
+            self.client = None
+            self._paused_by_us = False
+        await self._publish()
+
+    async def _on_connect(self) -> None:
+        pb = self.hub.state.snapshot().playback
+        if pb.status == "playing" and not pb.paused:
+            await self.hub.backends.player.command("set_property", "pause", True)
+            self._paused_by_us = True
+        who = self.client or "a device"
+        await self.hub.backends.overlay.toast(f"Mirroring from {who}")
+
+    async def _publish(self) -> None:
+        cur = self.hub.state.snapshot().mirroring
+        self.hub.state.set_mirroring(
+            cur.model_copy(update={"airplay": cur.airplay.model_copy(update={"active": self.active, "client": self.client})})
+        )
