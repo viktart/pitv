@@ -111,7 +111,7 @@ As the owner, I want to share from Brave on my phones before the native app exis
 
 Acceptance criteria:
 
-- [ ] `docs/interim-share.md` gives step-by-step instructions:
+- [x] `docs/interim-share.md` gives step-by-step instructions:
   - **iOS Shortcut:** accepts URLs/text from the Share Sheet → Get Contents of URL (POST `http://pitv.local:8765/api/v1/play`, JSON body, `Authorization: Bearer <token>`) → Show Notification.
   - **Android HTTP Shortcuts:** "Send to Pi TV" share target with the same request.
   - Token from `pitvctl devices add --name "iPhone Shortcut"`.
