@@ -55,6 +55,7 @@ HTTP_STATUS: dict[str, int] = {
     "locked": 429,
     "incompatible_api": 426,
     "not_implemented": 501,
+    "unavailable": 503,
     "internal": 500,
 }
 

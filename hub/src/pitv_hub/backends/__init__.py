@@ -60,7 +60,9 @@ def _build_real() -> Backends:
     except Exception as exc:  # no evdev (macOS) or no /dev/uinput permission: the hub still runs
         log.warning("uinput unavailable: %s", exc)
         input_backend = na("input")
+    from .cec import CecCtlBackend
     from .wlrctl import WlrctlBackend
+    from .wpctl import WpctlBackend
     from .wtype import WtypeBackend
 
     return Backends(
@@ -68,8 +70,8 @@ def _build_real() -> Backends:
         input=input_backend,
         text=WtypeBackend(process, input_backend),
         windows=WlrctlBackend(process),
-        audio=cast(Any, na("audio")),
-        cec=cast(Any, na("cec")),
+        audio=WpctlBackend(process),
+        cec=CecCtlBackend(process),
         process=process,
         overlay=cast(Any, na("overlay")),
         mirror=cast(Any, na("mirror")),

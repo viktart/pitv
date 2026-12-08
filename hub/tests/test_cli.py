@@ -110,7 +110,7 @@ async def test_reload_applies_changed_apps(admin: Path, hub: HubContext, dirs: t
 
 
 async def test_unimplemented_commands_exit_2_with_a_clear_message(admin: Path) -> None:
-    for argv in (("volume", "step", "5"), ("action", "hello")):
+    for argv in (("action", "hello"),):
         code, _, err = await pitvctl(*argv)
         assert code == 2, argv
         assert "not_implemented" in err, argv

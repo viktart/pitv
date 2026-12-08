@@ -56,6 +56,7 @@ HTTP errors and WebSocket acks use the same error object:
 | `locked` | 429 | Too many attempts / rate limited |
 | `incompatible_api` | 426 | Client API outside the supported range |
 | `not_implemented` | 501 | Command exists in the catalog but is not available in this hub version |
+| `unavailable` | 503 | The hardware or helper behind the command is missing right now (e.g. no HDMI-CEC device) |
 | `internal` | 500 | Unexpected error (details logged on the hub) |
 
 ## 2. HTTP endpoints

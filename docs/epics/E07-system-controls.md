@@ -1,6 +1,6 @@
 # E07 — System controls (volume, CEC, power, status)
 
-**Milestone:** M1 · **Depends on:** E02, E06-S07 (overlay for volume HUD) · **Status:** Todo
+**Milestone:** M1 · **Depends on:** E02, E06-S07 (overlay for volume HUD) · **Status:** In progress (hub side done; CEC spike and `[device]` pending)
 **Requirements:** FR-CTRL-01, FR-CTRL-03…08, FR-PLAY-15, FR-INPUT-07
 
 ## Goal
@@ -40,7 +40,7 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [ ] `backends/cec.py` registers as a playback device at hub start and implements `power_status`, `wake`, `standby` and `make_active_source`. Every call has a 3 s timeout. `[fake]`, `[device]`
-- [ ] WS `tv` command and `state.tv`. `cec_available=false` is reported gracefully when there is no device or the TV doesn't respond. `[fake]`
+- [x] WS `tv` command and `state.tv`. `cec_available=false` is reported gracefully when there is no device or the TV doesn't respond. `[fake]`
 - [ ] `wake` followed by `make_active_source` switches the TV from another input to the Pi within 5 s (TV-dependent; record the result). `[device]`
 
 ### E07-S04 — Could: TV remote passthrough
@@ -54,7 +54,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `system` ops `reboot`, `shutdown` and `restart_hub` require `confirm: true`. Without it the hub returns `invalid_args`. `[fake]`
+- [x] `system` ops `reboot`, `shutdown` and `restart_hub` require `confirm: true`. Without it the hub returns `invalid_args`. `[fake]`
 - [ ] Reboot/shutdown use `systemctl reboot|poweroff` as the logged-in user, without sudo; whether polkit allows it on Pi OS is verified and recorded. The hub notifies clients with a toast before acting. `[device]` (ask the user before testing)
 - [ ] A "sleep" convenience action pauses playback and sends TV standby. `[device]`
 
@@ -84,4 +84,5 @@ Acceptance criteria:
 
 ## Implementation notes
 
-_(append here)_
+- **2026-12-08 · S01, S03, S05 (hub side).** `backends/wpctl.py` (parsers tested on sample `wpctl status` output; format assumptions to confirm on the Pi), `backends/cec.py` (`cec-ctl`, graceful when no `/dev/cec*`; power-state and active-source parsing are unverified, spike S02 decides), `services/audio.py` (`volume`, `audio_output`, `tv`, 1 Hz volume poll while clients connect, overlay volume bar). New error code `unavailable` (503) in `api-protocol.md` and `models.py`; Swift/Kotlin models do not exist yet, so add it when they land.
+  - Not done: S02 spike (owner TV), S04 passthrough, S06 status caching, S07 display mode, S08 CEC volume, polkit check for reboot (S05); `tv` state is only refreshed on `tv` commands (no CEC event subscription yet).
