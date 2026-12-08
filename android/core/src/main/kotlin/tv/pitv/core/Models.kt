@@ -1,0 +1,175 @@
+package tv.pitv.core
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+
+/** Shared JSON config: unknown fields are ignored (forward compatible), nulls are omitted. */
+val PitvJson = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    encodeDefaults = true
+}
+
+@Serializable
+data class HubInfo(
+    val id: String, val name: String, val api: Int, val version: String,
+    @SerialName("min_client_api") val minClientApi: Int, val tls: Boolean,
+)
+
+@Serializable
+data class HubRef(val id: String, val name: String, val api: Int, val version: String? = null)
+
+@Serializable
+data class PairStartRequest(
+    @SerialName("device_name") val deviceName: String,
+    val platform: String,
+    @SerialName("client_api") val clientApi: Int? = 1,
+)
+
+@Serializable
+data class PairStartResponse(
+    @SerialName("pairing_id") val pairingId: String,
+    @SerialName("expires_in") val expiresIn: Int,
+    @SerialName("code_length") val codeLength: Int,
+)
+
+@Serializable
+data class PairConfirmRequest(@SerialName("pairing_id") val pairingId: String, val code: String)
+
+@Serializable
+data class PairConfirmResponse(@SerialName("device_id") val deviceId: String, val token: String, val hub: HubRef)
+
+@Serializable
+enum class PlayMode {
+    @SerialName("auto") Auto,
+    @SerialName("now") Now,
+    @SerialName("queue") Queue,
+    @SerialName("browser") Browser,
+}
+
+@Serializable
+data class PlayRequest(
+    val url: String,
+    val mode: PlayMode? = null,
+    val sponsorblock: Boolean? = null,
+    val start: Double? = null,
+    val source: String? = null,
+)
+
+@Serializable
+data class PlayResponse(
+    val result: String,
+    @SerialName("item_id") val itemId: String? = null,
+    @SerialName("normalized_url") val normalizedUrl: String? = null,
+)
+
+@Serializable
+data class AppTile(val id: String, val title: String, val icon: String, val kind: String, val running: Boolean)
+
+@Serializable
+data class AppsResponse(val apps: List<AppTile>)
+
+@Serializable
+data class QuickAction(
+    val id: String, val title: String, val icon: String, val confirm: Boolean, val output: String, val group: String? = null,
+)
+
+@Serializable
+data class ActionsResponse(val actions: List<QuickAction>)
+
+@Serializable
+data class PairedDevice(
+    val id: String, val name: String, val platform: String,
+    @SerialName("paired_at") val pairedAt: Long,
+    @SerialName("last_seen") val lastSeen: Long? = null,
+    @SerialName("is_self") val isSelf: Boolean,
+)
+
+@Serializable
+data class DevicesResponse(val devices: List<PairedDevice>)
+
+@Serializable
+data class SystemStatus(
+    @SerialName("hub_version") val hubVersion: String,
+    @SerialName("uptime_s") val uptimeS: Long,
+    val ips: List<String> = emptyList(),
+    val wifi: Wifi? = null,
+    @SerialName("cpu_temp_c") val cpuTempC: Double? = null,
+    val load: List<Double> = emptyList(),
+    val mem: Mem? = null,
+    val disk: Disk? = null,
+    val throttled: String? = null,
+    val versions: Versions? = null,
+    val display: Display? = null,
+) {
+    @Serializable data class Wifi(val ssid: String? = null, @SerialName("signal_dbm") val signalDbm: Int? = null)
+    @Serializable data class Mem(@SerialName("total_mb") val totalMb: Int, @SerialName("used_mb") val usedMb: Int)
+    @Serializable data class Disk(@SerialName("free_gb") val freeGb: Double)
+    @Serializable data class Versions(val mpv: String? = null, @SerialName("yt_dlp") val ytDlp: String? = null, val deno: String? = null)
+    @Serializable data class Display(val mode: String? = null)
+}
+
+@Serializable
+data class ApiErrorBody(val code: String, val message: String, val details: JsonElement? = null)
+
+@Serializable
+data class ApiErrorEnvelope(val error: ApiErrorBody)
+
+// ---- state (hello snapshot and events)
+
+@Serializable
+data class Foreground(val app: String, @SerialName("app_id") val appId: String)
+
+@Serializable
+data class PlaybackItem(
+    val id: String, val url: String, val title: String? = null, val thumbnail: String? = null, val source: String? = null,
+)
+
+@Serializable
+data class PlaybackError(val code: String, val message: String)
+
+@Serializable
+data class PlaybackState(
+    val status: String,
+    val item: PlaybackItem? = null,
+    val position: Double? = null,
+    val duration: Double? = null,
+    val paused: Boolean = false,
+    val speed: Double = 1.0,
+    val live: Boolean = false,
+    val queue: List<PlaybackItem> = emptyList(),
+    val error: PlaybackError? = null,
+    @SerialName("resume_from") val resumeFrom: Double? = null,
+)
+
+@Serializable
+data class SinkRef(val id: String, val name: String)
+
+@Serializable
+data class VolumeState(val level: Int, val muted: Boolean, val sink: SinkRef? = null)
+
+@Serializable
+data class TvState(
+    val power: String,
+    @SerialName("active_source") val activeSource: Boolean,
+    @SerialName("cec_available") val cecAvailable: Boolean,
+)
+
+@Serializable
+data class MirroringState(val airplay: Airplay, val android: Android) {
+    @Serializable data class Airplay(val enabled: Boolean, val active: Boolean, val client: String? = null)
+    @Serializable data class Android(val active: Boolean, val device: String? = null)
+}
+
+@Serializable
+data class HubState(
+    val foreground: Foreground,
+    val playback: PlaybackState,
+    val volume: VolumeState,
+    val tv: TvState,
+    val mirroring: MirroringState,
+    @SerialName("apps_version") val appsVersion: Int,
+    @SerialName("actions_version") val actionsVersion: Int,
+)
