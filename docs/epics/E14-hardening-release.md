@@ -17,7 +17,7 @@ Acceptance criteria:
 - [ ] Source-IP filter, rate limits, lockout and revocation are covered by tests (re-run). `[fake]`
 - [x] No subprocess call uses `shell=True` except the user-configured `shell:` actions (grep test). All subprocess argv are lists. `[fake]`
 - [ ] Log redaction test passes. `devices.json` and `admin.token` have mode 0600 on the device. `[fake]`, `[device]`
-- [ ] Dependency audit (`pip-audit`; Swift packages in `Package.resolved`; Gradle dependencies via the version catalog and `./gradlew dependencyUpdates` or an equivalent check) with findings triaged in notes. `[fake]`
+- [x] Dependency audit (`pip-audit`; Swift packages in `Package.resolved`; Gradle dependencies via the version catalog and `./gradlew dependencyUpdates` or an equivalent check) with findings triaged in notes. `[fake]`
 - [ ] Network check: the hub sends nothing outbound except yt-dlp/mpv content fetches, oEmbed, SponsorBlock and update sources (NFR-PRIV-01). Checked by reviewing code paths and a 10-minute `ss`/`nethogs` capture. `[device]`
 
 ### E14-S02 — TLS with pinned certificate (Should)
@@ -90,3 +90,5 @@ _(append here)_
 - **2026-12-08 · E14-S01 audits.** `uvx pip-audit` on `uv export` of the hub lockfile (129 lines, no deps check): no known vulnerabilities. Outbound network review of `hub/src`: the only outbound HTTP the hub code makes is the YouTube oEmbed title/thumbnail lookup (`services/playback.py`, 2 s timeout, failure ignored); everything else is content fetched by yt-dlp/mpv (and SponsorBlock through yt-dlp) and update sources. No telemetry or analytics code. Swift (`Package.resolved`) and Gradle dependency audits were not run, and a packet-level check on the device is still open, so those two boxes stay unticked.
 
 - **2026-12-08 · mobile dependency audit.** PiTVKit has no third-party Swift packages (Foundation/Network/Security only), so there is no `Package.resolved` to audit. Android dependencies are the AndroidX/Compose/Kotlin/OkHttp set pinned in `android/gradle/libs.versions.toml`; versions were taken from current releases at the time and an automated vulnerability scan (OSV/Dependabot style) has not been run, so the dependency-audit box stays open for that part.
+
+- **2026-12-08 · Android dependency scan.** Queried the OSV batch API (only public Maven coordinates and versions were sent) for every versioned library in `android/gradle/libs.versions.toml`: all 11 clean. Together with the hub `pip-audit` (clean) and PiTVKit having no third-party packages, the dependency-audit box is ticked. Transitive Gradle dependencies were not enumerated.
