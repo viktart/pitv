@@ -59,6 +59,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val apps = MutableStateFlow<List<tv.pitv.core.AppTile>>(emptyList())
     val actions = MutableStateFlow<List<tv.pitv.core.QuickAction>>(emptyList())
     val playback = MutableStateFlow<tv.pitv.core.PlaybackState?>(null)
+    var playbackStampMs: Long = System.currentTimeMillis()
+        private set
+
+    fun seekTo(seconds: Double) { cmd("playback", buildJsonObject { put("op", "seek_to"); put("value", seconds) }) }
 
     private fun http(): HubHttp? = hub.value?.let { h -> store.token(h.id)?.let { HubHttp("http://${h.host}:${h.port}", it) } }
 
@@ -143,7 +147,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 c.events.collect { e ->
                     when (e) {
-                        is tv.pitv.core.HubEvent.Playback -> playback.value = e.state
+                        is tv.pitv.core.HubEvent.Playback -> { playbackStampMs = System.currentTimeMillis(); playback.value = e.state }
                         is tv.pitv.core.HubEvent.AppsChanged, is tv.pitv.core.HubEvent.ActionsChanged -> refreshLists()
                         else -> Unit
                     }
@@ -243,6 +247,7 @@ fun DPad(vm: AppModel) {
     var url by remember { mutableStateOf("") }
     val btn = Modifier.heightIn(min = 56.dp)
     pb?.item?.let { Text(it.title ?: it.url, style = MaterialTheme.typography.bodyLarge) }
+    pb?.let { p -> ScrubBar(vm, p) }
     pb?.queue?.takeIf { it.isNotEmpty() }?.let { q ->
         Text("Up next (${q.size})", style = MaterialTheme.typography.titleSmall)
         q.forEach { item ->
@@ -356,4 +361,35 @@ fun SettingsTab(vm: AppModel) {
     }
     TextButton({ vm.resetShareMode() }) { Text("Ask every time when sharing") }
     TextButton({ vm.forget() }) { Text("Forget this hub") }
+}
+
+/** Position bar that advances between the hub's 1 Hz events (reported + elapsed x speed while playing). */
+@Composable
+fun ScrubBar(vm: AppModel, pb: tv.pitv.core.PlaybackState) {
+    val duration = pb.duration ?: return
+    if (pb.live || duration <= 0) return
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(pb) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(250) } }
+    val playing = pb.status == "playing" && !pb.paused
+    val shown = estimatePosition(pb.position, vm.playbackStampMs, now, pb.speed, playing, duration)
+    androidx.compose.material3.Slider(
+        value = scrub ?: shown.toFloat(),
+        onValueChange = { scrub = it },
+        onValueChangeFinished = { scrub?.let { vm.seekTo(it.toDouble()) }; scrub = null },
+        valueRange = 0f..duration.toFloat(),
+    )
+    Text(formatTime(scrub?.toDouble() ?: shown) + " / " + formatTime(duration), style = MaterialTheme.typography.bodySmall)
+}
+
+fun estimatePosition(reported: Double?, stampMs: Long, nowMs: Long, speed: Double, playing: Boolean, duration: Double?): Double {
+    val base = reported ?: 0.0
+    if (!playing) return base
+    val p = base + maxOf(0L, nowMs - stampMs) / 1000.0 * speed
+    return if (duration != null) minOf(p, duration) else p
+}
+
+fun formatTime(seconds: Double): String {
+    val t = maxOf(0, seconds.toInt())
+    return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t % 3600 / 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
 }

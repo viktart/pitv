@@ -150,3 +150,5 @@ _(append here)_
 - **2026-12-08 · Android two-finger scroll.** Trackpad area: one finger moves the pointer, two fingers scroll (average delta / 8, natural direction) via `awaitEachGesture`; taps and long-press still click. Builds; the scale factor needs tuning on a phone. Not run on a device.
 
 - **2026-12-08 · iOS position interpolation.** The now-playing scrubber advances between 1 Hz events using `Interpolation.position` (reported position + elapsed x speed while playing, clamped to duration; `TimelineView` at 4 Hz; the stamp is set whenever state changes). 2 unit tests. The E10 interpolation box stays open because the Android side does not interpolate yet.
+
+- **2026-12-08 · Android scrubber.** Remote tab has a position slider that interpolates between events (`estimatePosition`, same rule as iOS), seeks on release with `playback seek_to`, and shows elapsed / total. 2 JVM tests; builds. Unverified on a device. The interpolation criterion is now implemented on both platforms but, being per-platform `[fake]`, still needs a device look before ticking.
