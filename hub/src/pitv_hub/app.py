@@ -27,6 +27,7 @@ from .services.apps import AppService
 from .services.audio import AudioService
 from .services.events import EventBus, SessionQueue, StateStore
 from .services.input import InputService
+from .services.launcher import LauncherSupervisor
 from .services.mirror import MirrorService
 from .services.pairing import AdminToken, DeviceStore, PairingService
 from .services.playback import PlaybackService
@@ -111,6 +112,7 @@ class HubContext:
     audio_service: AudioService | None = None
     actions_service: ActionService | None = None
     mirror_service: MirrorService | None = None
+    launcher_supervisor: LauncherSupervisor | None = None
     windows_service: WindowService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
     background: list[asyncio.Task[None]] = field(default_factory=list)
@@ -132,6 +134,12 @@ class HubContext:
     def _on_reload(self, result: ReloadResult) -> None:
         if result.apps_changed:
             self.state.set_apps_version(self.config.apps_version)
+            if self.launcher_supervisor is not None:
+                try:
+                    if self._render_launcher():
+                        asyncio.get_running_loop().create_task(self.launcher_supervisor.restart())
+                except Exception as exc:
+                    log.warning("launcher re-render failed: %s", exc)
         if result.actions_changed:
             self.state.set_actions_version(self.config.actions_version)
 
@@ -145,12 +153,36 @@ class HubContext:
         self.background.append(asyncio.create_task(self.metrics.summary_loop(), name="metrics-summary"))
         if self.input is not None:
             self.input.start()
+        if not self.fake and self.config.bundle.config.launcher.backend == "flex-launcher":
+            self._start_launcher()
         if self.windows_service is not None:
             self.windows_service.start()
         if self.audio_service is not None:
             self.audio_service.start()
 
+    def _launcher_paths(self) -> tuple[Path, Path]:
+        base = Path.home() / ".config" / "flex-launcher"
+        return base / "config.ini", base / "icons"
+
+    def _render_launcher(self) -> bool:
+        from .services import launcher as launcher_service
+
+        cfg_path, icons = self._launcher_paths()
+        text = launcher_service.render(self.config.bundle.apps, icon_dir=icons, backgrounds_dir=self.config.config_dir / "backgrounds")
+        return launcher_service.write(text, cfg_path)
+
+    def _start_launcher(self) -> None:
+        cfg_path, _ = self._launcher_paths()
+        try:
+            self._render_launcher()
+        except Exception as exc:  # a missing template must not stop the hub
+            log.warning("launcher render failed: %s", exc)
+        self.launcher_supervisor = LauncherSupervisor(self, ["flex-launcher", "-c", str(cfg_path)])
+        self.background.append(asyncio.create_task(self.launcher_supervisor.start(), name="launcher-start"))
+
     async def stop_background(self) -> None:
+        if self.launcher_supervisor is not None:
+            await self.launcher_supervisor.stop()
         for t in self.background:
             t.cancel()
         for t in self.background:

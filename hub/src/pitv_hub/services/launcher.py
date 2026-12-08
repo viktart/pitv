@@ -47,3 +47,70 @@ def write(text: str, dest: Path) -> bool:
     tmp.write_text(text)
     os.replace(tmp, dest)
     return True
+
+
+# ------------------------------------------------------------------ supervision (E06-S04)
+
+import asyncio  # noqa: E402
+import contextlib  # noqa: E402
+import logging  # noqa: E402
+from typing import TYPE_CHECKING, Any  # noqa: E402
+
+if TYPE_CHECKING:
+    from ..app import HubContext
+
+log = logging.getLogger("pitv.launcher")
+
+BACKOFF_START_S = 1.0
+BACKOFF_MAX_S = 10.0
+STABLE_AFTER_S = 30.0  # a launcher that ran this long resets the backoff
+
+
+class LauncherSupervisor:
+    """Starts the launcher and restarts it if it exits (backoff 1 s -> 10 s)."""
+
+    NAME = "launcher"
+
+    def __init__(self, hub: HubContext, argv: list[str], env: dict[str, str] | None = None) -> None:
+        self.hub = hub
+        self.argv = argv
+        self.env = env or {"SDL_VIDEO_WAYLAND_WMCLASS": "pitv-launcher"}
+        self._delay = BACKOFF_START_S
+        self._started_at = 0.0
+        self._pending: asyncio.Task[None] | None = None
+        self._stopping = False
+        self.restarts = 0
+        hub.backends.process.subscribe(self._on_exit)
+
+    async def start(self) -> None:
+        self._stopping = False
+        self._started_at = self.hub.clock.monotonic()
+        await self.hub.backends.process.spawn(self.argv, self.env, self.NAME)
+
+    async def restart(self) -> None:
+        """Used after a config re-render so the launcher picks it up."""
+        await self.hub.backends.process.terminate(self.NAME)  # the exit callback respawns it
+
+    async def stop(self) -> None:
+        self._stopping = True
+        if self._pending:
+            self._pending.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._pending
+        await self.hub.backends.process.terminate(self.NAME)
+
+    def _on_exit(self, ev: Any) -> None:
+        if ev.name != self.NAME or self._stopping:
+            return
+        if self.hub.clock.monotonic() - self._started_at >= STABLE_AFTER_S:
+            self._delay = BACKOFF_START_S
+        delay = self._delay
+        self._delay = min(self._delay * 2, BACKOFF_MAX_S)
+        log.warning("launcher exited; restarting", extra={"code": ev.code, "in_s": delay})
+        self._pending = asyncio.get_running_loop().create_task(self._respawn(delay))
+
+    async def _respawn(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+        if not self._stopping:
+            self.restarts += 1
+            await self.start()

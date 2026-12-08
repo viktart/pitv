@@ -62,6 +62,7 @@ def _build_real() -> Backends:
         input_backend = na("input")
     from .cec import CecCtlBackend
     from .mirror import SystemdAdbMirror
+    from .overlay import OverlaySocketBackend
     from .wlrctl import WlrctlBackend
     from .wpctl import WpctlBackend
     from .wtype import WtypeBackend
@@ -74,7 +75,7 @@ def _build_real() -> Backends:
         audio=WpctlBackend(process),
         cec=CecCtlBackend(process),
         process=process,
-        overlay=cast(Any, na("overlay")),
+        overlay=OverlaySocketBackend(paths.runtime_dir() / "overlay.sock"),
         mirror=SystemdAdbMirror(process),
         system=cast(Any, na("system")),
         fake=False,
