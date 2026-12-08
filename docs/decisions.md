@@ -73,6 +73,15 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 
 **Spike E06-S01 findings:** _to be filled_.
 
+**Spike E06-S01 findings (partial, 2026-12-08, real Pi 5, Flex Launcher 2.2 arm64 .deb from the project's GitHub release, labwc 0.20.2):**
+
+- Runs natively on Wayland under labwc with `SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_WMCLASS=pitv-launcher`: full-screen, undecorated, and `wlrctl toplevel list` reports `app_id` **`pitv-launcher`** (title "Flex Launcher"). Screenshot shows the rendered tiles from the generated `config.ini`.
+- A remote key from the hub (`pitvctl key right`, i.e. the uinput keyboard) moves the highlight in the launcher, so hub to uinput to labwc to SDL works.
+- `wlrctl toplevel focus` / `minimize` / `find ... state:minimized` work on it and on the terminal.
+- Idle: **~91 MB RSS** (target < 80 MB) and ~1.3-3.9% CPU on one core in the first seconds (target about 0%). Slightly over the memory target; decide whether to accept or tune (no icons loaded yet).
+- Icons are not generated yet (E06-S03): tiles show text only and the log lists missing `~/.config/flex-launcher/icons/*.png`.
+- **Not done:** `OnLaunch` settings, app_ids for mpv, Brave, Chromium, UxPlay, Steam Link and Moonlight, close/fullscreen tests, the final decision. Flex Launcher looks acceptable so far; the contingency story E06-S08 is not triggered.
+
 ## ADR-004 — Hub implemented in Python (asyncio + FastAPI)
 
 **Status:** Accepted

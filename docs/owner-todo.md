@@ -78,3 +78,5 @@ Left, and why it needs you or the Pi:
 - Moonlight is still yours to install (see Installer extras).
 
 - **CEC skipped (2026-12-08):** the owner's TV (Philips-style menu, no EasyLink/CEC option found) does not support HDMI-CEC. E07-S02 and the CEC checks are N/A; power/input control stays manual. The `cec.device` doctor warning is expected.
+
+- **Flex Launcher 2.2** was installed on the Pi from its GitHub .deb (`sudo apt-get install /tmp/flex-launcher.deb`); remove with `sudo apt remove flex-launcher`. The installer does not install it yet (E06 follow-up). `sudo` on the Pi is not passwordless: it only worked earlier through a cached login from the Pi's own terminal.
