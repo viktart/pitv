@@ -103,5 +103,17 @@ check "dry-run prints the plan" grep -q 'DRY RUN' "${SANDBOX}/dry.txt"
 check "unknown step is rejected" bash -c "! '${PI_DIR}/install.sh' --dry-run --only nope"
 check "--list names the steps" bash -c "'${PI_DIR}/install.sh' --list | grep -qx uinput"
 
+# ---- uninstall removes user-level changes and keeps data by default -------------
+H3="${SANDBOX}/home6"; mkdir -p "${H3}/.config/systemd/user" "${H3}/.config/labwc" "${H3}/.config/pitv"
+printf '[Unit]\n' >"${H3}/.config/systemd/user/pitv-hub.service"
+printf 'keep me\n# >>> pitv >>>\nstuff\n# <<< pitv <<<\n' >"${H3}/.config/labwc/autostart"
+printf 'x' >"${H3}/.config/pitv/config.yaml"
+HOME="${H3}" "${PI_DIR}/uninstall.sh" </dev/null >"${SANDBOX}/un.txt" 2>&1 || { cat "${SANDBOX}/un.txt"; fail "uninstall exit"; }
+[ ! -e "${H3}/.config/systemd/user/pitv-hub.service" ] && ok "uninstall removed the unit" || fail "unit still there"
+! grep -q 'pitv >>>' "${H3}/.config/labwc/autostart" && grep -q 'keep me' "${H3}/.config/labwc/autostart" && ok "uninstall removed only the marker block" || fail "marker block handling"
+[ -e "${H3}/.config/pitv/config.yaml" ] && ok "uninstall kept ~/.config/pitv without --purge-config" || fail "config deleted"
+HOME="${H3}" "${PI_DIR}/uninstall.sh" --purge-config </dev/null >/dev/null 2>&1
+[ ! -e "${H3}/.config/pitv" ] && ok "--purge-config deletes the config" || fail "purge-config"
+
 printf '\n%d passed, %d failed\n' "${PASSES}" "${FAILS}"
 [ "${FAILS}" = 0 ]

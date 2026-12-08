@@ -1,0 +1,40 @@
+# Pi TV user guide
+
+> Draft written before the first device run. Items marked *(unverified)* have only been tested against fakes.
+
+## Setup summary
+
+1. On the Pi (Raspberry Pi OS 64-bit desktop, labwc), run `pi/install.sh` (it asks for the sudo password once). Re-running is safe.
+2. Reboot. The Pi starts the hub and the TV launcher.
+3. Install the Pi TV app on your phone (iOS or Android, see `ios/README.md` and `android/`), open it, pick your TV and enter the code shown on the TV.
+
+## Daily use
+
+- **Send a video:** in Brave, Safari or YouTube choose Share → *Send to Pi TV* → Play now / Add to queue / Open in browser. The video plays in mpv at TV resolution.
+- **Remote:** D-pad, play/pause, seek, volume, Back and Home in the Remote tab. The queue is shown under the now-playing card.
+- **Trackpad and keyboard:** drag to move the pointer, tap to click, two fingers to scroll, "Type on the TV" for text.
+- **Home / Desktop:** Home returns to the launcher; Desktop shows the normal Linux desktop (the Pi is a full computer).
+- **Apps and Actions:** tiles launch apps; quick actions (restart a browser, update yt-dlp, …) are defined in `~/.config/pitv/actions.yaml`.
+- **Mirroring:** iPhone: Control Center → Screen Mirroring → *Pi TV*. Android: Mirror this phone in the app (needs Android 11+ and Wireless debugging). *(unverified)*
+
+## Pairing a new phone
+
+Open the app → pick the TV → enter the 6-digit code shown on the TV (expires after 2 minutes; 5 wrong tries lock pairing for 60 s). Revoke phones under Settings → Paired devices.
+
+## Known limits
+
+- Netflix and similar are about 720p in Linux browsers; DRM apps show black when mirrored.
+- The Pi 5 decodes only HEVC in hardware; YouTube H.264/VP9/AV1 is decoded on the CPU, so 1080p H.264 is the default.
+- YouTube changes break yt-dlp regularly. The hub updates it daily and retries once after an update; if it still fails, run the *Update yt-dlp* action.
+- LAN only: the phone must be on the same Wi-Fi as the Pi.
+
+## Troubleshooting
+
+- `ssh pitv pitvctl doctor` prints a check list (hub, mpv, yt-dlp, uinput, Wi-Fi, …); fix the first red line first.
+- Logs: `tools/pi-logs.sh -f` from the Mac, or `journalctl --user -u pitv-hub`.
+- Phone can't find the TV: check both are on the same network and Local Network permission is granted (iOS); type the Pi's IP in the pairing screen.
+- No pointer or keys: `doctor` must show uinput OK and your user in the `input` group (log out/in or reboot after the first install).
+
+## Removing Pi TV
+
+`pi/uninstall.sh` removes units, marker blocks, udev/modules/Avahi files and asks before deleting `~/.config/pitv`. Add `--purge-packages` to remove optional packages, then reboot.
