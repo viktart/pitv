@@ -16,9 +16,9 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 . "${SCRIPT_DIR}/lib/common.sh"
 
 # Ordered list of steps. Later epics append here (mpv, launcher, overlay, ...).
-STEPS=(config packages uv deno ytdlp uinput session units mpv tls display audio avahi brave mirroring streaming vacuumtube)
+STEPS=(config packages uv deno ytdlp uinput session units cli mpv tls display audio avahi brave mirroring streaming vacuumtube)
 # Steps that call sudo (so we can ask for the password once, up front).
-SUDO_STEPS=(packages uinput display avahi brave vacuumtube)
+SUDO_STEPS=(packages cli uinput display avahi brave vacuumtube)
 
 ONLY=""
 SKIP=""
@@ -185,6 +185,14 @@ step_session() {
   if [ "${STEP_CHANGED}" = 1 ] && [ "${DRY_RUN}" != 1 ] && pgrep -x labwc >/dev/null 2>&1; then
     pkill -HUP -x labwc || true
   fi
+}
+
+# cli: `pitvctl` on the PATH. The hub's quick actions and the launcher tiles run `pitvctl ...`; the user link covers those
+# (the hub unit's PATH has ~/.local/bin), the /usr/local/bin link makes `ssh pitv pitvctl ...` work (non-interactive PATH).
+step_cli() {
+  local target="${PITV_ROOT}/hub/.venv/bin/pitvctl"
+  ensure_symlink "${HOME}/.local/bin/pitvctl" "${target}"
+  ensure_symlink /usr/local/bin/pitvctl "${target}" --sudo
 }
 
 # mpv: defaults and TV remote keys, inside marker blocks so a user's own mpv settings stay untouched (E04-S02).

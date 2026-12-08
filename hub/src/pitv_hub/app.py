@@ -180,6 +180,12 @@ class HubContext:
         base = Path.home() / ".config" / "flex-launcher"
         return base / "config.ini", base / "icons"
 
+    async def refresh_live_state(self) -> None:
+        """Poll the values that are only polled while a client is connected, so a first snapshot is not stale."""
+        for svc in (self.audio_service, self.windows_service):
+            if svc is not None:
+                await svc.poll_once()
+
     def _render_launcher(self) -> bool:
         from .services import launcher as launcher_service
 

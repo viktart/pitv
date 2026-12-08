@@ -127,6 +127,7 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
     # --------------------------------------------------------- authenticated routes
     @app.get("/api/v1/state")
     async def get_state(_p: Principal = Auth) -> dict[str, Any]:
+        await hub.refresh_live_state()
         return hub.state.snapshot().model_dump(mode="json")
 
     @app.post("/api/v1/play", status_code=202)

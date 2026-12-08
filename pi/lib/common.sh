@@ -87,6 +87,22 @@ ensure_file() {
   fi
 }
 
+# ensure_symlink <link> <target> [--sudo]
+# Points <link> at <target> (absolute); a no-op when it already does.
+ensure_symlink() {
+  local link=$1 target=$2 use_sudo=${3:-}
+  if [ -L "${link}" ] && [ "$(readlink "${link}")" = "${target}" ]; then return 0; fi
+  mark_changed
+  announce "link ${link} -> ${target}"
+  [ "${DRY_RUN}" = 1 ] && return 0
+  if [ "${use_sudo}" = "--sudo" ]; then
+    run_sudo ln -sfn "${target}" "${link}"
+  else
+    mkdir -p "$(dirname "${link}")"
+    ln -sfn "${target}" "${link}"
+  fi
+}
+
 # render_template <src> <out> VAR=value ...
 # Replaces @VAR@ placeholders. Values must not contain '|' or newlines.
 render_template() {

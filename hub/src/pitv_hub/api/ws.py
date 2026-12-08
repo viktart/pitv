@@ -79,6 +79,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         return
 
     await websocket.accept()
+    await hub.refresh_live_state()  # before subscribing to the event bus, so the hello stays the first frame
     sid = "s_" + secrets.token_hex(6)
     queue = hub.bus.subscribe(label=sid)
     session = WsSession(
