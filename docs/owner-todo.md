@@ -29,7 +29,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 
 ## Toolchains (for the mobile apps)
 
-- [ ] Android: no `gradle`/Android SDK found on this Mac. Install Android Studio (or a JDK 17 + Gradle + SDK) before E09-S02 can start. Java is present (`/usr/bin/java`).
+- [x] Android toolchain: found Android Studio (JBR JDK 25), SDK in `~/Library/Android/sdk` and Gradle 9.9.3. Build with `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :core:test`. No system `java` exists, so export JAVA_HOME first.
 - [ ] iOS: `xcodegen` and Xcode are installed; signing team/bundle id still need `ios/Config/Signing.xcconfig` (copy from `Signing.example.xcconfig` once it exists).
 
 ## iPhone verification (when you have the phone)
@@ -44,7 +44,7 @@ Done on the Mac, verified by tests: hub (368 pytest tests, ruff, mypy --strict),
 
 Not started (needs the Pi, a phone or a toolchain I don't have):
 - E13 (Brave, DRM spike, VacuumTube, Steam Link, Moonlight installer steps) and E14 (hardening, perf measurements, uninstall check, user guide): all `[device]`/`[manual]`.
-- Android apps (E09-S02, E09 :core, E10, E11-S03): need Gradle/Android SDK.
+- Android: `:core` protocol/client done (JVM tests); still to do: AGP `:app` with Compose UI, NsdManager discovery, Keystore storage, ShareActivity.
 - All spikes: E04-S01, E05-S01, E06-S01/S07 (pitv-overlay), E07-S02, E12-S01.
 - Remaining hub gaps: launcher supervision (E06-S04), overlay helper (E06-S07), journal-following AirPlay awareness (E12-S03), icon PNG generation (E06-S03), display mode (E07-S07 Could).
 - iOS gaps: Settings screen (E10-S07), two-finger gestures, UI tests (E10-S09), App Intents (E10-S10 Could).
