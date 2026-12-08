@@ -16,9 +16,9 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 . "${SCRIPT_DIR}/lib/common.sh"
 
 # Ordered list of steps. Later epics append here (mpv, launcher, overlay, ...).
-STEPS=(config packages uv deno ytdlp uinput session units display audio avahi brave mirroring streaming)
+STEPS=(config packages uv deno ytdlp uinput session units display audio avahi brave mirroring streaming vacuumtube)
 # Steps that call sudo (so we can ask for the password once, up front).
-SUDO_STEPS=(packages uinput display avahi)
+SUDO_STEPS=(packages uinput display avahi brave vacuumtube)
 
 ONLY=""
 SKIP=""
@@ -292,6 +292,24 @@ step_mirroring() {
 step_streaming() {
   apt_install_if_missing steamlink || warn "steamlink could not be installed (enable armhf multiarch? see E13-S04)"
   have moonlight || warn "moonlight-qt not installed: follow https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt (Raspberry Pi) once"
+}
+
+# vacuumtube (E13-S03): VacuumTube ships a Linux arm64 .deb (checked 2026-12-08, v2.1.1). It is Electron, so it is only
+# installed as an on-demand tile, never an always-on component. The release API gives the asset URL; no checksum is
+# published for the .deb, so the download is HTTPS-only and the tile stays optional.
+step_vacuumtube() {
+  pkg_installed vacuumtube && return 0
+  mark_changed
+  announce "download and install the VacuumTube arm64 .deb from github.com/shy1132/VacuumTube releases"
+  [ "${DRY_RUN}" = 1 ] && return 0
+  local api url tmp
+  api=$(curl -fsSL https://api.github.com/repos/shy1132/VacuumTube/releases/latest) || { warn "could not reach the VacuumTube release API"; return 0; }
+  url=$(printf '%s' "${api}" | grep -Eo 'https://[^"]+VacuumTube-arm64\.deb' | head -1)
+  [ -n "${url}" ] || { warn "no VacuumTube arm64 .deb in the latest release; the YouTube tile will open youtube.com/tv in Brave instead (see E13-S03)"; return 0; }
+  tmp=$(mktemp -d)
+  curl -fsSL -o "${tmp}/vacuumtube.deb" "${url}" || { warn "VacuumTube download failed"; rm -rf "${tmp}"; return 0; }
+  run_sudo apt-get install -y "${tmp}/vacuumtube.deb" || warn "VacuumTube install failed"
+  rm -rf "${tmp}"
 }
 
 # ------------------------------------------------------------------ main ---

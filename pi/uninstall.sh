@@ -83,7 +83,7 @@ remove_data "${HOME}/.local/state/pitv"
 if [ "${PURGE_PACKAGES}" = 1 ]; then
   echo "==> packages"
   # Only packages unlikely to be wanted elsewhere; the base desktop is never touched.
-  PKGS=(wlrctl wtype wl-clipboard cec-utils uxplay scrcpy steamlink brave-browser)
+  PKGS=(wlrctl wtype wl-clipboard cec-utils uxplay scrcpy steamlink brave-browser vacuumtube)
   present=()
   for p in "${PKGS[@]}"; do pkg_installed "${p}" && present+=("${p}"); done
   if [ "${#present[@]}" -gt 0 ]; then
