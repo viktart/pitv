@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Pi TV: Play on TV",
+  "version": "0.1.0",
+  "description": "Send the current page or a link to the Pi TV player (mpv + yt-dlp).",
+  "permissions": ["contextMenus", "nativeMessaging", "activeTab"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Play on TV" }
+}

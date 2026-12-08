@@ -1,0 +1,7 @@
+{
+  "name": "tv.pitv.play",
+  "description": "Pi TV: play the current page or link on the TV player",
+  "path": "@HOST_PATH@",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://@EXTENSION_ID@/"]
+}
