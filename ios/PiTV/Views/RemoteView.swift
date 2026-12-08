@@ -40,7 +40,7 @@ struct RemoteButton: View {
 
     var body: some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.tap(.light)
             action()
         } label: {
             VStack(spacing: Theme.Space.xs) { Image(systemName: icon).font(.title3); Text(title).font(.caption) }
@@ -63,7 +63,7 @@ struct DPad: View {
                 VStack { arrow("up", "chevron.up"); Spacer(); arrow("down", "chevron.down") }.padding(Theme.Space.m)
                 HStack { arrow("left", "chevron.left"); Spacer(); arrow("right", "chevron.right") }.padding(Theme.Space.m)
                 Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    Haptics.tap(.medium)
                     model.key("ok")
                 } label: {
                     Text("OK").font(Theme.title).frame(width: side * 0.34, height: side * 0.34).background(Theme.accent.opacity(0.25), in: Circle())
@@ -78,7 +78,7 @@ struct DPad: View {
 
     private func arrow(_ key: String, _ icon: String) -> some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.tap(.light)
             model.key(key)
         } label: {
             Image(systemName: icon).font(.title).frame(width: Theme.tapTarget + 12, height: Theme.tapTarget + 12).contentShape(Rectangle())
@@ -181,5 +181,13 @@ struct KeyboardSheet: View {
 
     private func chip(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(.bordered).frame(minHeight: Theme.tapTarget)
+    }
+}
+
+@MainActor
+enum Haptics {
+    static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        guard UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true else { return }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 }

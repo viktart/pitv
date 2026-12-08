@@ -152,6 +152,20 @@ final class AppModel {
         hubState = s
     }
 
+    var defaultShareMode: PlayMode {
+        get { prefs.defaultShareMode }
+        set { prefs.defaultShareMode = newValue }
+    }
+
+    func forgetCurrentHub() {
+        guard let hub = current else { return }
+        tokens.deleteToken(hubId: hub.id); prefs.remove(hubId: hub.id)
+        hubs = prefs.hubs; current = nil; hubState = nil
+        disconnect()
+    }
+
+    func sendCommand(_ cmd: String, _ args: JSONValue = .object([:])) async -> Result<Ack, Error> { await send(cmd, args) }
+
     func clearToast() { lastToast = nil }
     func clearActionOutput() { actionOutput = nil }
 

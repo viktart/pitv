@@ -42,6 +42,20 @@ public struct HubHTTP: Sendable {
     public func actions() async throws -> [QuickAction] { try await get("api/v1/actions", as: ActionsResponse.self).actions }
     public func pairStart(_ r: PairStartRequest) async throws -> PairStartResponse { try await request("POST", "api/v1/pair/start", body: r, as: PairStartResponse.self) }
     public func pairConfirm(_ r: PairConfirmRequest) async throws -> PairConfirmResponse { try await request("POST", "api/v1/pair/confirm", body: r, as: PairConfirmResponse.self) }
+    public func devices() async throws -> [PairedDevice] { try await get("api/v1/devices", as: DevicesResponse.self).devices }
+    public func systemStatus() async throws -> SystemStatus { try await get("api/v1/system/status", as: SystemStatus.self) }
+
+    public func revoke(deviceId: String) async throws {
+        var req = URLRequest(url: base.appending(path: "api/v1/devices/\(deviceId)"), timeoutInterval: 5)
+        req.httpMethod = "DELETE"
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, http) = try await fetch(req)
+        guard (200..<300).contains(http.statusCode) else {
+            if let env = try? JSONDecoder().decode(ApiErrorEnvelope.self, from: data) { throw HubClientError.hub(env.error) }
+            throw HubClientError.hub(ApiErrorBody(code: "http_\(http.statusCode)", message: "HTTP \(http.statusCode)", details: nil))
+        }
+    }
+
     public func play(_ r: PlayRequest) async throws -> PlayResponse { try await request("POST", "api/v1/play", body: r, as: PlayResponse.self) }
 }
 

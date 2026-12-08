@@ -39,6 +39,7 @@ struct StatusPill: View {
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
+    @State private var showSettings = false
 
     var body: some View {
         TabView {
@@ -47,6 +48,7 @@ struct MainTabs: View {
             tab("Apps", "square.grid.2x2") { AppsView() }
             tab("Actions", "bolt") { ActionsView() }
         }
+        .sheet(isPresented: $showSettings) { SettingsView() }
     }
 
     private func tab<C: View>(_ title: String, _ icon: String, @ViewBuilder _ content: () -> C) -> some View {
@@ -57,7 +59,9 @@ struct MainTabs: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { StatusPill(state: model.connection) }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Image(systemName: "gearshape").frame(minWidth: Theme.tapTarget, minHeight: Theme.tapTarget).accessibilityLabel("Settings")
+                        Button { showSettings = true } label: {
+                            Image(systemName: "gearshape").frame(minWidth: Theme.tapTarget, minHeight: Theme.tapTarget)
+                        }.accessibilityLabel("Settings")
                     }
                 }
         }

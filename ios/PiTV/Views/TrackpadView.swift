@@ -7,6 +7,7 @@ struct TrackpadView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sensitivity") private var sensitivity = 1.0
     @AppStorage("naturalScroll") private var naturalScroll = true
+    @AppStorage("scrollSpeed") private var scrollSpeed = 1.0
     @State private var last: CGSize = .zero
     @State private var dragging = false
 
@@ -22,8 +23,8 @@ struct TrackpadView: View {
             HStack(spacing: Theme.Space.m) {
                 RemoteButton("Left", "cursorarrow.click") { model.button(.left, .click) }
                 RemoteButton("Right", "cursorarrow.click.2") { model.button(.right, .click) }
-                RemoteButton("Scroll ↑", "arrow.up") { model.scrollPointer(dx: 0, dy: naturalScroll ? 1 : -1) }
-                RemoteButton("Scroll ↓", "arrow.down") { model.scrollPointer(dx: 0, dy: naturalScroll ? -1 : 1) }
+                RemoteButton("Scroll ↑", "arrow.up") { model.scrollPointer(dx: 0, dy: (naturalScroll ? 1 : -1) * scrollSpeed) }
+                RemoteButton("Scroll ↓", "arrow.down") { model.scrollPointer(dx: 0, dy: (naturalScroll ? -1 : 1) * scrollSpeed) }
             }.frame(height: 80)
         }
         .padding(Theme.Space.m)

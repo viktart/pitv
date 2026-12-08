@@ -73,3 +73,18 @@ private func response(_ code: Int, _ body: String, _ req: URLRequest) -> (Data, 
     let svc = ShareService(tokens: store(), fetch: { _ in throw URLError(.timedOut) }, budget: .milliseconds(60), retryDelay: .milliseconds(10))
     #expect(await svc.send(url: URL(string: "https://youtu.be/x")!, mode: .auto, to: hub) == .unreachable)
 }
+
+@Test func devicesRevokeAndStatusHelpers() async throws {
+    let calls = LockedBox<[String]>([])
+    let http = HubHTTP(base: URL(string: "http://h:8765")!, token: "t") { req in
+        calls.value.append("\(req.httpMethod ?? "") \(req.url!.path)")
+        let path = req.url!.path
+        let body = path.hasSuffix("devices") ? #"{"devices":[{"id":"d1","name":"Pixel","platform":"android","paired_at":1,"last_seen":null,"is_self":false}]}"#
+            : path.hasSuffix("status") ? #"{"hub_version":"0.1.0","uptime_s":5,"ips":[],"load":[]}"# : ""
+        return (Data(body.utf8), HTTPURLResponse(url: req.url!, statusCode: req.httpMethod == "DELETE" ? 204 : 200, httpVersion: nil, headerFields: nil)!)
+    }
+    #expect(try await http.devices().first?.name == "Pixel")
+    try await http.revoke(deviceId: "d1")
+    #expect(try await http.systemStatus().hubVersion == "0.1.0")
+    #expect(calls.value == ["GET /api/v1/devices", "DELETE /api/v1/devices/d1", "GET /api/v1/system/status"])
+}
