@@ -20,6 +20,11 @@ final class AppModel {
     private(set) var hubState: HubState?
     private(set) var discovered: [DiscoveredHub] = []
     private(set) var pairing: PairingStage = .idle
+    private(set) var apps: [AppTile] = []
+    private(set) var actions: [QuickAction] = []
+    private(set) var lastToast: String?
+    private(set) var actionOutput: ActionFinished?
+    private(set) var runningActions: Set<String> = []
     var revokedNotice = false
 
     private let tokens: TokenStore
@@ -100,6 +105,10 @@ final class AppModel {
         tasks.append(Task { [weak self] in
             for await s in await c.states() {
                 self?.connection = s
+                if s == .connected {
+                    self?.hubState = await c.hello?.state
+                    await self?.refreshLists()
+                }
                 if s == .revoked { self?.handleRevoked() }
             }
         })
@@ -130,10 +139,67 @@ final class AppModel {
         case .foreground(let f): s.foreground = f
         case .tv(let t): s.tv = t
         case .mirroring(let m): s.mirroring = m
+        case .appsChanged: Task { await refreshLists() }
+        case .actionsChanged: Task { await refreshLists() }
+        case .toast(let t): lastToast = t.message
+        case .actionFinished(let f):
+            runningActions.remove(f.id)
+            if let a = actions.first(where: { $0.id == f.id }) {
+                if a.output == "sheet" { actionOutput = f } else if a.output == "toast" { lastToast = f.exitCode == 0 ? (a.title + ": done") : (a.title + ": failed") }
+            }
         default: break
         }
         hubState = s
     }
+
+    func clearToast() { lastToast = nil }
+    func clearActionOutput() { actionOutput = nil }
+
+    var http: HubHTTP? {
+        guard let hub = current, let token = tokens.token(hubId: hub.id) else { return nil }
+        return HubHTTP(base: hub.httpBase, token: token)
+    }
+
+    func refreshLists() async {
+        guard let http else { return }
+        if let a = try? await http.apps() { apps = a }
+        if let a = try? await http.actions() { actions = a }
+    }
+
+    // MARK: commands used by the screens
+
+    func key(_ name: String) { Task { _ = await send("key", .object(["key": .string(name)])) } }
+    func combo(_ combo: String) { Task { _ = await send("key", .object(["combo": .string(combo)])) } }
+    func nav(_ to: String) { Task { _ = await send("nav", .object(["to": .string(to)])) } }
+    func playback(_ op: String, _ value: Double? = nil) {
+        var args: [String: JSONValue] = ["op": .string(op)]
+        if let value { args["value"] = .number(value) }
+        Task { _ = await send("playback", .object(args)) }
+    }
+    func volume(_ op: String, _ value: Int? = nil) {
+        var args: [String: JSONValue] = ["op": .string(op)]
+        if let value { args["value"] = .number(Double(value)) }
+        Task { _ = await send("volume", .object(args)) }
+    }
+    func launch(_ id: String) { Task { _ = await send("launch", .object(["app": .string(id)])) } }
+    func closeApp(_ id: String) { Task { _ = await send("close_app", .object(["app": .string(id)])) } }
+    func typeText(_ text: String) { Task { _ = await send("text", .object(["text": .string(text)])) } }
+    func queueRemove(_ id: String) { Task { _ = await send("queue", .object(["op": "remove", "item_id": .string(id)])) } }
+    func queueClear() { Task { _ = await send("queue", .object(["op": "clear"])) } }
+
+    func run(_ action: QuickAction, confirmed: Bool = false) {
+        runningActions.insert(action.id)
+        Task {
+            if case .failure(let e) = await send("action", .object(["id": .string(action.id), "confirm": .bool(confirmed)])) {
+                runningActions.remove(action.id)
+                lastToast = Self.describe(e)
+            }
+        }
+    }
+
+    func movePointer(dx: Double, dy: Double) { Task { await client?.movePointer(dx: dx, dy: dy) } }
+    func scrollPointer(dx: Double, dy: Double) { Task { await client?.scrollPointer(dx: dx, dy: dy) } }
+    func button(_ b: MouseButton, _ a: ButtonAction) { Task { await client?.button(b, a) } }
 
     func send(_ cmd: String, _ args: JSONValue = .object([:])) async -> Result<Ack, Error> {
         guard let client else { return .failure(HubClientError.disconnected) }

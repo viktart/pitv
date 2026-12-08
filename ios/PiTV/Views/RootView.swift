@@ -9,6 +9,12 @@ struct RootView: View {
             Theme.background.ignoresSafeArea()
             if model.isPaired { MainTabs() } else { OnboardingView() }
         }
+        .overlay(alignment: .bottom) {
+            if let t = model.lastToast {
+                Text(t).padding().background(.ultraThinMaterial, in: Capsule()).padding()
+                    .task { try? await Task.sleep(for: .seconds(3)); model.clearToast() }
+            }
+        }
         .alert("Pairing removed", isPresented: Bindable(model).revokedNotice) {
             Button("OK", role: .cancel) {}
         } message: { Text("This phone was removed from the hub. Pair it again to continue.") }
@@ -36,10 +42,10 @@ struct MainTabs: View {
 
     var body: some View {
         TabView {
-            tab("Remote", "dpad") { Text("Remote") }
-            tab("Trackpad", "hand.point.up.left") { Text("Trackpad") }
-            tab("Apps", "square.grid.2x2") { Text("Apps") }
-            tab("Actions", "bolt") { Text("Actions") }
+            tab("Remote", "dpad.fill") { RemoteView() }
+            tab("Trackpad", "hand.point.up.left") { TrackpadView() }
+            tab("Apps", "square.grid.2x2") { AppsView() }
+            tab("Actions", "bolt") { ActionsView() }
         }
     }
 

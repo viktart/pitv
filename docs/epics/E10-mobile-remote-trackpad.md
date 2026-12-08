@@ -1,6 +1,6 @@
 # E10 — Mobile remote, now playing, trackpad & keyboard
 
-**Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** Todo
+**Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** In progress (iOS first pass; Android and Settings not started)
 **Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01…06, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
 
 ## Goal
@@ -131,3 +131,6 @@ Acceptance criteria:
 ## Implementation notes
 
 _(append here)_
+
+- **2026-12-08 · E10 iOS first pass (S01, S02, S03, S04, S05, S06 partial).** `RemoteView` (D-pad, back/home/menu, volume, seek, play/pause, keyboard sheet with special keys and combos), `NowPlayingCard` (thumbnail, title, live badge, scrubber with `seek_to` on release, queue sheet with delete/clear), `TrackpadView` (drag move with a simple speed gain, tap/double tap, buttons, keep-awake while visible), `AppsView` (grid, running dot, context-menu Close, SF Symbol mapping), `ActionsView` (groups, confirm dialog, spinner, sheet output). `AppModel` now takes `hubState` from `hello` and applies events.
+  - Not done / unverified: Settings (S07), two-finger scroll and two-finger tap gestures (scroll uses buttons for now), position interpolation between 1 Hz events, queue reorder, haptics toggle, accessibility audit and UI tests (S09), `apps_changed` refresh is wired but untested, nothing run against the fake hub through the UI yet. No acceptance box is ticked; all remaining checks need the owner or a UI test pass.
