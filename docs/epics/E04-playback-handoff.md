@@ -1,6 +1,6 @@
 # E04 — Video handoff & playback
 
-**Milestone:** M1 · **Depends on:** E01, E02 · **Status:** Todo
+**Milestone:** M1 · **Depends on:** E01, E02 · **Status:** In progress (hub side done; `[device]`/`[phone]`/`[manual]` pending)
 **Requirements:** FR-PLAY-01…15, FR-INPUT-02, FR-TV-06, FR-SHARE-05, NFR-PERF-03, NFR-PERF-04
 
 ## Goal
@@ -45,15 +45,15 @@ Acceptance criteria:
   - connects to the socket with retry
   - sends commands with `request_id` and awaits replies
   - `[fake]` (unit tests with a mock socket server), `[device]`
-- [ ] Observes `time-pos`, `duration`, `pause`, `speed`, `media-title`, `playlist`, `playlist-pos`, `eof-reached`, `demuxer-via-network` and `idle-active`. Subscribes to `log-message` at level `warn`. `[fake]`
-- [ ] Detects process exit (normal, error or crash) and emits `ended(reason)`. A crash never takes down the hub (NFR-REL-01). `[fake]`
-- [ ] The format string builder turns `max_height` + `codec_preference` + TV output height into the string in `architecture.md` §5.2 (unit tests cover each preference order). `[fake]`
+- [x] Observes `time-pos`, `duration`, `pause`, `speed`, `media-title`, `playlist`, `playlist-pos`, `eof-reached`, `demuxer-via-network` and `idle-active`. Subscribes to `log-message` at level `warn`. `[fake]`
+- [x] Detects process exit (normal, error or crash) and emits `ended(reason)`. A crash never takes down the hub (NFR-REL-01). `[fake]`
+- [x] The format string builder turns `max_height` + `codec_preference` + TV output height into the string in `architecture.md` §5.2 (unit tests cover each preference order). `[fake]`
 
 ### E04-S04 — URL router
 
 Acceptance criteria:
 
-- [ ] Implements `architecture.md` §5.1. A fixture list of ≥30 URLs with expected normalized URL and class passes. It covers:
+- [x] Implements `architecture.md` §5.1. A fixture list of ≥30 URLs with expected normalized URL and class passes. It covers:
   - YouTube watch / youtu.be / Shorts / live / music / playlist / `&list=` with `playlist_behavior`
   - `t=` preservation and tracking parameter stripping
   - Vimeo
@@ -68,7 +68,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `POST /api/v1/play` and WS `play` behave as in `api-protocol.md`, with modes auto/now/queue/browser and the default mode from config. `[fake]`
+- [x] `POST /api/v1/play` and WS `play` behave as in `api-protocol.md`, with modes auto/now/queue/browser and the default mode from config. `[fake]`
 - [ ] The TV shows "Loading…" ≤500 ms after the request, via mpv's immediate window + OSD or `pitv-overlay`. `[device]`
 - [ ] `browser` mode (and `auto` for non-playable URLs) opens the URL in the default browser from `config.browser`. `[device]`
 - [ ] A toast "Received from <device name>" appears on the TV (if the overlay is available). `[device]`
@@ -82,14 +82,14 @@ Acceptance criteria:
   - `status` transitions loading → playing ⇄ paused → idle, or error
   - position at 1 Hz while playing; other changes immediately
   - `[fake]`
-- [ ] Title and thumbnail come from YouTube oEmbed (one HTTP call, 2 s timeout, cached per URL), falling back to mpv `media-title`. `[fake]` (mock HTTP)
+- [x] Title and thumbnail come from YouTube oEmbed (one HTTP call, 2 s timeout, cached per URL), falling back to mpv `media-title`. `[fake]` (mock HTTP)
 - [ ] Live streams report `live: true` and `duration: null`. `[device]`
 
 ### E04-S07 — Playback controls and queue
 
 Acceptance criteria:
 
-- [ ] WS `playback` ops toggle/play/pause/stop/seek/seek_to/speed/next work. Speed is clamped to 0.25–3.0, and pitch correction stays on (mpv default scaletempo2). `[fake]`, `[device]`
+- [x] WS `playback` ops toggle/play/pause/stop/seek/seek_to/speed/next work. Speed is clamped to 0.25–3.0, and pitch correction stays on (mpv default scaletempo2). `[fake]`, `[device]`
 - [ ] WS `queue` ops list/remove/clear/move map to the mpv playlist. "Add to queue" appends. When the last item ends, mpv exits and the previous window is visible (FR-PLAY-06, FR-TV-06). `[fake]`, `[device]`
 - [ ] `nav home` with `home_behavior: stop` stops playback. With `background`, the video keeps playing behind the launcher with audio, and the phone can still control it. `[device]`
 
@@ -97,7 +97,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] An extraction failure (detected from `log-message`/exit status) makes the hub run the yt-dlp update once (rate limit: once per 6 h) and retry the same URL once. `[fake]` (simulated failure)
+- [x] An extraction failure (detected from `log-message`/exit status) makes the hub run the yt-dlp update once (rate limit: once per 6 h) and retry the same URL once. `[fake]` (simulated failure)
 - [ ] On a final failure:
   - the TV overlay shows a readable error for 5 s
   - `evt playback` has `status: error` with a code/message
@@ -123,14 +123,14 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [ ] When `tv.wake_on_play` is true and CEC reports the TV off or another input active, play first wakes the TV and makes the Pi the active source (E07-S03), then starts playback. `[device]`
-- [ ] If CEC is unavailable, playback proceeds and a debug-level log notes it. `[fake]`
+- [x] If CEC is unavailable, playback proceeds and a debug-level log notes it. `[fake]`
 
 ### E04-S11 — SponsorBlock
 
 Acceptance criteria:
 
 - [ ] A SponsorBlock mpv script is chosen (prefer a Lua + curl variant with no extra runtime), installed by the `mpv` step, and configured from `playback.sponsorblock`. The choice is recorded in ADR-002 notes. `[device]`
-- [ ] The per-request `sponsorblock` flag overrides the config default, passed via `--script-opts`. `[fake]`
+- [x] The per-request `sponsorblock` flag overrides the config default, passed via `--script-opts`. `[fake]`
 - [ ] A video with known sponsor segments skips them and shows an OSD message "Skipped sponsor". `[manual]`
 
 ### E04-S12 — Could: subtitles, audio tracks, resume
@@ -142,4 +142,7 @@ Acceptance criteria:
 
 ## Implementation notes
 
-_(append here)_
+- **2026-12-08 · S03–S08, S10, S11 (hub side).** Added `backends/mpv.py` (JSON IPC, injectable spawner), `backends/process.py`, `formats.py`, `services/url_router.py`, `services/playback.py` (play/playback/queue commands, oEmbed metadata, resume file, yt-dlp update+retry once per 6 h, CEC wake). Tests: `test_mpv_backend` (mock IPC server), `test_url_router` (31 URLs, format builder), `test_playback` (fake player).
+  - Ticked only `[fake]`/unit criteria. Not ticked: S01/S02 (need the Pi), S03 criteria 43 (real mpv), S07 queue-end window and `home_behavior` (E06 wires `nav home` to `PlaybackService.on_home`), S09 `docs/interim-share.md` (not written yet), S12 resume (implemented, untested), all `[device]` items.
+  - SponsorBlock script option names (`sponsorblock_minimal-*`) are an assumption; confirm when the script is chosen on the Pi.
+  - `playback`/`queue` have no HTTP routes, only WS/CLI commands, as in the protocol doc.
