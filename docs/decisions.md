@@ -38,7 +38,23 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 - YouTube breakages need yt-dlp updates (handled automatically).
 - 4K YouTube is out of scope by default but configurable.
 
-**Spike E04-S01 findings:** _to be filled_ (VO choice, hwdec setting, frame drops per codec/fps/speed, CPU %, startup time).
+**Spike E04-S01 findings (partial, 2026-12-08, Pi 5 4 GB, mpv 0.40.0, yt-dlp 2026.12.07, TV 1080p60 over HDMI-A-2, Big Buck Bunny 60fps from YouTube, 25 s per cell, speed 1.0x unless noted):**
+
+| VO | codec 1080p60 | VO drops | decoder drops | CPU busy |
+|---|---|---|---|---|
+| `gpu` (mpv default) | avc1 | 557 (about 37%) | 0 | ~22% |
+| `gpu` (opengl API) | avc1 | 619 | 0 | n/m |
+| **`gpu-next`** | avc1 | **0** | 0 | ~22% |
+| **`gpu-next`** | vp9 | **0** | 0 | ~22% |
+| `gpu-next` | av01 | 113 (about 7%) | 0 | ~34% |
+| `gpu-next`, speed 1.25 | avc1 | 300 (expected: 75 fps of source on a 60 Hz panel) | 0 | ~28% |
+| `dmabuf-wayland` | avc1 | n/a: needs a hardware-decodable codec, no output for software h264 | | |
+
+- **Set `vo=gpu-next` in mpv.conf.** mpv's default `gpu` drops about a third of 1080p60 frames while the decoder keeps up and the CPU is mostly idle, so it is a presentation problem, not decode speed. This changes the earlier assumption that H.264 CPU decode is the limit.
+- CPU decode of 1080p60 avc1 and vp9 is comfortable (about 78% idle) and the SoC stays at 38-39 C, no throttling (`throttled=0x0`). av01 is borderline and drops frames, which supports the avc1 → vp9 → av01 preference.
+- **HEVC hardware decode works** with `hwdec=auto-safe` (mpv reports `hwdec-current=drm`) on a local 1080p30 HEVC file. `hwdec=v4l2request` reports `no` and is not needed.
+- At 1.25x on a 60 Hz TV, 60 fps content inherently drops 20% of frames; 30 fps content should not. Not yet measured.
+- **Not done:** 1080p30 cells, 60 s windows, speed 1.25 for vp9/av01, time to first frame (about 4.5 s is spent in yt-dlp before the first frame in the first run), a 1.25x pass on 30 fps content, and the owner's agreement on NFR-PERF-04. Epic boxes stay unticked except the HEVC one.
 
 ## ADR-003 — Flex Launcher as the TV launcher; GTK4 launcher as contingency
 

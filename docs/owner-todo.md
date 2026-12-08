@@ -76,3 +76,5 @@ Left, and why it needs you or the Pi:
 - yt-dlp warned about Deno on PATH during install; `doctor` shows `ytdlp.js_runtime: deno-2.9.8`, so it works.
 - `pitvctl` is not on PATH for non-interactive `ssh pitv pitvctl ...`; use `cd ~/pitv/hub && ~/.local/bin/uv run pitvctl ...` until fixed.
 - Moonlight is still yours to install (see Installer extras).
+
+- **CEC skipped (2026-12-08):** the owner's TV (Philips-style menu, no EasyLink/CEC option found) does not support HDMI-CEC. E07-S02 and the CEC checks are N/A; power/input control stays manual. The `cec.device` doctor warning is expected.

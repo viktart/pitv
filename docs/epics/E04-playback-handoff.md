@@ -24,7 +24,7 @@ Acceptance criteria:
   - average CPU %
   - time from start to first frame
   - `[device]`
-- [ ] HEVC hardware decode verified on a local HEVC file; the working `hwdec` value is recorded. `[device]`
+- [x] HEVC hardware decode verified on a local HEVC file; the working `hwdec` value is recorded. `[device]`
 - [ ] Findings and the chosen `mpv.conf` values are written under ADR-002. The chosen config meets NFR-PERF-04 for avc1 1080p30/60 at 1.0× and 1.25×, or the gap is documented and agreed with the owner. `[device]`
 
 ### E04-S02 — mpv configuration package
@@ -146,3 +146,5 @@ Acceptance criteria:
   - Ticked only `[fake]`/unit criteria. Not ticked: S01/S02 (need the Pi), S03 criteria 43 (real mpv), S07 queue-end window and `home_behavior` (E06 wires `nav home` to `PlaybackService.on_home`), S09 `docs/interim-share.md` (not written yet), S12 resume (implemented, untested), all `[device]` items.
   - SponsorBlock script option names (`sponsorblock_minimal-*`) are an assumption; confirm when the script is chosen on the Pi.
   - `playback`/`queue` have no HTTP routes, only WS/CLI commands, as in the protocol doc.
+
+- **2026-12-08 · E04-S01 (partial, on the real Pi).** Measured 1080p60 avc1/vp9/av01 on `gpu`, `gpu-next` and `dmabuf-wayland`, plus 1.25x, and HEVC hardware decode. Key finding: mpv's default `vo=gpu` drops about 37% of 1080p60 frames with no decoder drops; `vo=gpu-next` drops 0 for avc1 and vp9 and 7% for av01. Use `vo=gpu-next`, `hwdec=auto-safe` (HEVC decodes in hardware as `drm`). Details and numbers in ADR-002. HEVC box ticked; the matrix, per-cell 60 s metrics and the final mpv.conf box stay open. Scripts used: `tools/perf/mpv-baseline.sh`.
