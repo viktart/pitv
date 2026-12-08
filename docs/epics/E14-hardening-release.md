@@ -27,7 +27,7 @@ Acceptance criteria:
 - [ ] The installer generates a self-signed certificate (ECDSA P-256, 10 years). The hub serves HTTPS/WSS on the same port.
 - [x] `/info` exposes `tls: true` and the certificate's SHA-256 fingerprint.
 - [ ] Pairing over the existing channel stores the fingerprint. The app and share extensions pin it, and a mismatch is a hard error with a re-pair prompt. `[fake]`, `[phone]`
-- [ ] The migration path for already-paired devices is documented, and `api` is bumped if needed.
+- [x] The migration path for already-paired devices is documented, and `api` is bumped if needed.
 
 ### E14-S03 — Performance verification
 
@@ -108,3 +108,5 @@ _(append here)_
 - **2026-12-08 · ticked** E14-S01 source-IP/rate-limit/lockout/revocation tests (re-run, full hub suite 397 pass) and E14-S02 `/info` tls + fingerprint (verified live over HTTPS with the fake hub and by iOS/Kotlin live tests).
 
 - **2026-12-08 · installer `tls` step.** `pi/install.sh --only tls` pre-generates the ECDSA P-256 certificate (10 years, key 0600 via umask) in the state dir when `hub.tls` is true, never replacing an existing pair; the hub creates the same files itself if missing. Verified with `--dry-run` only (installer refuses real runs off the Pi); shellcheck clean, 18 installer tests pass. The E14-S02 certificate box stays open until run on the Pi.
+
+- **2026-12-08 · ticked** E14-S02 migration path: documented in `docs/user-guide.md` (re-pair after `pitvctl tls on`); `api` not bumped because `tls_fingerprint` is an additive optional field that older clients ignore. Per-criterion audit of E13/E14: 15 of 17 open boxes are `[device]`/`[phone]`/`[manual]`; the other is the installer-certificate box, which is only dry-run verified.
