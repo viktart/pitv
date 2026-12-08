@@ -79,3 +79,5 @@ _(append here)_
 - **2026-12-08 · installer + unit.** `pi/systemd/pitv-uxplay.service` (provisional flags `-n "Pi TV" -nh -fs`; the AirPlay name is hardcoded until S01 settles flags, then render it from `mirroring.airplay_name`) and an optional-package `mirroring` installer step (uxplay, scrcpy, adb; missing ones only warn). Dry run and shellcheck clean.
 
 - **2026-12-08 · E12-S03 follower.** `MirrorSessionWatcher.run()` polls `journalctl --user -u pitv-uxplay.service -o cat --cursor-file=<state_dir>/uxplay.cursor` every 2 s (one short process, no streaming API needed), started by the hub when not in fake mode; disconnect now resumes mpv only if the watcher paused it. Unverified against real UxPlay output; foreground restore still missing. No box ticked.
+
+- **2026-12-08 · E12-S03 focus restore.** On disconnect the watcher refocuses the app that was in front when mirroring began (if its window still exists); otherwise the window service's no-dead-end rule returns to the launcher. Fake-tested only. The `[device]` boxes of S03 stay open.

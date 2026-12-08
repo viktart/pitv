@@ -129,6 +129,7 @@ class MirrorSessionWatcher:
         self.active = False
         self.client: str | None = None
         self._paused_by_us = False
+        self._prev_app_id: str | None = None
 
     async def on_line(self, line: str) -> None:
         ev = parse_uxplay_line(line)
@@ -146,6 +147,7 @@ class MirrorSessionWatcher:
         elif kind == "disconnect" and self.active:
             self.active = False
             self.client = None
+            await self._restore_focus()
             if self._paused_by_us:
                 self._paused_by_us = False
                 if self.hub.state.snapshot().playback.paused:
@@ -154,6 +156,8 @@ class MirrorSessionWatcher:
         await self._publish()
 
     async def _on_connect(self) -> None:
+        fg = self.hub.state.snapshot().foreground
+        self._prev_app_id = fg.app_id if fg.app not in ("mirroring", "unknown") and fg.app_id else None
         pb = self.hub.state.snapshot().playback
         if pb.status == "playing" and not pb.paused:
             with contextlib.suppress(RuntimeError):
@@ -161,6 +165,14 @@ class MirrorSessionWatcher:
                 self._paused_by_us = True
         who = self.client or "a device"
         await self.hub.backends.overlay.toast(f"Mirroring from {who}")
+
+    async def _restore_focus(self) -> None:
+        prev, self._prev_app_id = self._prev_app_id, None
+        if prev is None:
+            return
+        with contextlib.suppress(Exception):
+            if any(w.app_id == prev for w in await self.hub.backends.windows.list()):
+                await self.hub.backends.windows.focus(prev)
 
     async def _publish(self) -> None:
         cur = self.hub.state.snapshot().mirroring

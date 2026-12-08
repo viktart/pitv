@@ -57,3 +57,18 @@ async def test_disconnect_resumes_playback_only_if_we_paused_it(hub: HubContext)
     hub.state.set_playback(m.PlaybackState(status="playing", paused=True))
     await w.on_line("connection closed")
     assert ("command", ("set_property", "pause", False)) in hub.backends.player.calls  # type: ignore[attr-defined]
+
+
+async def test_disconnect_refocuses_the_previous_app(hub: HubContext) -> None:
+    from pitv_hub.api import models as m
+    from pitv_hub.backends.fake import FakeWindows
+
+    win = hub.backends.windows
+    assert isinstance(win, FakeWindows)
+    win.open("mpv", "video")
+    hub.state.set_foreground(m.Foreground(app="mpv", app_id="mpv"))
+    w = MirrorSessionWatcher(hub)
+    await w.on_line("Accepted IPv4 client on socket 3")
+    win.open("uxplay", "mirror")
+    await w.on_line("connection closed")
+    assert ("focus", ("mpv",)) in win.calls
