@@ -16,7 +16,7 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 . "${SCRIPT_DIR}/lib/common.sh"
 
 # Ordered list of steps. Later epics append here (mpv, launcher, overlay, ...).
-STEPS=(config packages uv deno ytdlp uinput session units display audio avahi)
+STEPS=(config packages uv deno ytdlp uinput session units display audio avahi brave mirroring streaming)
 # Steps that call sudo (so we can ask for the password once, up front).
 SUDO_STEPS=(packages uinput display avahi)
 
@@ -250,6 +250,48 @@ step_avahi() {
     # Avahi watches /etc/avahi/services itself; a reload is a harmless nudge.
     run_sudo systemctl reload avahi-daemon || run_sudo systemctl restart avahi-daemon || warn "could not reload avahi-daemon"
   fi
+}
+
+# brave (E13-S01): Brave's official apt repository with its signed keyring, then default browser.
+BRAVE_KEYRING=/usr/share/keyrings/brave-browser-archive-keyring.gpg
+BRAVE_LIST=/etc/apt/sources.list.d/brave-browser-release.sources
+step_brave() {
+  if ! pkg_installed brave-browser; then
+    mark_changed
+    announce "add Brave apt repository and install brave-browser"
+    if [ "${DRY_RUN}" != 1 ]; then
+      need_sudo
+      [ -s "${BRAVE_KEYRING}" ] || run_sudo curl -fsSLo "${BRAVE_KEYRING}" https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+      printf 'Types: deb\nURIs: https://brave-browser-apt-release.s3.brave.com/\nSuites: stable\nComponents: main\nSigned-By: %s\nArchitectures: arm64\n' "${BRAVE_KEYRING}" \
+        | run_sudo tee "${BRAVE_LIST}" >/dev/null
+      run_sudo apt-get update
+      run_sudo apt-get install -y brave-browser || die "could not install brave-browser (is the Brave arm64 repository reachable?)"
+    fi
+  fi
+  have xdg-settings || return 0
+  [ "${DRY_RUN}" = 1 ] && return 0
+  if [ "$(xdg-settings get default-web-browser 2>/dev/null)" != "brave-browser.desktop" ] && [ -e /usr/share/applications/brave-browser.desktop ]; then
+    mark_changed
+    announce "set Brave as the default browser"
+    xdg-settings set default-web-browser brave-browser.desktop || warn "could not set the default browser"
+  fi
+}
+
+# mirroring (E12): UxPlay (AirPlay receiver), scrcpy and adb (Android). Optional packages: a missing one is a warning.
+step_mirroring() {
+  local p missing=()
+  for p in uxplay scrcpy adb; do
+    pkg_installed "${p}" && continue
+    if [ "${DRY_RUN}" = 1 ] || apt-cache show "${p}" >/dev/null 2>&1; then missing+=("${p}"); else warn "package ${p} not available in apt; install it manually (docs/epics/E12)"; fi
+  done
+  [ "${#missing[@]}" -eq 0 ] || apt_install_if_missing "${missing[@]}"
+}
+
+# streaming (E13-S04/S05): Steam Link from apt. Moonlight needs Moonlight's own apt repository, whose setup script
+# pipes to a root shell, so it is left to the owner (docs/owner-todo.md).
+step_streaming() {
+  apt_install_if_missing steamlink || warn "steamlink could not be installed (enable armhf multiarch? see E13-S04)"
+  have moonlight || warn "moonlight-qt not installed: follow https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt (Raspberry Pi) once"
 }
 
 # ------------------------------------------------------------------ main ---

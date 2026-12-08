@@ -48,3 +48,8 @@ Not started (needs the Pi, a phone or a toolchain I don't have):
 - All spikes: E04-S01, E05-S01, E06-S01/S07 (pitv-overlay), E07-S02, E12-S01.
 - Remaining hub gaps: launcher supervision (E06-S04), overlay helper (E06-S07), journal-following AirPlay awareness (E12-S03), icon PNG generation (E06-S03), display mode (E07-S07 Could).
 - iOS gaps: Settings screen (E10-S07), two-finger gestures, UI tests (E10-S09), App Intents (E10-S10 Could).
+
+## Installer extras to run yourself
+
+- Moonlight: follow the official Raspberry Pi instructions for `moonlight-qt` once (its setup script pipes to a root shell, so I did not automate it).
+- After `tools/deploy.sh --full`, check `pitctl`/`pitvctl doctor` for the new `brave`, `mirroring`, `streaming` steps; some packages (uxplay, scrcpy, steamlink) may not exist in Trixie's default repos.
