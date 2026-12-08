@@ -86,11 +86,21 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  PiTVUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PiTVUITests]
+    dependencies:
+      - target: PiTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   PiTV:
     build:
       targets:
         PiTV: all
         PiTVTests: [test]
+        PiTVUITests: [test]
     test:
-      targets: [PiTVTests]
+      targets: [PiTVTests, PiTVUITests]
