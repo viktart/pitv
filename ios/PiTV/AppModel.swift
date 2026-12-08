@@ -72,12 +72,21 @@ final class AppModel {
     // MARK: pairing
 
     private var pairingHub: DiscoveredHub?
+    private var pairingFingerprint: String?
 
     func beginPairing(with hub: DiscoveredHub, deviceName: String) async {
         pairingHub = hub
-        let http = HubHTTP(base: URL(string: "http://\(hub.host):\(hub.port)")!)
+        pairingFingerprint = nil
+        var http = HubHTTP(base: URL(string: "http://\(hub.host):\(hub.port)")!)
         do {
-            let info = try await http.info()
+            let info: HubInfo
+            do { info = try await http.info() } catch {
+                // A hub with hub.tls enabled does not answer plain http: probe it with trust-on-first-use and pin what it presents.
+                let probe = try await TLSProbe.probe(host: hub.host, port: hub.port)
+                info = probe.info
+                pairingFingerprint = probe.presentedFingerprint
+                http = HubHTTP(base: URL(string: "https://\(hub.host):\(hub.port)")!, fetch: HubHTTP.pinned(probe.presentedFingerprint))
+            }
             guard Compatibility.check(info) == .ok else { pairing = .failed("Incompatible hub. Update the app or the hub."); return }
             let r = try await http.pairStart(PairStartRequest(deviceName: deviceName, platform: "ios"))
             pairing = .entering(pairingId: r.pairingId, expiresIn: r.expiresIn)
@@ -86,10 +95,11 @@ final class AppModel {
 
     func confirmPairing(code: String) async {
         guard case .entering(let pid, _) = pairing, let hub = pairingHub else { return }
-        let http = HubHTTP(base: URL(string: "http://\(hub.host):\(hub.port)")!)
+        let http = pairingFingerprint.map { HubHTTP(base: URL(string: "https://\(hub.host):\(hub.port)")!, fetch: HubHTTP.pinned($0)) }
+            ?? HubHTTP(base: URL(string: "http://\(hub.host):\(hub.port)")!)
         do {
             let r = try await http.pairConfirm(PairConfirmRequest(pairingId: pid, code: code))
-            let record = HubRecord(id: r.hub.id, name: r.hub.name, host: hub.host, port: hub.port)
+            let record = HubRecord(id: r.hub.id, name: r.hub.name, host: hub.host, port: hub.port, tlsFingerprint: pairingFingerprint)
             try tokens.saveToken(r.token, hubId: record.id)
             prefs.upsert(record); prefs.lastHubId = record.id
             hubs = prefs.hubs; current = record; pairing = .idle

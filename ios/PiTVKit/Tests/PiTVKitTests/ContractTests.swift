@@ -48,3 +48,18 @@ private func pairingCode(from command: String) throws -> String {
     await client.stop()
 }
 #endif
+
+private let tlsHost = ProcessInfo.processInfo.environment["PITV_TLS_HOST"]
+
+@Test(.enabled(if: tlsHost != nil)) func tlsProbePinsTheHubAndRejectsAWrongFingerprint() async throws {
+    let parts = try #require(tlsHost).split(separator: ":")
+    let host = String(parts[0]), port = Int(parts[1])!
+    let probe = try await TLSProbe.probe(host: host, port: port)
+    #expect(probe.info.tls && probe.info.tlsFingerprint == probe.presentedFingerprint)
+    // pinned fetch with the right fingerprint works...
+    let good = HubHTTP(base: URL(string: "https://\(host):\(port)")!, fetch: HubHTTP.pinned(probe.presentedFingerprint))
+    #expect(try await good.info().tls)
+    // ...and a wrong fingerprint is a hard failure
+    let bad = HubHTTP(base: URL(string: "https://\(host):\(port)")!, fetch: HubHTTP.pinned(String(repeating: "00:", count: 31) + "00"))
+    await #expect(throws: (any Error).self) { _ = try await bad.info() }
+}

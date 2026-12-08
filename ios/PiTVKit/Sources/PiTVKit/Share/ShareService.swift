@@ -39,7 +39,7 @@ public struct ShareService: Sendable {
         var resolved = false
         let deadline = ContinuousClock.now + budget
         while true {
-            let http = HubHTTP(base: target.httpBase, token: token, fetch: fetch)
+            let http = HubHTTP(base: target.httpBase, token: token, fetch: target.tlsFingerprint == nil ? fetch : HubHTTP.pinned(target.tlsFingerprint))
             do {
                 return .sent(try await http.play(PlayRequest(url: url.absoluteString, mode: mode, source: "share-ios")))
             } catch HubClientError.hub(let e) {

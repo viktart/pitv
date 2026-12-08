@@ -15,7 +15,7 @@ public struct HubInfo: Codable, Equatable, Sendable {
         self.id = id; self.name = name; self.api = api; self.version = version; self.minClientApi = minClientApi; self.tls = tls; self.tlsFingerprint = tlsFingerprint
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, api, version, minClientApi = "min_client_api", tls }
+    enum CodingKeys: String, CodingKey { case id, name, api, version, minClientApi = "min_client_api", tls, tlsFingerprint = "tls_fingerprint" }
 }
 
 public struct HubRef: Codable, Equatable, Sendable {
