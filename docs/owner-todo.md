@@ -15,7 +15,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 
 ## Housekeeping notices
 
-- [ ] `E09-mobile-foundation.md` sits in the repo root and is byte-identical to `docs/epics/E09-mobile-foundation.md`. Looks like a stray copy; Claude left it alone. Delete it if unwanted.
+- [x] The stale root copy of `E09-mobile-foundation.md` was removed (the live one is `docs/epics/E09-mobile-foundation.md`).
 - [ ] `git init` was run in the repo by Claude (README step 1) and work is committed locally, per story. Nothing is pushed anywhere.
 - [ ] `uv` was installed from PyPI into `~/.local/share/pitv-dev-tools/venv` (a `brew install uv` started compiling cmake from source and was cancelled). Install `uv` your preferred way and delete that folder if you like.
 
