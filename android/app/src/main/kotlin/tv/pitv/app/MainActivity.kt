@@ -102,6 +102,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun launch(id: String) { cmd("launch", buildJsonObject { put("app", id) }) }
     fun runAction(a: tv.pitv.core.QuickAction) { cmd("action", buildJsonObject { put("id", a.id); if (a.confirm) put("confirm", true) }) }
+    fun nav(to: String) { cmd("nav", buildJsonObject { put("to", to) }) }
+
     fun playback(op: String) { cmd("playback", buildJsonObject { put("op", op) }) }
     fun volume(op: String, value: Int? = null) { cmd("volume", buildJsonObject { put("op", op); value?.let { put("value", it) } }) }
     fun playUrl(url: String) = viewModelScope.launch {
@@ -294,7 +296,8 @@ fun DPad(vm: AppModel) {
     Button({ vm.key("down") }, btn) { Text("Down") }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button({ vm.key("back") }, btn) { Text("Back") }
-        Button({ vm.key("home") }, btn) { Text("Home") }
+        Button({ vm.nav("home") }, btn) { Text("Home") }
+        Button({ vm.nav("desktop") }, btn) { Text("Desktop") }
     }
     OutlinedTextField(url, { url = it }, label = { Text("Play a link on the TV") }, singleLine = true)
     Button({ vm.playUrl(url.trim()); url = "" }, btn) { Text("Send") }

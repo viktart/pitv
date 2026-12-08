@@ -26,7 +26,10 @@ struct RemoteView: View {
                     RemoteButton("Play/Pause", "playpause") { model.playback("toggle") }
                     RemoteButton("+10 s", "goforward.10") { model.playback("seek", 10) }
                 }
-                RemoteButton("Keyboard", "keyboard") { typing = true }
+                HStack(spacing: Theme.Space.m) {
+                    RemoteButton("Keyboard", "keyboard") { typing = true }
+                    RemoteButton("Desktop", "desktopcomputer") { model.nav("desktop") }
+                }
             }
             .padding(Theme.Space.m)
         }
