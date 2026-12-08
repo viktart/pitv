@@ -40,4 +40,20 @@ final class RemoteFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'UITest Hub'")).firstMatch.waitForExistence(timeout: 10))
     }
+
+    func testAirPlayToggleRoundTripsThroughTheHub() throws {
+        let app = try launch()
+        XCTAssertTrue(connected(app))
+        app.buttons["Settings"].firstMatch.tap()
+        let toggle = app.switches["AirPlay receiver"]
+        var tries = 0
+        while !toggle.exists && tries < 6 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let before = toggle.value as? String
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let expect = before == "1" ? "0" : "1"
+        let pred = NSPredicate(format: "value == %@", expect)
+        let exp = XCTNSPredicateExpectation(predicate: pred, object: toggle)
+        XCTAssertEqual(XCTWaiter().wait(for: [exp], timeout: 10), .completed, "toggle should follow the hub's mirroring state")
+    }
 }
