@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,7 +43,9 @@ class ShareActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var state by remember { mutableStateOf<String?>(null) }
+                var always by remember { mutableStateOf(false) }
                 fun send(mode: PlayMode) {
+                    if (always) store.shareMode = mode.name.lowercase()
                     if (url == null || hub == null) { state = "Pair the Pi TV app first"; return }
                     state = "Sending…"
                     lifecycleScope.launch {
@@ -51,6 +57,9 @@ class ShareActivity : ComponentActivity() {
                         }
                     }
                 }
+                LaunchedEffect(Unit) {
+                    store.shareMode?.let { m -> PlayMode.entries.firstOrNull { it.name.lowercase() == m }?.let { if (url != null && hub != null) send(it) } }
+                }
                 Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
                     Column(Modifier.padding(24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(hub?.name?.let { "Send to $it" } ?: "Send to Pi TV", style = MaterialTheme.typography.titleLarge)
@@ -59,6 +68,10 @@ class ShareActivity : ComponentActivity() {
                         Button({ send(PlayMode.Now) }, b) { Text("Play now") }
                         Button({ send(PlayMode.Queue) }, b) { Text("Add to queue") }
                         Button({ send(PlayMode.Browser) }, b) { Text("Open in browser") }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(always, { always = it })
+                            Text("Always use this")
+                        }
                         state?.let { Text(it) }
                         TextButton({ finish() }) { Text("Cancel") }
                     }

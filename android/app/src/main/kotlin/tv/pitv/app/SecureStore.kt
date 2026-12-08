@@ -45,6 +45,15 @@ class SecureStore(context: Context) {
 
     fun hub(): SavedHub? = prefs.getString("hub", null)?.split("|")?.takeIf { it.size == 4 }?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765) }
 
+    /** Default share mode ("now", "queue", "browser") for one-tap sharing; null = always ask. */
+    var shareMode: String?
+        get() = prefs.getString("shareMode", null)
+        set(v) { prefs.edit().apply { if (v == null) remove("shareMode") else putString("shareMode", v) }.apply() }
+
+    var haptics: Boolean
+        get() = prefs.getBoolean("haptics", true)
+        set(v) { prefs.edit().putBoolean("haptics", v).apply() }
+
     fun forget() {
         hub()?.let { prefs.edit().remove("token.${it.id}").apply() }
         prefs.edit().remove("hub").apply()

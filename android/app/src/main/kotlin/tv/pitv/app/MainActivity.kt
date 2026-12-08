@@ -163,7 +163,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun key(name: String) { viewModelScope.launch { runCatching { client?.send("key", buildJsonObject { put("name", name) }) }.onFailure { error.value = describe(it) } } }
+    fun resetShareMode() { store.shareMode = null }
+
+    fun key(name: String) {
+        if (store.haptics) getApplication<Application>().getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK))
+ viewModelScope.launch { runCatching { client?.send("key", buildJsonObject { put("name", name) }) }.onFailure { error.value = describe(it) } } }
 
     fun forget() { client?.stop(); store.forget(); hub.value = null; status.value = "" }
 
@@ -333,5 +337,6 @@ fun SettingsTab(vm: AppModel) {
             if (!d.isSelf) TextButton({ vm.revoke(d.id) }) { Text("Revoke") }
         }
     }
+    TextButton({ vm.resetShareMode() }) { Text("Ask every time when sharing") }
     TextButton({ vm.forget() }) { Text("Forget this hub") }
 }
