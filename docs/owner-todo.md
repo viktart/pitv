@@ -56,7 +56,7 @@ Not started (needs the Pi, a phone or a toolchain I don't have):
 
 ## Android on a device (ready when you are)
 
-- The emulator `Medium_Phone_API_37.0` crashes on startup on this Mac (log in `tmp/emu.log`), so the Android app has never run. A physical phone showed up in `adb devices`; I did not install anything on it.
+- The emulator `Medium_Phone_API_37.0` either exits at startup or, with `-gpu off`, stays `offline` in adb for 15+ minutes on this Mac (logs `tmp/emu.log`, `tmp/emu2.log`; probably no hardware acceleration), so the Android app has never run. A physical phone showed up in `adb devices`; I did not install anything on it.
 - To try the app: `tools/run-fake-hub.sh` in one terminal, then `cd android && ./gradlew :app:installDebug` (JAVA_HOME as above), open "Pi TV", pick the hub (or type this Mac's LAN IP), pair with the code printed by the fake hub.
 
 ## Status snapshot 2 (2026-12-08, end of autonomous run)
