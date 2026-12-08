@@ -11,12 +11,12 @@ Update the Status column as work progresses: `Todo` · `In progress` · `Awaitin
 | [E01](E01-pi-base-installer.md) | Pi base system & installer | M0 | — | Awaiting verification |
 | [E02](E02-hub-core.md) | Hub core service (API, pairing, fake mode, CLI, doctor) | M0 | E01 (device parts only) | Awaiting verification |
 | [E03](E03-dev-workflow-debugging.md) | Developer workflow & remote debugging | M0 | E01-S01, E02-S07 | Awaiting verification |
-| [E04](E04-playback-handoff.md) | Video handoff & playback | M1 | E01, E02 | Todo |
+| [E04](E04-playback-handoff.md) | Video handoff & playback | M1 | E01, E02 | In progress |
 | [E05](E05-input-injection.md) | Input injection (keys, pointer, text) | M1 | E01, E02 | In progress |
 | [E06](E06-launcher-windows-overlay.md) | TV launcher, apps registry, window management & overlay | M1 | E01, E02, E05-S02 | In progress |
 | [E07](E07-system-controls.md) | System controls (volume, CEC, power, status) | M1 | E02, E06-S07 | In progress |
 | [E08](E08-quick-actions.md) | Quick actions | M3 | E02 | In progress |
-| [E09](E09-mobile-foundation.md) | Native mobile foundation: iOS (SwiftUI) + Android (Compose); scaffold, discovery, pairing, connection | M2 | E02, E03-S05 | Todo |
+| [E09](E09-mobile-foundation.md) | Native mobile foundation: iOS (SwiftUI) + Android (Compose); scaffold, discovery, pairing, connection | M2 | E02, E03-S05 | In progress |
 | [E10](E10-mobile-remote-trackpad.md) | Mobile remote, now playing, trackpad & keyboard | M2 | E09, E04, E05, E06, E07 | Todo |
 | [E11](E11-share-to-tv.md) | Share to TV (iOS extension, Android share target) | M2 | E09-S04, E09-S07, E04-S05 | Todo |
 | [E12](E12-mirroring.md) | Screen mirroring (AirPlay, Android) | M3 | E02, E06 | Todo |

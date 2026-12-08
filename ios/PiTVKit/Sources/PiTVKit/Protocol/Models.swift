@@ -1,0 +1,233 @@
+import Foundation
+
+// MARK: - HTTP
+
+public struct HubInfo: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var api: Int
+    public var version: String
+    public var minClientApi: Int
+    public var tls: Bool
+
+    enum CodingKeys: String, CodingKey { case id, name, api, version, minClientApi = "min_client_api", tls }
+}
+
+public struct HubRef: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var api: Int
+    public var version: String?
+}
+
+public struct PairStartRequest: Codable, Equatable, Sendable {
+    public var deviceName: String
+    public var platform: String
+    public var clientApi: Int?
+
+    public init(deviceName: String, platform: String, clientApi: Int? = 1) {
+        self.deviceName = deviceName; self.platform = platform; self.clientApi = clientApi
+    }
+    enum CodingKeys: String, CodingKey { case deviceName = "device_name", platform, clientApi = "client_api" }
+}
+
+public struct PairStartResponse: Codable, Equatable, Sendable {
+    public var pairingId: String
+    public var expiresIn: Int
+    public var codeLength: Int
+    enum CodingKeys: String, CodingKey { case pairingId = "pairing_id", expiresIn = "expires_in", codeLength = "code_length" }
+}
+
+public struct PairConfirmRequest: Codable, Equatable, Sendable {
+    public var pairingId: String
+    public var code: String
+    public init(pairingId: String, code: String) { self.pairingId = pairingId; self.code = code }
+    enum CodingKeys: String, CodingKey { case pairingId = "pairing_id", code }
+}
+
+public struct PairConfirmResponse: Codable, Equatable, Sendable {
+    public var deviceId: String
+    public var token: String
+    public var hub: HubRef
+    enum CodingKeys: String, CodingKey { case deviceId = "device_id", token, hub }
+}
+
+public enum PlayMode: String, Codable, Sendable { case auto, now, queue, browser }
+
+public struct PlayRequest: Codable, Equatable, Sendable {
+    public var url: String
+    public var mode: PlayMode?
+    public var sponsorblock: Bool?
+    public var start: Double?
+    public var source: String?
+
+    public init(url: String, mode: PlayMode? = nil, sponsorblock: Bool? = nil, start: Double? = nil, source: String? = nil) {
+        self.url = url; self.mode = mode; self.sponsorblock = sponsorblock; self.start = start; self.source = source
+    }
+}
+
+public struct PlayResponse: Codable, Equatable, Sendable {
+    public var result: String
+    public var itemId: String?
+    public var normalizedUrl: String?
+    enum CodingKeys: String, CodingKey { case result, itemId = "item_id", normalizedUrl = "normalized_url" }
+}
+
+public struct AppTile: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var title: String
+    public var icon: String
+    public var kind: String
+    public var running: Bool
+}
+
+public struct AppsResponse: Codable, Equatable, Sendable { public var apps: [AppTile] }
+
+public struct QuickAction: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var title: String
+    public var icon: String
+    public var confirm: Bool
+    public var output: String
+    public var group: String?
+}
+
+public struct ActionsResponse: Codable, Equatable, Sendable { public var actions: [QuickAction] }
+
+public struct PairedDevice: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var platform: String
+    public var pairedAt: Int64
+    public var lastSeen: Int64?
+    public var isSelf: Bool
+    enum CodingKeys: String, CodingKey { case id, name, platform, pairedAt = "paired_at", lastSeen = "last_seen", isSelf = "is_self" }
+}
+
+public struct DevicesResponse: Codable, Equatable, Sendable { public var devices: [PairedDevice] }
+
+public struct SystemStatus: Codable, Equatable, Sendable {
+    public struct Wifi: Codable, Equatable, Sendable {
+        public var ssid: String?
+        public var signalDbm: Int?
+        enum CodingKeys: String, CodingKey { case ssid, signalDbm = "signal_dbm" }
+    }
+    public struct Mem: Codable, Equatable, Sendable {
+        public var totalMb: Int
+        public var usedMb: Int
+        enum CodingKeys: String, CodingKey { case totalMb = "total_mb", usedMb = "used_mb" }
+    }
+    public struct Disk: Codable, Equatable, Sendable {
+        public var freeGb: Double
+        enum CodingKeys: String, CodingKey { case freeGb = "free_gb" }
+    }
+    public struct Versions: Codable, Equatable, Sendable {
+        public var mpv: String?
+        public var ytDlp: String?
+        public var deno: String?
+        enum CodingKeys: String, CodingKey { case mpv, ytDlp = "yt_dlp", deno }
+    }
+    public struct Display: Codable, Equatable, Sendable { public var mode: String? }
+
+    public var hubVersion: String
+    public var uptimeS: Int
+    public var ips: [String]
+    public var wifi: Wifi?
+    public var cpuTempC: Double?
+    public var load: [Double]
+    public var mem: Mem?
+    public var disk: Disk?
+    public var throttled: String?
+    public var versions: Versions?
+    public var display: Display?
+
+    enum CodingKeys: String, CodingKey {
+        case hubVersion = "hub_version", uptimeS = "uptime_s", ips, wifi, cpuTempC = "cpu_temp_c", load, mem, disk, throttled, versions, display
+    }
+}
+
+public struct ApiErrorBody: Codable, Equatable, Sendable, Error {
+    public var code: String
+    public var message: String
+    public var details: JSONValue?
+}
+
+public struct ApiErrorEnvelope: Codable, Equatable, Sendable { public var error: ApiErrorBody }
+
+// MARK: - State (hello snapshot and events)
+
+public struct Foreground: Codable, Equatable, Sendable {
+    public var app: String
+    public var appId: String
+    enum CodingKeys: String, CodingKey { case app, appId = "app_id" }
+}
+
+public struct PlaybackItem: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var url: String
+    public var title: String?
+    public var thumbnail: String?
+    public var source: String?
+}
+
+public struct PlaybackError: Codable, Equatable, Sendable {
+    public var code: String
+    public var message: String
+}
+
+public struct PlaybackState: Codable, Equatable, Sendable {
+    public var status: String
+    public var item: PlaybackItem?
+    public var position: Double?
+    public var duration: Double?
+    public var paused: Bool
+    public var speed: Double
+    public var live: Bool
+    public var queue: [PlaybackItem]
+    public var error: PlaybackError?
+    public var resumeFrom: Double?
+    enum CodingKeys: String, CodingKey { case status, item, position, duration, paused, speed, live, queue, error, resumeFrom = "resume_from" }
+}
+
+public struct SinkRef: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+}
+
+public struct VolumeState: Codable, Equatable, Sendable {
+    public var level: Int
+    public var muted: Bool
+    public var sink: SinkRef?
+}
+
+public struct TvState: Codable, Equatable, Sendable {
+    public var power: String
+    public var activeSource: Bool
+    public var cecAvailable: Bool
+    enum CodingKeys: String, CodingKey { case power, activeSource = "active_source", cecAvailable = "cec_available" }
+}
+
+public struct MirroringState: Codable, Equatable, Sendable {
+    public struct Airplay: Codable, Equatable, Sendable {
+        public var enabled: Bool
+        public var active: Bool
+        public var client: String?
+    }
+    public struct Android: Codable, Equatable, Sendable {
+        public var active: Bool
+        public var device: String?
+    }
+    public var airplay: Airplay
+    public var android: Android
+}
+
+public struct HubState: Codable, Equatable, Sendable {
+    public var foreground: Foreground
+    public var playback: PlaybackState
+    public var volume: VolumeState
+    public var tv: TvState
+    public var mirroring: MirroringState
+    public var appsVersion: Int
+    public var actionsVersion: Int
+    enum CodingKeys: String, CodingKey { case foreground, playback, volume, tv, mirroring, appsVersion = "apps_version", actionsVersion = "actions_version" }
+}

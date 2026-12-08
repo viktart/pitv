@@ -32,3 +32,9 @@ android/local.properties
 *.keystore
 *.jks
 .idea/
+
+# Swift
+.build/
+.swiftpm/
+*.xcodeproj
+ios/Config/Signing.xcconfig

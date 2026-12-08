@@ -1,6 +1,6 @@
 # E09 — Mobile app foundation (native iOS + Android)
 
-**Milestone:** M2 · **Depends on:** E02 (API), E03-S05 (fake hub) · **Status:** Todo
+**Milestone:** M2 · **Depends on:** E02 (API), E03-S05 (fake hub) · **Status:** In progress (iOS PiTVKit protocol layer only)
 **Requirements:** FR-APP-01…05, FR-SEC-03, NFR-COMP-02, NFR-REL-02, NFR-MAINT-01, NFR-MAINT-03
 
 ## Goal
@@ -154,4 +154,6 @@ Acceptance criteria:
 
 ## Implementation notes
 
-_(append here)_
+- **2026-12-08 · E09-S03 (iOS only, partial).** `ios/PiTVKit` Swift package (iOS 17 / macOS 14, swift-tools 6.0): `Protocol/{JSONValue,Models,WebSocket}.swift` and `FixtureTests` that decode all 48 files of `protocol/fixtures/` from the repo folder and re-encode them (null == absent, lenient files only decoded; a mutation check confirmed the test fails on a wrong key). `swift test` passes (6 tests). Unknown event names and message types decode to `.unknown`.
+  - S03 stays unticked until the Kotlin `:core` models exist (criteria cover both platforms). The new `unavailable` error code and `resume_from`/`sheet` additions are in the hub and docs; fixtures for them are still to add.
+  - Not started: S01 (XcodeGen project, app target), S04 HubClient, S05 discovery, S06+ UI. Android toolchain: no `gradle` on this Mac, so S02 is blocked until the owner installs Android Studio / Gradle.

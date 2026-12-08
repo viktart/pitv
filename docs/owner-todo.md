@@ -26,3 +26,8 @@ Claude Code adds items here while working autonomously and leaves them for when 
 ## Verify when convenient (Mac, no Pi needed)
 
 - [ ] Run `tools/run-fake-hub.sh` (without `--no-advertise`) and `dns-sd -B _pitv._tcp` in another terminal; "Pi TV" should be listed (E02-S06/E03-S05).
+
+## Toolchains (for the mobile apps)
+
+- [ ] Android: no `gradle`/Android SDK found on this Mac. Install Android Studio (or a JDK 17 + Gradle + SDK) before E09-S02 can start. Java is present (`/usr/bin/java`).
+- [ ] iOS: `xcodegen` and Xcode are installed; signing team/bundle id still need `ios/Config/Signing.xcconfig` (copy from `Signing.example.xcconfig` once it exists).
