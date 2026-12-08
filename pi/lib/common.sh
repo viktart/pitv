@@ -131,6 +131,29 @@ _strip_block() {
 # Keeps exactly one "# >>> pitv >>>" ... "# <<< pitv <<<" block in <file> with the
 # given content. Text outside the block is never touched. Creates the file if
 # needed. The block is appended at the end when it does not exist yet.
+# Same idea for XML files (labwc rc.xml): keeps one "<!-- >>> pitv >>> -->" ... "<!-- <<< pitv <<< -->" block
+# just before the closing tag <root-close>. Text outside the block is never touched. The file must already exist.
+ensure_xml_block() {
+  local file=$1 content=$2 close=$3 new
+  [ -f "${file}" ] || { warn "${file} does not exist; skipping"; return 0; }
+  new=$(mktemp)
+  awk -v c="${content}" -v close_tag="${close}" -v b="<!-- >>> pitv >>> -->" -v e="<!-- <<< pitv <<< -->" '
+    function emit(   line) { print b; while ((getline line < c) > 0) print line; close(c); print e }
+    $0 == b { skip = 1; if (!done) { emit(); done = 1 } ; next }
+    $0 == e { skip = 0; next }
+    skip    { next }
+    !done && index($0, close_tag) { emit(); done = 1 }
+    { print }
+  ' "${file}" >"${new}"
+  if cmp -s "${file}" "${new}"; then rm -f "${new}"; return 0; fi
+  mark_changed
+  announce "update marker block in ${file}"
+  if [ "${DRY_RUN}" = 1 ]; then rm -f "${new}"; return 0; fi
+  cp -p "${file}" "${file}.pitv-bak" 2>/dev/null || true
+  cat "${new}" >"${file}"
+  rm -f "${new}"
+}
+
 ensure_block() {
   local file=$1 content=$2 new current
   new=$(mktemp)

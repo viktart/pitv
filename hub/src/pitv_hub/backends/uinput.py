@@ -17,13 +17,24 @@ log = logging.getLogger("pitv.uinput")
 _BUTTONS = {"left": "BTN_LEFT", "right": "BTN_RIGHT", "middle": "BTN_MIDDLE"}
 
 
+def keyboard_codes(ecodes: dict[Any, Any], key_max: int) -> list[int]:
+    """All real key codes. ``KEY_CNT`` (a count) and aliases above ``KEY_MAX`` make the kernel reject the whole device (EINVAL)."""
+    return sorted(
+        {
+            code
+            for name, code in ecodes.items()
+            if isinstance(name, str) and name.startswith("KEY_") and isinstance(code, int) and 0 < code <= key_max
+        }
+    )
+
+
 class UinputBackend:
     def __init__(self) -> None:
         import evdev
         from evdev import ecodes as e
 
         self._e = e
-        key_caps = [code for name, code in e.ecodes.items() if isinstance(name, str) and name.startswith("KEY_") and isinstance(code, int)]
+        key_caps = keyboard_codes(e.ecodes, e.KEY_MAX)
         self._kbd = evdev.UInput({e.EV_KEY: key_caps}, name="Pi TV Keyboard", bustype=e.BUS_USB)
         self._ptr = evdev.UInput(
             {

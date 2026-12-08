@@ -1,0 +1,7 @@
+  <!-- The phone trackpad sends pixel deltas; libinput's adaptive acceleration would make them non-linear (E05-S01). -->
+  <libinput>
+    <device category="Pi TV Pointer">
+      <accelProfile>flat</accelProfile>
+      <pointerSpeed>0</pointerSpeed>
+    </device>
+  </libinput>

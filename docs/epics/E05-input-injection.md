@@ -16,7 +16,7 @@ Acceptance criteria:
 - [ ] A python-evdev uinput keyboard and relative pointer appear in `libinput list-devices` and control the desktop, Brave and mpv. `[device]`
 - [ ] `wtype "zażółć gęślą jaźń 😀"` types correctly into Brave's address bar and a terminal, with no layout dependence. Results recorded per app. `[device]`
 - [ ] Measured uinput emit → visible effect latency (high-speed phone video or timestamped `libinput debug-events`). `[device]`
-- [ ] Determined whether libinput applies acceleration to the virtual pointer, and whether labwc `rc.xml` can set a flat profile for that device by name. Snippet recorded. `[device]`
+- [x] Determined whether libinput applies acceleration to the virtual pointer, and whether labwc `rc.xml` can set a flat profile for that device by name. Snippet recorded. `[device]`
 - [ ] Findings recorded under ADR-005. Status changed to Accepted or the decision revised.
 
 ### E05-S02 — Virtual keyboard device
@@ -72,3 +72,5 @@ Acceptance criteria:
 - **2026-12-08 · S02–S07 (hub side).** `services/input.py` (key table, combos, per-connection held keys with 10 s keepalive expiry, pointer accumulation flushed every 8 ms with fractional carry per connection, hi-res scroll, button flush ordering, release on disconnect/stop), `backends/uinput.py` and `backends/wtype.py` (clipboard fallback), `backends/process.py`. New config `input.menu_key` (default `shift+f10`, documented in architecture.md). `test_input` covers 50+ cases including a 600-step fuzz; `test_wtype_process` covers wtype/process.
   - Not ticked: S01 spike and everything `[device]`/`[manual]`; S02 line 26 and S03 line 34 need the real uinput devices; S06 limits: the 50 cmd/s limit exists (E02) but m/s has no hard 250/s cap, it is coalesced by the 8 ms flush instead.
   - Double click uses a real 80 ms sleep in the button path (holds the emit lock); acceptable at human rates.
+
+- **2026-12-08 · E05-S01 (partial, real Pi).** Found and fixed a real bug: the uinput keyboard failed to create (`KEY_CNT` in the capability list, EINVAL), so the hub ran with a dead input backend. Text typing verified in a terminal (Polish letters + emoji). Acceleration confirmed and a flat profile for "Pi TV Pointer" set via the installer (XML marker block in `rc.xml`, new `ensure_xml_block`); acceleration box ticked. Open: Brave/mpv input, latency, ADR-005 status. See ADR-005.

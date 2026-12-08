@@ -109,6 +109,22 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 
 **Spike E05-S01 findings:** _to be filled_ (device visibility, latency, Unicode in Brave/terminal, libinput acceleration on the virtual pointer, labwc per-device config).
 
+**Spike E05-S01 findings (partial, 2026-12-08, real Pi 5, labwc 0.20.2, libinput via labwc):**
+
+- **First real run found a bug:** `UinputBackend` registered every `KEY_*` constant, including `KEY_CNT`, and the kernel rejected the device with EINVAL, so the hub silently fell back to "input backend: not implemented yet". Fixed (`keyboard_codes()` keeps codes `0 < code <= KEY_MAX`) and covered by a unit test. After the fix `/proc/bus/input/devices` lists "Pi TV Keyboard" and "Pi TV Pointer".
+- **Text:** `pitvctl text "echo zażółć gęślą jaźń 😀 ABC"` typed correctly into a Terminal (diacritics and emoji intact, no layout dependence). Brave and mpv not yet tested.
+- **Acceleration:** libinput's default adaptive profile accelerates the virtual pointer (a 20-unit step at 60 Hz came out as 38.5; a 1-unit step as 0.3-0.9). labwc can set a flat profile by device name; the installer now adds this to `~/.config/labwc/rc.xml` inside XML marker comments and sends labwc SIGHUP:
+  ```xml
+  <libinput>
+    <device category="Pi TV Pointer">
+      <accelProfile>flat</accelProfile>
+      <pointerSpeed>0</pointerSpeed>
+    </device>
+  </libinput>
+  ```
+  Verified with screenshots (`grim -c`): 300 px sent as 300x1 and as 15x20 both land the cursor at x~300 with the block; without it the cursor ends up elsewhere. Note `libinput debug-events` cannot verify this (it uses its own default libinput context).
+- **Not done:** latency measurement, input into Brave and mpv, final status of ADR-005.
+
 ## ADR-006 — Mobile: two native apps (Swift/SwiftUI and Kotlin/Jetpack Compose)
 
 **Status:** Accepted (revised: Flutter dropped at the owner's request)
