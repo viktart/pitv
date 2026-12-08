@@ -21,6 +21,7 @@ data class HubInfo(
     val version: String,
     @SerialName("min_client_api") val minClientApi: Int,
     val tls: Boolean,
+    @SerialName("tls_fingerprint") val tlsFingerprint: String? = null,
 )
 
 @Serializable

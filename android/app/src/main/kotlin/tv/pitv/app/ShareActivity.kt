@@ -30,7 +30,10 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import tv.pitv.core.PlayMode
 import tv.pitv.core.ShareOutcome
+import tv.pitv.core.HubHttp
+import tv.pitv.core.Pinning
 import tv.pitv.core.ShareService
+import tv.pitv.core.defaultOkHttp
 import tv.pitv.core.ShareUrl
 
 /** "Send to Pi TV": translucent dialog over the source app; reuses :core and the app's SecureStore. */
@@ -51,7 +54,7 @@ class ShareActivity : ComponentActivity() {
                     if (url == null || hub == null) { state = "Pair the Pi TV app first"; return }
                     state = "Sending…"
                     lifecycleScope.launch {
-                        when (val out = ShareService().send(url, mode, store.token(hub.id), "http://${hub.host}:${hub.port}")) {
+                        when (val out = ShareService().send(url, mode, store.token(hub.id), hub.httpBase) { b, t, r -> HubHttp(b, t, Pinning.pinnedClient(defaultOkHttp(), hub.tlsFingerprint)).play(r) }) {
                             is ShareOutcome.Sent -> {
                                 store.markUsed(hub.id); Toast.makeText(this@ShareActivity, "Sent to ${hub.name}", Toast.LENGTH_SHORT).show(); finish() }
                             ShareOutcome.NeedsRepair -> state = "Re-pair in the Pi TV app"

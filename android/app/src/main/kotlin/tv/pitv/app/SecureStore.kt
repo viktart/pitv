@@ -10,12 +10,17 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class SavedHub(val id: String, val name: String, val host: String, val port: Int) {
-    fun encode() = "$id|$name|$host|$port"
+data class SavedHub(val id: String, val name: String, val host: String, val port: Int, val tlsFingerprint: String? = null) {
+    /** Old four-field form when not pinned, so records written by earlier versions keep round-tripping. */
+    fun encode() = "$id|$name|$host|$port" + (tlsFingerprint?.let { "|$it" } ?: "")
+
+    val httpBase get() = "${if (tlsFingerprint == null) "http" else "https"}://$host:$port"
+    val wsUrl get() = "${if (tlsFingerprint == null) "ws" else "wss"}://$host:$port/api/v1/ws"
 
     companion object {
         /** Inverse of [encode]; null for malformed input. Names may not contain '|'. */
-        fun parse(raw: String): SavedHub? = raw.split("|").takeIf { it.size == 4 }?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765) }
+        fun parse(raw: String): SavedHub? = raw.split("|").takeIf { it.size == 4 || it.size == 5 }
+            ?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765, it.getOrNull(4)) }
     }
 }
 

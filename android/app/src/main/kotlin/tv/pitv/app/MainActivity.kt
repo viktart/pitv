@@ -43,6 +43,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import tv.pitv.core.ConnectionState
 import tv.pitv.core.HubClient
+import tv.pitv.core.Pinning
+import tv.pitv.core.defaultOkHttp
 import tv.pitv.core.HubClientException
 import tv.pitv.core.HubHttp
 import tv.pitv.core.OkHttpTransport
@@ -64,7 +66,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun seekTo(seconds: Double) { cmd("playback", buildJsonObject { put("op", "seek_to"); put("value", seconds) }) }
 
-    private fun http(): HubHttp? = hub.value?.let { h -> store.token(h.id)?.let { HubHttp("http://${h.host}:${h.port}", it) } }
+    private fun http(): HubHttp? = hub.value?.let { h -> store.token(h.id)?.let { HubHttp(h.httpBase, it, Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)) } }
 
     fun refreshLists() = viewModelScope.launch {
         val h = http() ?: return@launch
@@ -127,9 +129,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun startPairing(host: String, port: Int = 8765) = viewModelScope.launch {
         error.value = null
         runCatching {
-            val http = HubHttp("http://$host:$port")
-            val info = http.info()
-            pendingHub = SavedHub(info.id, info.name, host, port)
+            var http = HubHttp("http://$host:$port")
+            var fingerprint: String? = null
+            val info = try {
+                http.info()
+            } catch (e: HubClientException) {
+                throw e
+            } catch (_: Exception) {
+                // A hub with hub.tls enabled does not answer plain http: probe it with trust-on-first-use and pin what it presents.
+                val (probed, presented) = Pinning.probe(host, port)
+                fingerprint = presented
+                http = HubHttp("https://$host:$port", client = Pinning.pinnedClient(defaultOkHttp(), presented))
+                probed
+            }
+            pendingHub = SavedHub(info.id, info.name, host, port, fingerprint)
             _pairingId.value = http.pairStart(PairStartRequest(Build.MODEL ?: "Android", "android")).pairingId
         }.onFailure { error.value = describe(it) }
     }
@@ -140,7 +153,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val h = pendingHub ?: return@launch
         val pid = _pairingId.value ?: return@launch
         runCatching {
-            val r = HubHttp("http://${h.host}:${h.port}").pairConfirm(PairConfirmRequest(pid, code))
+            val r = HubHttp(h.httpBase, client = Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)).pairConfirm(PairConfirmRequest(pid, code))
             store.saveToken(h.id, r.token); store.saveHub(h)
             hub.value = h; _pairingId.value = null
             connect(h, r.token)
@@ -149,7 +162,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun connect(h: SavedHub, token: String) {
         client?.stop()
-        client = HubClient(viewModelScope, OkHttpTransport(), "ws://${h.host}:${h.port}/api/v1/ws", token).also { c ->
+        client = HubClient(viewModelScope, OkHttpTransport(Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)), h.wsUrl, token).also { c ->
             c.start()
             viewModelScope.launch {
                 c.events.collect { e ->

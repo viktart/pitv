@@ -31,4 +31,12 @@ class PositionTest {
         assertEquals("1:05", formatTime(65.0))
         assertEquals("1:01:01", formatTime(3661.0))
     }
+
+    @Test fun pinnedHubRoundTripsAndUsesTls() {
+        val h = SavedHub("abc", "TV", "192.168.1.9", 8765, "aa:bb")
+        assertEquals(h, SavedHub.parse(h.encode()))
+        assertEquals("wss://192.168.1.9:8765/api/v1/ws", h.wsUrl)
+        assertEquals("http://192.168.1.9:8765", h.copy(tlsFingerprint = null).httpBase)
+        assertEquals(null, SavedHub.parse("abc|TV|192.168.1.9|8765")?.tlsFingerprint)
+    }
 }
