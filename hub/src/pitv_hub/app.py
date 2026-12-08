@@ -24,6 +24,7 @@ from .metrics import Metrics
 from .services import system as system_service
 from .services.events import EventBus, SessionQueue, StateStore
 from .services.pairing import AdminToken, DeviceStore, PairingService
+from .services.playback import PlaybackService
 
 if TYPE_CHECKING:
     from fastapi import WebSocket
@@ -98,6 +99,7 @@ class HubContext:
     sessions: SessionRegistry
     hooks: Hooks
     fake: bool
+    playback: PlaybackService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
     background: list[asyncio.Task[None]] = field(default_factory=list)
 
@@ -195,4 +197,10 @@ def build_context(
 
 def register_core_commands(ctx: HubContext) -> None:
     ctx.commands.register("system", m.SystemArgs, system_service.handle_system)
+    from .services import playback
+
+    playback.register(
+        ctx,
+        ytdlp_update_argv=None if ctx.fake else [str(paths.pitv_root() / "pi/lib/ytdlp-update.sh")],
+    )
     register_stubs(ctx.commands)  # everything else answers not_implemented until its epic lands

@@ -1,0 +1,448 @@
+"""Playback orchestration: URL routing, queue, now-playing state, controls, retry (E04-S04…S12).
+
+The service owns the hub-side view of what mpv is doing and publishes it as ``playback`` events:
+status ``idle → loading → playing ⇄ paused → idle`` or ``error``. Position changes are throttled to
+1 Hz and marked droppable; every other change is published immediately.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import httpx
+
+from ..api import models as m
+from ..api.commands import CommandContext
+from ..backends.base import PlayerEnded, PlayerEvent, PlayerLog, PlayerOptions, PropertyChanged
+from ..formats import build_ytdl_format
+from . import url_router
+
+if TYPE_CHECKING:
+    from ..app import HubContext
+
+log = logging.getLogger("pitv.playback")
+
+UPDATE_MIN_INTERVAL_S = 6 * 3600
+POSITION_INTERVAL_S = 1.0
+RESUME_MIN_S = 60.0
+_EXTRACTION_MARKERS = ("unable to extract", "sign in", "video unavailable", "unsupported url", "http error", "nsig", "requested format")
+
+
+@dataclass
+class QueueItem:
+    id: str
+    url: str
+    source: str = ""
+    title: str | None = None
+    thumbnail: str | None = None
+    start: float | None = None
+    sponsorblock: bool | None = None
+
+    def to_model(self) -> m.PlaybackItem:
+        return m.PlaybackItem(id=self.id, url=self.url, title=self.title, thumbnail=self.thumbnail, source=self.source or None)
+
+
+@dataclass
+class _Session:
+    items: list[QueueItem] = field(default_factory=list)
+    index: int = 0
+    position: float | None = None
+    duration: float | None = None
+    paused: bool = False
+    speed: float = 1.0
+    loaded: bool = False
+    buffering: bool = False
+    live: bool = False
+    extraction_error: str | None = None
+    retried: bool = False
+
+
+def clamp_speed(v: float) -> float:
+    return max(0.25, min(3.0, v))
+
+
+class PlaybackService:
+    def __init__(
+        self,
+        hub: HubContext,
+        *,
+        http_factory: Callable[[], httpx.AsyncClient] | None = None,
+        ytdlp_update_argv: list[str] | None = None,
+        ytdlp_path: str | None = None,
+        tv_height: int | None = None,
+        resume_file: Path | None = None,
+    ) -> None:
+        self.hub = hub
+        self._http_factory = http_factory or (lambda: httpx.AsyncClient(timeout=2.0))
+        self._update_argv = ytdlp_update_argv
+        self._ytdlp_path = ytdlp_path
+        self._tv_height = tv_height
+        self._resume_file = resume_file or hub.config.state_dir / "resume.json"
+        self._classifier = url_router.ytdlp_classifier()
+        self._s = _Session()
+        self._last_position_pub = -1e9
+        self._last_update: float | None = None
+        self._oembed_cache: dict[str, tuple[str | None, str | None]] = {}
+        self._tasks: set[asyncio.Task[Any]] = set()
+        self._error: m.PlaybackError | None = None
+        self._resume_from: float | None = None
+        hub.backends.player.subscribe(self._on_player_event)
+
+    # ------------------------------------------------------------------ helpers
+    @property
+    def cfg(self) -> Any:
+        return self.hub.config.bundle.config.playback
+
+    def _spawn(self, coro: Any) -> None:
+        t = asyncio.create_task(coro)
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
+
+    def _options(self, item: QueueItem) -> PlayerOptions:
+        sb = item.sponsorblock if item.sponsorblock is not None else self.cfg.sponsorblock.enabled
+        return PlayerOptions(
+            ytdl_format=build_ytdl_format(self.cfg.max_height, self.cfg.codec_preference, self._tv_height),
+            ytdl_path=self._ytdlp_path,
+            start=item.start,
+            script_opts=sponsorblock_script_opts(sb, self.cfg.sponsorblock.categories),
+        )
+
+    def _state(self, status: m.PlaybackStatus) -> m.PlaybackState:
+        s = self._s
+        cur = s.items[s.index] if s.items and s.index < len(s.items) else None
+        return m.PlaybackState(
+            status=status,
+            item=cur.to_model() if cur else None,
+            position=s.position if cur else None,
+            duration=None if s.live else s.duration,
+            paused=s.paused,
+            speed=s.speed,
+            live=s.live,
+            queue=[i.to_model() for i in s.items[s.index + 1 :]],
+            error=self._error if status == "error" else None,
+            resume_from=self._resume_from,
+        )
+
+    def _status(self) -> m.PlaybackStatus:
+        s = self._s
+        if self._error is not None:
+            return "error"
+        if not s.items:
+            return "idle"
+        if not s.loaded or s.buffering:
+            return "loading"
+        return "paused" if s.paused else "playing"
+
+    def _publish(self, *, droppable: bool = False) -> None:
+        self.hub.state.set_playback(self._state(self._status()), droppable=droppable)
+
+    # ------------------------------------------------------------- play command
+    async def play(self, ctx: CommandContext, req: m.PlayRequest) -> dict[str, Any]:
+        cfg = self.cfg
+        routed = url_router.route(req.url, self._classifier, cfg.playlist_behavior)
+        mode = req.mode or cfg.default_share_mode
+        if mode in ("now", "queue") and not routed.playable:
+            raise m.ApiError("unsupported_url", "This link cannot be played; use mode auto or browser")
+        if mode == "browser" or (mode == "auto" and not routed.playable):
+            await self._open_in_browser(routed.normalized)
+            return m.PlayResponse(result="opened_in_browser", normalized_url=routed.normalized).model_dump(mode="json")
+
+        item = QueueItem(
+            id="q_" + secrets.token_hex(4), url=routed.normalized, source=req.source, start=req.start if req.start is not None else routed.start,
+            sponsorblock=req.sponsorblock,
+        )  # fmt: skip
+        who = ctx.principal.name
+        await self._wake_tv()
+        running = self.hub.backends.player.running
+        if mode == "queue" and running and self._s.items:
+            self._s.items.append(item)
+            await self.hub.backends.player.enqueue(item.url)
+            self._publish()
+            self._spawn(self._fill_metadata(item))
+            await self._toast(f"Queued from {who}")
+            return m.PlayResponse(result="queued", item_id=item.id, normalized_url=item.url).model_dump(mode="json")
+
+        # play now (replace) — or start fresh
+        self._reset_session()
+        self._s.items = [item]
+        self._publish()  # status: loading, immediately
+        await self.hub.backends.overlay.loading("Loading…")
+        self._resume_from = self._load_resume(item.url) if item.start is None else None
+        if running:
+            await self.hub.backends.player.command("loadfile", item.url, "replace")
+        else:
+            await self.hub.backends.player.start(item.url, self._options(item))
+        self._spawn(self._fill_metadata(item))
+        await self._toast(f"Received from {who}")
+        return m.PlayResponse(result="starting", item_id=item.id, normalized_url=item.url).model_dump(mode="json")
+
+    async def _toast(self, text: str) -> None:
+        try:
+            await self.hub.backends.overlay.toast(text)
+        except Exception:
+            log.debug("overlay unavailable for toast")
+
+    async def _open_in_browser(self, url: str) -> None:
+        cfg = self.hub.config.bundle.config.browser
+        browser = cfg.browsers[cfg.default]
+        await self.hub.backends.process.spawn([*browser.command, url], None, f"browser:{cfg.default}")
+
+    async def _wake_tv(self) -> None:
+        """E04-S10: wake the TV and make the Pi the active source when needed; never block playback."""
+        if not self.hub.config.bundle.config.tv.wake_on_play:
+            return
+        cec = self.hub.backends.cec
+        try:
+            if not cec.available:
+                log.debug("CEC unavailable; not waking the TV")
+                return
+            if await cec.power_status() != "on":
+                await cec.wake()
+            if not await cec.active_source():
+                await cec.make_active_source()
+        except Exception as exc:
+            log.debug("wake on play failed: %s", exc)
+
+    def _reset_session(self) -> None:
+        self._s = _Session()
+        self._error = None
+        self._resume_from = None
+        self._last_position_pub = -1e9
+
+    # --------------------------------------------------------------- metadata
+    async def _fill_metadata(self, item: QueueItem) -> None:
+        if "youtube.com" not in item.url and "youtu.be" not in item.url:
+            return
+        title, thumb = self._oembed_cache.get(item.url, (None, None))
+        if item.url not in self._oembed_cache:
+            try:
+                async with self._http_factory() as c:
+                    r = await c.get("https://www.youtube.com/oembed", params={"url": item.url, "format": "json"})
+                if r.status_code == 200:
+                    data = r.json()
+                    title, thumb = data.get("title"), data.get("thumbnail_url")
+            except (httpx.HTTPError, ValueError):
+                log.debug("oembed lookup failed")
+            self._oembed_cache[item.url] = (title, thumb)
+        if (title or thumb) and item in self._s.items:
+            item.title = title or item.title
+            item.thumbnail = thumb or item.thumbnail
+            self._publish()
+
+    # ------------------------------------------------------------ player events
+    def _on_player_event(self, ev: PlayerEvent) -> None:
+        s = self._s
+        if isinstance(ev, PropertyChanged):
+            self._on_property(ev.name, ev.value)
+        elif isinstance(ev, PlayerLog):
+            text = ev.text.lower()
+            if ev.prefix.startswith("ytdl") and (ev.level in ("error", "fatal") or any(k in text for k in _EXTRACTION_MARKERS)):
+                s.extraction_error = ev.text
+        elif isinstance(ev, PlayerEnded):
+            self._spawn(self._on_ended(ev))
+
+    def _on_property(self, name: str, value: Any) -> None:
+        s = self._s
+        if not s.items:
+            return
+        cur = s.items[s.index] if s.index < len(s.items) else None
+        if name == "time-pos":
+            if value is None:
+                return
+            first = not s.loaded
+            if first:
+                s.loaded = True
+                s.live = s.duration is None
+            s.position = float(value)
+            now = self.hub.clock.monotonic()
+            if first or now - self._last_position_pub >= POSITION_INTERVAL_S:
+                self._last_position_pub = now
+                self._publish(droppable=not first)
+        elif name == "duration":
+            s.duration = float(value) if value is not None else None
+        elif name == "pause":
+            s.paused = bool(value)
+            self._publish()
+        elif name == "speed":
+            s.speed = float(value)
+            self._publish()
+        elif name == "paused-for-cache":
+            s.buffering = bool(value)
+            self._publish()
+        elif name == "media-title":
+            if cur is not None and value and not cur.title:
+                cur.title = str(value)
+                self._publish()
+        elif name == "playlist-pos" and isinstance(value, int) and 0 <= value < len(s.items) and value != s.index:
+            s.index = value
+            s.position, s.duration, s.loaded, s.live = None, None, False, False
+            self._publish()
+
+    async def _on_ended(self, ev: PlayerEnded) -> None:
+        s = self._s
+        failed = ev.reason == "error" or s.extraction_error is not None
+        if failed and s.items and ev.reason != "stopped":
+            await self._handle_failure(ev)
+            return
+        self._save_resume()
+        log.info("playback ended", extra={"reason": ev.reason})
+        self._reset_session()
+        self._publish()
+
+    async def _handle_failure(self, ev: PlayerEnded) -> None:
+        s = self._s
+        item = s.items[s.index] if s.index < len(s.items) else s.items[0]
+        detail = s.extraction_error or ev.error or "playback failed"
+        now = self.hub.clock.monotonic()
+        can_update = self._update_argv is not None and (self._last_update is None or now - self._last_update >= UPDATE_MIN_INTERVAL_S)
+        if not s.retried and can_update:
+            s.retried = True
+            self._last_update = now
+            log.warning("extraction failed; updating yt-dlp and retrying once", extra={"detail": detail})
+            await self.hub.backends.overlay.loading("Updating yt-dlp…")
+            assert self._update_argv is not None
+            await self.hub.backends.process.run(self._update_argv, timeout=180)
+            s.extraction_error = None
+            s.loaded = False
+            self._publish()
+            try:
+                await self.hub.backends.player.start(item.url, self._options(item))
+                return
+            except Exception as exc:
+                detail = f"restart failed: {exc}"
+        message = "Could not play this video"
+        log.error("playback failed", extra={"detail": detail})
+        self._error = m.PlaybackError(code="extraction_failed", message=f"{message} ({detail[:120]})")
+        self._publish()
+        await self.hub.backends.overlay.toast(message, "error", 5000)
+        self.hub.bus.publish("toast", m.Toast(level="error", message=message))
+        # keep the item visible with status=error; a new play resets the session
+        s.items, s.index = [item], 0
+
+    # ------------------------------------------------------------------ resume
+    def _load_resume(self, url: str) -> float | None:
+        try:
+            return float(json.loads(self._resume_file.read_text()).get(url)) or None
+        except (OSError, ValueError, TypeError):
+            return None
+
+    def _save_resume(self) -> None:
+        s = self._s
+        if not s.items or s.position is None or s.duration is None or s.live:
+            return
+        url = s.items[min(s.index, len(s.items) - 1)].url
+        try:
+            data = json.loads(self._resume_file.read_text()) if self._resume_file.exists() else {}
+        except (OSError, ValueError):
+            data = {}
+        if s.position > RESUME_MIN_S and s.duration - s.position > RESUME_MIN_S:
+            data[url] = round(s.position, 1)
+        else:
+            data.pop(url, None)
+        with contextlib.suppress(OSError):
+            self._resume_file.parent.mkdir(parents=True, exist_ok=True)
+            self._resume_file.write_text(json.dumps(data))
+            os.chmod(self._resume_file, 0o600)
+
+    # ---------------------------------------------------------------- controls
+    def _require_running(self) -> None:
+        if not self.hub.backends.player.running:
+            raise m.ApiError("not_found", "Nothing is playing")
+
+    async def control(self, _ctx: CommandContext, a: m.PlaybackArgs) -> dict[str, Any]:
+        p = self.hub.backends.player
+        if a.op == "stop":
+            if p.running:
+                await p.stop()
+            return {}
+        self._require_running()
+        v = a.value
+        if a.op == "toggle":
+            await p.command("cycle", "pause")
+        elif a.op == "play":
+            await p.command("set_property", "pause", False)
+        elif a.op == "pause":
+            await p.command("set_property", "pause", True)
+        elif a.op in ("seek", "seek_to"):
+            if a.op == "seek_to" and not isinstance(v, (int, float)):
+                raise m.ApiError("invalid_args", "seek_to needs a position in seconds")
+            if v is not None and not isinstance(v, (int, float)):
+                raise m.ApiError("invalid_args", "seek needs seconds")
+            if a.op == "seek_to":
+                await p.command("seek", float(v), "absolute")  # type: ignore[arg-type]
+            else:
+                await p.command("seek", float(v) if v is not None else float(self.cfg.seek_step_s), "relative")
+        elif a.op == "speed":
+            if not isinstance(v, (int, float)):
+                raise m.ApiError("invalid_args", "speed needs a number between 0.25 and 3.0")
+            await p.command("set_property", "speed", clamp_speed(float(v)))
+        elif a.op == "next":
+            await p.command("playlist-next")
+        elif a.op == "subtitles":
+            await p.command("cycle", "sub")
+        elif a.op == "audio_track":
+            await p.command("cycle", "audio")
+        return {}
+
+    async def queue(self, _ctx: CommandContext, a: m.QueueArgs) -> dict[str, Any]:
+        s = self._s
+        p = self.hub.backends.player
+        if a.op != "list":
+            self._require_running()
+        if a.op == "remove":
+            idx = self._index_of(a.item_id)
+            if idx == s.index:
+                raise m.ApiError("invalid_args", "Cannot remove the item that is playing; use playback stop/next")
+            await p.command("playlist-remove", idx)
+            del s.items[idx]
+            if idx < s.index:
+                s.index -= 1
+        elif a.op == "clear":
+            await p.command("playlist-clear")
+            s.items = s.items[s.index : s.index + 1]
+            s.index = 0
+        elif a.op == "move":
+            src = self._index_of(a.item_id)
+            if a.index is None or not (s.index < a.index <= len(s.items)) or src == s.index:
+                raise m.ApiError("invalid_args", "index must point into the upcoming queue")
+            await p.command("playlist-move", src, a.index)
+            item = s.items.pop(src)
+            s.items.insert(a.index if a.index < src else a.index - 1, item)
+        if a.op != "list":
+            self._publish()
+        return {"queue": [i.model_dump(mode="json") for i in self._state(self._status()).queue]}
+
+    def _index_of(self, item_id: str | None) -> int:
+        for i, it in enumerate(self._s.items):
+            if it.id == item_id:
+                return i
+        raise m.ApiError("not_found", f"No queue item {item_id!r}")
+
+    # ------------------------------------------------------------------- home
+    async def on_home(self) -> None:
+        """``nav home`` with ``home_behavior: stop`` stops playback (E06 calls this)."""
+        if self.cfg.home_behavior == "stop" and self.hub.backends.player.running:
+            await self.hub.backends.player.stop()
+
+
+def sponsorblock_script_opts(enabled: bool, categories: list[str]) -> dict[str, str]:
+    """Options for the SponsorBlock mpv script chosen in E04-S11 (names verified on device; see ADR-002)."""
+    return {"sponsorblock_minimal-enabled": "yes" if enabled else "no", "sponsorblock_minimal-categories": ",".join(categories)}
+
+
+def register(hub: HubContext, **kwargs: Any) -> PlaybackService:
+    svc = PlaybackService(hub, **kwargs)
+    hub.commands.register("play", m.PlayRequest, svc.play)
+    hub.commands.register("playback", m.PlaybackArgs, svc.control)
+    hub.commands.register("queue", m.QueueArgs, svc.queue)
+    hub.playback = svc
+    return svc

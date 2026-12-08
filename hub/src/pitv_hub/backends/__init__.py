@@ -40,19 +40,22 @@ def build_backends(fake: bool) -> Backends:
 
 def _build_real() -> Backends:
     """Real backends arrive with their epics (E04 player, E05 input, ...). Until then: Unavailable."""
+    from .. import paths
+    from .mpv import MpvBackend
+    from .process import AsyncioProcessBackend
     from .unavailable import Unavailable
 
     def na(name: str) -> Any:
         return Unavailable(name)
 
     return Backends(
-        player=cast(Any, na("player")),
+        player=MpvBackend(paths.runtime_dir() / "mpv.sock"),
         input=cast(Any, na("input")),
         text=cast(Any, na("text")),
         windows=cast(Any, na("windows")),
         audio=cast(Any, na("audio")),
         cec=cast(Any, na("cec")),
-        process=cast(Any, na("process")),
+        process=AsyncioProcessBackend(),
         overlay=cast(Any, na("overlay")),
         mirror=cast(Any, na("mirror")),
         system=cast(Any, na("system")),

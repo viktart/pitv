@@ -53,7 +53,7 @@ plugins = ["pydantic.mypy"]
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["evdev.*", "zeroconf.*"]
+module = ["evdev.*", "zeroconf.*", "yt_dlp.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
@@ -66,6 +66,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PL", "S", "T20"]
 ignore = [
   "PLR2004",  # magic values in comparisons are fine in protocol code
   "PLR0913",  # many-arg constructors for services
+  "E501",     # the formatter wraps; long literals/tables are fine
   "S101",     # assert in tests
   "RUF012",
   "PLR0911", "PLR0912", "PLR0915",

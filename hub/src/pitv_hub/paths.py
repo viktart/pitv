@@ -38,3 +38,9 @@ def admin_token_file() -> Path:
 
 def devices_file() -> Path:
     return state_dir() / "devices.json"
+
+
+def pitv_root() -> Path:
+    """Deployed checkout (``~/pitv``), or ``$PITV_ROOT``."""
+    env = os.environ.get("PITV_ROOT")
+    return Path(env).expanduser() if env else Path.home() / "pitv"

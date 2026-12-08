@@ -130,6 +130,19 @@ class FakePlayer(Recorder):
             target = float(args[0]) if len(args) > 1 and args[1] == "absolute" else self._pos + float(args[0])
             self._pos = min(max(0.0, target), self._item_duration() or target)
             self._prop("time-pos", self._pos)
+        elif name == "loadfile":
+            url, mode = str(args[0]), (args[1] if len(args) > 1 else "replace")
+            if mode == "append":
+                self._playlist.append(url)
+                self._prop("playlist", self._playlist_value())
+            else:
+                self._playlist = [url]
+                self._index = 0
+                self._pos = 0.0
+                self._pause = False
+                self._loaded = False
+                await self._cancel()
+                self._task = asyncio.create_task(self._run(), name="fake-player")
         elif name == "playlist-next":
             self._advance()
         elif name == "playlist-remove" and isinstance(args[0], int) and 0 <= args[0] < len(self._playlist):
