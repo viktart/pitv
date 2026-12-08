@@ -43,7 +43,9 @@ class SecureStore(context: Context) {
     }
 
     fun saveHub(h: SavedHub) {
-        prefs.edit().putString("hub", "${h.id}|${h.name}|${h.host}|${h.port}").apply()
+        val raw = "${h.id}|${h.name}|${h.host}|${h.port}"
+        val others = hubs().filter { it.id != h.id }.map { "${it.id}|${it.name}|${it.host}|${it.port}" }
+        prefs.edit().putString("hub", raw).putStringSet("hubs", (others + raw).toSet()).putLong("used.${h.id}", System.currentTimeMillis()).apply()
         publishShareShortcut(h)
     }
 
@@ -62,7 +64,16 @@ class SecureStore(context: Context) {
         }
     }
 
-    fun hub(): SavedHub? = prefs.getString("hub", null)?.split("|")?.takeIf { it.size == 4 }?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765) }
+    /** All paired hubs, most recently used first (the share sheet shows a picker when there are several). */
+    fun hubs(): List<SavedHub> = (prefs.getStringSet("hubs", emptySet()) ?: emptySet())
+        .mapNotNull(::parseHub)
+        .sortedByDescending { prefs.getLong("used.${it.id}", 0) }
+
+    private fun parseHub(raw: String): SavedHub? = raw.split("|").takeIf { it.size == 4 }?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765) }
+
+    fun markUsed(id: String) { prefs.edit().putLong("used.$id", System.currentTimeMillis()).apply() }
+
+    fun hub(): SavedHub? = prefs.getString("hub", null)?.let(::parseHub)
 
     /** Default share mode ("now", "queue", "browser") for one-tap sharing; null = always ask. */
     var shareMode: String?
@@ -74,7 +85,9 @@ class SecureStore(context: Context) {
         set(v) { prefs.edit().putBoolean("haptics", v).apply() }
 
     fun forget() {
-        hub()?.let { prefs.edit().remove("token.${it.id}").apply() }
+        hub()?.let { h ->
+            prefs.edit().remove("token.${h.id}").putStringSet("hubs", hubs().filter { it.id != h.id }.map { "${it.id}|${it.name}|${it.host}|${it.port}" }.toSet()).apply()
+        }
         prefs.edit().remove("hub").apply()
     }
 
