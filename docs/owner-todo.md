@@ -53,3 +53,8 @@ Not started (needs the Pi, a phone or a toolchain I don't have):
 
 - Moonlight: follow the official Raspberry Pi instructions for `moonlight-qt` once (its setup script pipes to a root shell, so I did not automate it).
 - After `tools/deploy.sh --full`, check `pitctl`/`pitvctl doctor` for the new `brave`, `mirroring`, `streaming` steps; some packages (uxplay, scrcpy, steamlink) may not exist in Trixie's default repos.
+
+## Android on a device (ready when you are)
+
+- The emulator `Medium_Phone_API_37.0` crashes on startup on this Mac (log in `tmp/emu.log`), so the Android app has never run. A physical phone showed up in `adb devices`; I did not install anything on it.
+- To try the app: `tools/run-fake-hub.sh` in one terminal, then `cd android && ./gradlew :app:installDebug` (JAVA_HOME as above), open "Pi TV", pick the hub (or type this Mac's LAN IP), pair with the code printed by the fake hub.
