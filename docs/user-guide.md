@@ -38,3 +38,14 @@ Open the app → pick the TV → enter the 6-digit code shown on the TV (expires
 ## Removing Pi TV
 
 `pi/uninstall.sh` removes units, marker blocks, udev/modules/Avahi files and asks before deleting `~/.config/pitv`. Add `--purge-packages` to remove optional packages, then reboot.
+
+## Optional: encrypted connection (TLS)
+
+By default the phone talks to the hub over plain `http`/`ws` on your home network. If you want an encrypted, pinned connection:
+
+1. Both phone apps must be the build that supports pinning (iOS and Android from this release).
+2. On the Pi, edit `~/.config/pitv/config.yaml` and add `tls: true` under `hub:`, then `systemctl --user restart pitv-hub`. The hub creates a self-signed certificate in its state directory on first start.
+3. **Re-pair every phone.** Existing pairings use plain http and stop connecting once TLS is on. Revoke the old device (`pitvctl devices`) and pair again; the app remembers the certificate fingerprint it saw at pairing and refuses any other certificate.
+4. To go back, remove `tls: true`, restart, and re-pair.
+
+The certificate is never trusted by name, only by fingerprint, so a changed or replaced certificate (for example after deleting `hub-cert.pem`) also requires re-pairing. The Mac `tools/` scripts and `pitvctl` talk to the local admin socket and are unaffected. Not yet verified on a real Pi or phone.
