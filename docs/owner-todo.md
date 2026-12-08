@@ -37,3 +37,14 @@ Claude Code adds items here while working autonomously and leaves them for when 
 1. `cp ios/Config/Signing.example.xcconfig ios/Config/Signing.xcconfig`, fill in team and bundle prefix, `cd ios && xcodegen generate`, open `PiTV.xcodeproj`, run on the iPhone.
 2. Start `tools/run-fake-hub.sh`; the hub should appear under "Pi TV on your network" (grant Local Network). Pair with the code from the hub terminal.
 3. Check Remote, Trackpad, Apps, Actions against the fake hub (`E10`); then share a YouTube link from Brave/Safari (`E11`, `testing.md` §5.3).
+
+## Status snapshot (2026-12-08)
+
+Done on the Mac, verified by tests: hub (368 pytest tests, ruff, mypy --strict), PiTVKit (34 `swift test` tests), iOS app builds and its unit tests pass on the simulator, `tools/test-mobile-contract.sh` passes (iOS client <-> fake hub).
+
+Not started (needs the Pi, a phone or a toolchain I don't have):
+- E13 (Brave, DRM spike, VacuumTube, Steam Link, Moonlight installer steps) and E14 (hardening, perf measurements, uninstall check, user guide): all `[device]`/`[manual]`.
+- Android apps (E09-S02, E09 :core, E10, E11-S03): need Gradle/Android SDK.
+- All spikes: E04-S01, E05-S01, E06-S01/S07 (pitv-overlay), E07-S02, E12-S01.
+- Remaining hub gaps: launcher supervision (E06-S04), overlay helper (E06-S07), journal-following AirPlay awareness (E12-S03), icon PNG generation (E06-S03), display mode (E07-S07 Could).
+- iOS gaps: Settings screen (E10-S07), two-finger gestures, UI tests (E10-S09), App Intents (E10-S10 Could).
