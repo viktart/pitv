@@ -22,10 +22,12 @@ from .clock import Clock, SystemClock
 from .config import ConfigError, ConfigManager, ReloadResult
 from .metrics import Metrics
 from .services import system as system_service
+from .services.apps import AppService
 from .services.events import EventBus, SessionQueue, StateStore
 from .services.input import InputService
 from .services.pairing import AdminToken, DeviceStore, PairingService
 from .services.playback import PlaybackService
+from .services.windows import WindowService
 
 if TYPE_CHECKING:
     from fastapi import WebSocket
@@ -102,6 +104,8 @@ class HubContext:
     fake: bool
     playback: PlaybackService | None = None
     input: InputService | None = None
+    apps_service: AppService | None = None
+    windows_service: WindowService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
     background: list[asyncio.Task[None]] = field(default_factory=list)
 
@@ -135,6 +139,8 @@ class HubContext:
         self.background.append(asyncio.create_task(self.metrics.summary_loop(), name="metrics-summary"))
         if self.input is not None:
             self.input.start()
+        if self.windows_service is not None:
+            self.windows_service.start()
 
     async def stop_background(self) -> None:
         for t in self.background:
@@ -145,6 +151,8 @@ class HubContext:
         self.background.clear()
         if self.input is not None:
             await self.input.stop()
+        if self.windows_service is not None:
+            await self.windows_service.stop()
 
     def install_sighup(self, loop: asyncio.AbstractEventLoop) -> None:
         def _reload() -> None:
@@ -203,7 +211,12 @@ def build_context(
 
 def register_core_commands(ctx: HubContext) -> None:
     ctx.commands.register("system", m.SystemArgs, system_service.handle_system)
+    from .services import apps as apps_module
     from .services import input as input_service
+    from .services import windows as windows_module
+
+    apps_module.register(ctx)
+    windows_module.register(ctx)
     from .services import playback
 
     input_service.register(ctx)

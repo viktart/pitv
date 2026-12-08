@@ -1,6 +1,6 @@
 # E06 — TV launcher, apps registry, window management & overlay
 
-**Milestone:** M1 · **Depends on:** E01, E02, E05-S02 (keyboard for navigation tests) · **Status:** Todo
+**Milestone:** M1 · **Depends on:** E01, E02, E05-S02 (keyboard for navigation tests) · **Status:** In progress (hub side done; spikes and `[device]`/`[manual]` pending)
 **Requirements:** FR-TV-01…09, FR-APPS-01…03, FR-WEB-03, FR-ACT-04, NFR-PERF-05, NFR-PERF-06, NFR-PERF-07, NFR-UX-02, NFR-UX-03
 
 ## Goal
@@ -25,7 +25,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `apps.yaml` schema:
+- [x] `apps.yaml` schema:
   - fields: `id`, `title`, `icon` (Material Symbols name), `icon_ios` (optional SF Symbol override), `app_id`, `single_instance`, `hidden`
   - `kind` ∈ `command` | `web` | `browser` | `builtin`
   - `command` for kind `command`; `url` + optional `browser` for kind `web`; `builtin` ∈ `desktop`
@@ -33,7 +33,7 @@ Acceptance criteria:
   - `[fake]`
 - [ ] `GET /api/v1/apps`, `POST /apps/{id}/launch|close` and WS `launch`/`close_app` work. Launching a running single-instance app focuses it (`result: focused`). `[fake]`, `[device]`
 - [ ] Web tiles launch the named browser (default `config.browser.default`) with a separate window full-screen. Exact flags come from E13-S01; until then use `--start-fullscreen`. `[device]`
-- [ ] Running state per app is tracked (pid and/or app_id presence) and included in `/apps`. `[fake]`
+- [x] Running state per app is tracked (pid and/or app_id presence) and included in `/apps`. `[fake]`
 - [ ] A default `apps.yaml` with the tiles from `architecture.md` §3.4 is installed if none exists. `[device]`
 
 ### E06-S03 — Launcher config generator and theme
@@ -115,4 +115,6 @@ Acceptance criteria:
 
 ## Implementation notes
 
-_(append here)_
+- **2026-12-08 · S02, S03, S05, S06 (hub side).** `services/apps.py` (launch/focus/close, running state from processes + window app_ids, `hidden`), `services/windows.py` (foreground classification + 2 Hz poll while clients are connected, `nav home|desktop|tv`, `home_behavior`, no-dead-end refocus), `backends/wlrctl.py` (unverified CLI assumptions: `toplevel list|find|focus|minimize|close|fullscreen`; confirm in S01), `services/launcher.py` + `pi/flex-launcher/config.ini.tmpl` + `pitvctl launcher render`. Flex Launcher entry syntax verified from its docs: `EntryN=title;icon;command`. Tests: `test_apps_windows`, `test_wlrctl`, `test_launcher_render`.
+  - Not done: icon PNG generation (S03; needs a Material Symbols renderer decision), launcher supervision/restart (S04), the `pitv-overlay` helper (S07), idle dim, S01 spike, S08/S09, auto-render on apps.yaml reload (needs wiring plus launcher restart on device).
+  - Default `apps.yaml` tile `desktop` uses kind builtin and goes through `nav desktop`.

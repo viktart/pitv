@@ -60,13 +60,14 @@ def _build_real() -> Backends:
     except Exception as exc:  # no evdev (macOS) or no /dev/uinput permission: the hub still runs
         log.warning("uinput unavailable: %s", exc)
         input_backend = na("input")
+    from .wlrctl import WlrctlBackend
     from .wtype import WtypeBackend
 
     return Backends(
         player=MpvBackend(paths.runtime_dir() / "mpv.sock"),
         input=input_backend,
         text=WtypeBackend(process, input_backend),
-        windows=cast(Any, na("windows")),
+        windows=WlrctlBackend(process),
         audio=cast(Any, na("audio")),
         cec=cast(Any, na("cec")),
         process=process,

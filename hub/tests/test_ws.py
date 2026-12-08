@@ -85,12 +85,12 @@ async def test_catalog_commands_are_not_implemented_yet(live: Live, ws_helper: H
     async with live.connect(token) as ws:
         h = ws_helper(ws)
         await h.hello()
-        ack = await h.cmd("nav", {"to": "home"})
+        ack = await h.cmd("volume", {"op": "step", "value": 5})
         assert ack == {
             "t": "ack",
             "id": 1,
             "ok": False,
-            "error": {"code": "not_implemented", "message": "Command 'nav' is not implemented in this hub version"},
+            "error": {"code": "not_implemented", "message": "Command 'volume' is not implemented in this hub version"},
         }
 
 

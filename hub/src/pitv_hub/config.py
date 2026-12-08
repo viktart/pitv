@@ -162,6 +162,7 @@ class AppEntry(_Strict):
     builtin: Literal["desktop", "home"] | None = None
     app_id: str = ""
     single_instance: bool = False
+    hidden: bool = False
 
     @model_validator(mode="after")
     def _kind_fields(self) -> AppEntry:

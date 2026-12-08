@@ -136,7 +136,8 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
 
     @app.get("/api/v1/apps")
     async def get_apps(_p: Principal = Auth) -> dict[str, Any]:
-        return m.AppsResponse(apps=apps_service.list_apps(hub)).model_dump(mode="json")
+        assert hub.apps_service is not None
+        return m.AppsResponse(apps=await hub.apps_service.list_apps()).model_dump(mode="json")
 
     @app.post("/api/v1/apps/{app_id}/launch", status_code=202)
     async def launch(app_id: str, request: Request, p: Principal = Auth) -> dict[str, Any]:

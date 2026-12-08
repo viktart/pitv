@@ -290,7 +290,23 @@ def ytdlp_update() -> None:
 @launcher_app.command("render")
 def launcher_render() -> None:
     """Regenerate the Flex Launcher config from apps.yaml (E06)."""
-    _fail("launcher render is not implemented yet (E06-S03)", EXIT_NOT_IMPLEMENTED)
+    from pathlib import Path
+
+    from . import paths
+    from .config import ConfigManager
+    from .services import launcher
+
+    cm = ConfigManager(paths.config_dir(), paths.state_dir())
+    try:
+        bundle = cm.load()
+    except Exception as exc:
+        _fail(str(exc))
+    dest = Path.home() / ".config" / "flex-launcher" / "config.ini"
+    text = launcher.render(
+        bundle.apps, icon_dir=Path.home() / ".config" / "flex-launcher" / "icons", backgrounds_dir=paths.config_dir() / "backgrounds"
+    )
+    changed = launcher.write(text, dest)
+    typer.echo(f"{dest}: {'updated' if changed else 'unchanged'}")
 
 
 # -------------------------------------------------------------------- devices

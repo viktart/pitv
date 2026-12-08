@@ -110,12 +110,10 @@ async def test_reload_applies_changed_apps(admin: Path, hub: HubContext, dirs: t
 
 
 async def test_unimplemented_commands_exit_2_with_a_clear_message(admin: Path) -> None:
-    for argv in (("nav", "home"), ("volume", "step", "5"), ("launch", "youtube")):
+    for argv in (("volume", "step", "5"), ("action", "hello")):
         code, _, err = await pitvctl(*argv)
         assert code == 2, argv
         assert "not_implemented" in err, argv
-    code, _, err = await pitvctl("launcher", "render")
-    assert code == 2 and "not implemented" in err
 
 
 async def test_invalid_args_come_back_as_errors(admin: Path) -> None:

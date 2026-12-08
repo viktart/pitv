@@ -123,7 +123,7 @@ async def test_system_ops_need_confirmation(live: Live) -> None:
 async def test_features_of_later_epics_answer_not_implemented(live: Live) -> None:
     _, token = await live.pair()
     async with live.client(token) as c:
-        r = await c.post("/api/v1/apps/youtube/launch")
+        r = await c.post("/api/v1/actions/hello/run", json={})
         assert r.status_code == 501
         assert r.json()["error"]["code"] == "not_implemented"
         r2 = await c.post("/api/v1/actions/hello/run", json={})
