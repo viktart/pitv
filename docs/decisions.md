@@ -212,6 +212,15 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 
 **Spike E13-S02 findings:** _to be filled_ (Bitmovin DRM test + at least one real service per browser, max resolution).
 
+**Spike E13-S02 findings (partial, 2026-12-08, real Pi 5, Raspberry Pi OS Trixie):** a local test page asked each browser for Widevine via `requestMediaKeySystemAccess` (H.264 `cenc`):
+
+| Browser | SW_SECURE_CRYPTO | SW_SECURE_DECODE | HW_SECURE_ALL |
+|---|---|---|---|
+| Pi OS Chromium 156 (`libwidevinecdm0` 4.10.2662.3 installed from the Pi repo) | yes | yes | no |
+| Brave (official arm64 build) | **no** | **no** | no |
+
+So Brave has no usable Widevine on this Pi (the Bitmovin DRM demo also reports "No DRM" there), while Chromium has Widevine **L3** (software), which services cap at about 720p. This confirms the plan: **Brave for general browsing, Chromium for DRM streaming tiles** (the default `netflix` tile already uses `browser: chromium`). Not tested: an actual Netflix/Disney+ stream (needs the owner's account), Google Chrome arm64, what resolution each service delivers, HDMI mirroring black screens.
+
 ## ADR-010 — Window management on labwc via wlrctl, keybind fallback
 
 **Status:** Pending spike E06-S01
