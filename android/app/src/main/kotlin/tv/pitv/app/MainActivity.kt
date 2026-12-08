@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +49,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val error = MutableStateFlow<String?>(null)
     private val _pairingId = MutableStateFlow<String?>(null)
     val pairingId: StateFlow<String?> = _pairingId
+    val found = MutableStateFlow<List<FoundHub>>(emptyList())
     private var client: HubClient? = null
+
+    fun scan() = viewModelScope.launch {
+        found.value = emptyList()
+        runCatching {
+            discoverHubs(getApplication()).collect { h -> found.value = (found.value.filter { it.id != h.id } + h) }
+        }
+    }
 
     init { hub.value?.let { h -> store.token(h.id)?.let { connect(h, it) } } }
 
@@ -118,6 +127,7 @@ fun Root(vm: AppModel = viewModel()) {
 @Composable
 fun PairScreen(vm: AppModel) {
     val pairing by vm.pairingId.collectAsState()
+    val found by vm.found.collectAsState()
     val error by vm.error.collectAsState()
     var host by remember { mutableStateOf("pitv.local") }
     var code by remember { mutableStateOf("") }
