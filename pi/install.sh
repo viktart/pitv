@@ -16,7 +16,7 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 . "${SCRIPT_DIR}/lib/common.sh"
 
 # Ordered list of steps. Later epics append here (mpv, launcher, overlay, ...).
-STEPS=(config packages uv deno ytdlp uinput session units tls display audio avahi brave mirroring streaming vacuumtube)
+STEPS=(config packages uv deno ytdlp uinput session units mpv tls display audio avahi brave mirroring streaming vacuumtube)
 # Steps that call sudo (so we can ask for the password once, up front).
 SUDO_STEPS=(packages uinput display avahi brave vacuumtube)
 
@@ -185,6 +185,12 @@ step_session() {
   if [ "${STEP_CHANGED}" = 1 ] && [ "${DRY_RUN}" != 1 ] && pgrep -x labwc >/dev/null 2>&1; then
     pkill -HUP -x labwc || true
   fi
+}
+
+# mpv: defaults and TV remote keys, inside marker blocks so a user's own mpv settings stay untouched (E04-S02).
+step_mpv() {
+  ensure_block "${HOME}/.config/mpv/mpv.conf" "${SCRIPT_DIR}/mpv/mpv.conf.block"
+  ensure_block "${HOME}/.config/mpv/input.conf" "${SCRIPT_DIR}/mpv/input.conf.block"
 }
 
 step_units() {

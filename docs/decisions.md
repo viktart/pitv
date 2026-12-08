@@ -38,6 +38,8 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 - YouTube breakages need yt-dlp updates (handled automatically).
 - 4K YouTube is out of scope by default but configurable.
 
+**Spike E04-S01 update (2026-12-08, later): `profile=fast` fixes the remaining drops.** With the full hub-launched config, plain `vo=gpu-next` still dropped about 2.5% of 1080p60 frames over 60 s (`mistimed`/`vo-delayed` about equal to the drops, decoder drops 0, CPU ~22%); `--video-sync=display-resample` and `--interpolation=no` did not help. `profile=fast` (cheaper shaders) dropped **0** over 62 s for H.264, VP9 and AV1 at 1080p60 / 1.0x, and 0 for 1080p25 at 1.25x. `--gpu-api=opengl` dropped 1. **Chosen `pi/mpv/mpv.conf`: `vo=gpu-next`, `profile=fast`, `hwdec=auto-safe`, `fs`, `force-window=immediate`, `keep-open=no`, OSD 44 px.** Known gap against NFR-PERF-04: 1080p60 at 1.25x needs 75 frames/s on a 60 Hz TV, so it drops about 20% of frames (742 in 62 s measured); that cannot be fixed in software, and 1080p30 or lower at 1.25x is fine. Needs the owner's acceptance. Not measured: 1080p30 at 1.0x (the run produced no output), time to first frame.
+
 **Spike E04-S01 findings (partial, 2026-12-08, Pi 5 4 GB, mpv 0.40.0, yt-dlp 2026.12.07, TV 1080p60 over HDMI-A-2, Big Buck Bunny 60fps from YouTube, 25 s per cell, speed 1.0x unless noted):**
 
 | VO | codec 1080p60 | VO drops | decoder drops | CPU busy |

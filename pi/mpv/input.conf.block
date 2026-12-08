@@ -1,0 +1,8 @@
+# Pi TV remote keys (FR-INPUT-02): the D-pad arrives as arrow keys, OK as Enter, Back as Esc.
+LEFT   seek -10
+RIGHT  seek 10
+ENTER  cycle pause
+SPACE  cycle pause
+ESC    quit
+UP     show-progress
+DOWN   show-progress

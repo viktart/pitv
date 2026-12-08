@@ -1,0 +1,15 @@
+# Pi TV playback defaults (E04-S01 measurements on a Pi 5; see docs/decisions.md ADR-002)
+# gpu-next drops no frames at 1080p60 where the default gpu output dropped about a third.
+vo=gpu-next
+# Measured over 60 s of 1080p60 H.264: default profile drops ~2.5% of frames (vo delayed), profile=fast drops 0.
+profile=fast
+# HEVC decodes in hardware (reported as "drm"); H.264, VP9 and AV1 fall back to the CPU.
+hwdec=auto-safe
+fs=yes
+force-window=immediate
+keep-open=no
+stop-screensaver=yes
+# TV-sized on-screen display (readable from the couch at 1080p)
+osd-font-size=44
+osd-bar-h=3
+osd-on-seek=msg-bar

@@ -31,9 +31,9 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `pi/mpv/mpv.conf`: values from S01, plus `fs`, `force-window=immediate`, `keep-open=no`, `stop-screensaver=yes`, a TV-sized OSD (font ≥40 px at 1080p), `osd-on-seek=msg-bar`. `[device]`
-- [ ] `pi/mpv/input.conf` implements FR-INPUT-02: Left/Right ±`seek_step_s`, Enter/Space toggle pause, Esc quit, Up/Down show progress. `[device]`
-- [ ] Installer `mpv` step copies these to `~/.config/mpv/`. `[device]`
+- [x] `pi/mpv/mpv.conf`: values from S01, plus `fs`, `force-window=immediate`, `keep-open=no`, `stop-screensaver=yes`, a TV-sized OSD (font ≥40 px at 1080p), `osd-on-seek=msg-bar`. `[device]`
+- [x] `pi/mpv/input.conf` implements FR-INPUT-02: Left/Right ±`seek_step_s`, Enter/Space toggle pause, Esc quit, Up/Down show progress. `[device]`
+- [x] Installer `mpv` step copies these to `~/.config/mpv/`. `[device]`
 - [ ] With the remote keys from E05, D-pad behavior in mpv matches FR-INPUT-02. `[manual]`
 
 ### E04-S03 — Player backend (mpv JSON IPC)
@@ -148,3 +148,5 @@ Acceptance criteria:
   - `playback`/`queue` have no HTTP routes, only WS/CLI commands, as in the protocol doc.
 
 - **2026-12-08 · E04-S01 (partial, on the real Pi).** Measured 1080p60 avc1/vp9/av01 on `gpu`, `gpu-next` and `dmabuf-wayland`, plus 1.25x, and HEVC hardware decode. Key finding: mpv's default `vo=gpu` drops about 37% of 1080p60 frames with no decoder drops; `vo=gpu-next` drops 0 for avc1 and vp9 and 7% for av01. Use `vo=gpu-next`, `hwdec=auto-safe` (HEVC decodes in hardware as `drm`). Details and numbers in ADR-002. HEVC box ticked; the matrix, per-cell 60 s metrics and the final mpv.conf box stay open. Scripts used: `tools/perf/mpv-baseline.sh`.
+
+- **2026-12-08 · E04 on the real Pi.** First real playback through the hub failed twice: (1) mpv exited with status 1 because SponsorBlock categories were joined with commas inside `--script-opts` (fixed with mpv's `%N%` length-prefix quoting; mpv's messages now go to `~/.local/state/pitv/mpv.log`), and (2) every YouTube video stayed "live" because `duration` arrives after the first `time-pos` (fixed). After that: play, pause, toggle, seek, speed, queue state and volume all work through `pitvctl`; remote keys in mpv work (Enter pauses, Right seeks +10 s). **E04-S02:** `pi/mpv/mpv.conf.block` and `input.conf.block` plus installer step `mpv` (marker blocks; the files are in `~/.config/mpv/`). `profile=fast` gave 0 dropped frames over 62 s at 1080p60 for avc1, vp9 and av01 (default profile: ~2.5%). Gap: 1080p60 at 1.25x drops ~20% (panel limit), see ADR-002. Boxes ticked: S02 conf, input.conf and installer step. Still open: NFR-PERF-04 acceptance, S01 matrix cells, first-frame latency, router timing, S05 device boxes.
