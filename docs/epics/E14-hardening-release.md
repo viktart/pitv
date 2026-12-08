@@ -62,7 +62,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `docs/user-guide.md`:
+- [x] `docs/user-guide.md`:
   - setup summary
   - daily use (share, remote, trackpad, Home/Desktop, mirroring)
   - pairing new phones
@@ -110,3 +110,5 @@ _(append here)_
 - **2026-12-08 · installer `tls` step.** `pi/install.sh --only tls` pre-generates the ECDSA P-256 certificate (10 years, key 0600 via umask) in the state dir when `hub.tls` is true, never replacing an existing pair; the hub creates the same files itself if missing. Verified with `--dry-run` only (installer refuses real runs off the Pi); shellcheck clean, 18 installer tests pass. The E14-S02 certificate box stays open until run on the Pi.
 
 - **2026-12-08 · ticked** E14-S02 migration path: documented in `docs/user-guide.md` (re-pair after `pitvctl tls on`); `api` not bumped because `tls_fingerprint` is an additive optional field that older clients ignore. Per-criterion audit of E13/E14: 15 of 17 open boxes are `[device]`/`[phone]`/`[manual]`; the other is the installer-certificate box, which is only dry-run verified.
+
+- **2026-12-08 · ticked** E14-S06 user guide: setup summary, daily use (share, remote, trackpad, Home/Desktop, mirroring), pairing, known limits, troubleshooting all present (plus TLS). Full audit of the 27 open E13/E14 boxes (grep, not a script match): every one is `[device]`/`[phone]`/`[manual]` (some on a sub-bullet) except the installer-certificate box (dry-run only), the versioning box (CHANGELOG deliberately says Unreleased until owner sign-off) and `pi/uninstall.sh` (sub-bullet `[device]`).
