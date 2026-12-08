@@ -38,6 +38,30 @@ def render(
     )
 
 
+def write_icons(apps: list[AppEntry], icon_dir: Path, custom_dir: Path | None = None) -> bool:
+    """Write ``<id>.png`` for every visible app. A file ``<custom_dir>/<id>.png`` replaces the generated glyph.
+
+    Returns True when any file changed (the launcher then needs a restart to reload its images).
+    """
+    from ..icons import render_icon
+
+    changed = False
+    icon_dir.mkdir(parents=True, exist_ok=True)
+    for app in apps:
+        if app.hidden:
+            continue
+        custom = custom_dir / f"{app.id}.png" if custom_dir is not None else None
+        data = custom.read_bytes() if custom is not None and custom.is_file() else render_icon(app.icon)
+        dest = icon_dir / f"{app.id}.png"
+        if dest.exists() and dest.read_bytes() == data:
+            continue
+        tmp = dest.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, dest)
+        changed = True
+    return changed
+
+
 def write(text: str, dest: Path) -> bool:
     """Atomic write; returns True when the content changed (the launcher then needs a restart)."""
     if dest.exists() and dest.read_text() == text:

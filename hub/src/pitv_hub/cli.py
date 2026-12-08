@@ -305,8 +305,10 @@ def launcher_render() -> None:
     text = launcher.render(
         bundle.apps, icon_dir=Path.home() / ".config" / "flex-launcher" / "icons", backgrounds_dir=paths.config_dir() / "backgrounds"
     )
+    icons_dir = Path.home() / ".config" / "flex-launcher" / "icons"
+    icons_changed = launcher.write_icons(bundle.apps, icons_dir, paths.config_dir() / "icons")
     changed = launcher.write(text, dest)
-    typer.echo(f"{dest}: {'updated' if changed else 'unchanged'}")
+    typer.echo(f"{dest}: {'updated' if changed else 'unchanged'}; icons in {icons_dir}: {'updated' if icons_changed else 'unchanged'}")
 
 
 # -------------------------------------------------------------------- devices

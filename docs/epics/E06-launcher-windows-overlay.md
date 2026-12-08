@@ -40,7 +40,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `pitvctl launcher render` generates `~/.config/flex-launcher/config.ini` and the icon PNGs from `apps.yaml`, using templates in `pi/flex-launcher/`. Every tile command is `pitvctl launch <id>`. `[fake]` (golden-file test), `[device]`
+- [x] `pitvctl launcher render` generates `~/.config/flex-launcher/config.ini` and the icon PNGs from `apps.yaml`, using templates in `pi/flex-launcher/`. Every tile command is `pitvctl launch <id>`. `[fake]` (golden-file test), `[device]`
 - [ ] Theme:
   - dark background (solid or slideshow from `~/.config/pitv/backgrounds/`)
   - large tiles, visible highlight, optional clock
@@ -125,3 +125,5 @@ Acceptance criteria:
 - **2026-12-08 · E06-S01 (partial, real Pi).** Installed Flex Launcher 2.2 (arm64 .deb, owner ran the `sudo` install). Runs on labwc/Wayland with `app_id` `pitv-launcher`, takes hub key input, focus/minimize work; idle ~91 MB RSS, ~1.3% CPU (slightly over target). Icons missing (E06-S03 not built). No boxes ticked: `OnLaunch`, other apps' app_ids and the ADR-003/010 decision remain. See ADR-003.
 
 - **2026-12-08 · E06-S07 spike + launcher fix (real Pi).** Toast shows above full-screen mpv; needs `LD_PRELOAD=libgtk4-layer-shell.so.0`; cairo renderer ~50 MB. Added `pitv-overlay.service`. The hub-started launcher now sets `SDL_VIDEODRIVER=wayland` so its `app_id` is `pitv-launcher` (it was `flex-launcher` via XWayland). `mdns` test now uses a unique name (the real Pi hub advertises "Pi TV" on the same LAN). `tests/test_main.py::test_startup_creates_config_admin_socket_and_private_files` failed once in 3 full runs: flaky, not investigated. Boxes stay unticked (remaining on-screen message types, Brave overlap). See ADR-012.
+
+- **2026-12-08 · E06-S03 icons (real Pi).** `config.ini` was generated but nothing created the icon PNGs, so tiles were text only. Added `pitv_hub/icons.py`: a dependency-free renderer (signed distance shapes + zlib PNG writer; white glyphs, 256 px, about 0.12 s each) for `smart_display`, `public`, `movie`, `video_library`, `sports_esports`, `cast`, `desktop_windows`, `sync` and a default `apps` grid. `launcher.write_icons` writes `<id>.png` for visible apps and lets `~/.config/pitv/icons/<id>.png` override; render triggers a launcher restart when anything changed. Verified on the TV (screenshot: four tiles with icons and titles ≥ 40 px). Ticked the render box (generated config + icons, every tile runs `pitvctl launch <id>`). Theme and auto-render boxes stay open.

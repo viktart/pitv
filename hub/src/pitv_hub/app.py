@@ -185,7 +185,8 @@ class HubContext:
 
         cfg_path, icons = self._launcher_paths()
         text = launcher_service.render(self.config.bundle.apps, icon_dir=icons, backgrounds_dir=self.config.config_dir / "backgrounds")
-        return launcher_service.write(text, cfg_path)
+        icons_changed = launcher_service.write_icons(self.config.bundle.apps, icons, self.config.config_dir / "icons")
+        return launcher_service.write(text, cfg_path) or icons_changed
 
     def _start_launcher(self) -> None:
         cfg_path, _ = self._launcher_paths()
