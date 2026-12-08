@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import signal
 import time
 from collections.abc import Callable, Mapping, Sequence
 
@@ -57,11 +58,14 @@ class AsyncioProcessBackend:
             p.kill()
             await p.wait()
 
-    async def run(self, argv: Sequence[str], *, timeout: float, env: Mapping[str, str] | None = None, max_output: int = 4096) -> RunResult:
+    async def run(
+        self, argv: Sequence[str], *, timeout: float, env: Mapping[str, str] | None = None, cwd: str | None = None, max_output: int = 4096
+    ) -> RunResult:
         t0 = time.monotonic()
         try:
             proc = await asyncio.create_subprocess_exec(
-                *argv, env={**os.environ, **(env or {})}, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+                *argv, env={**os.environ, **(env or {})}, cwd=cwd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT, start_new_session=True,
             )  # fmt: skip
         except OSError as exc:
             return RunResult(127, f"cannot start {argv[0]}: {exc.strerror}", False, 0)
@@ -70,20 +74,37 @@ class AsyncioProcessBackend:
     async def run_shell(self, command: str, *, timeout: float, max_output: int = 4096) -> RunResult:
         t0 = time.monotonic()
         proc = await asyncio.create_subprocess_shell(
-            command, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+            command,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            start_new_session=True,
         )
         return await self._collect(proc, timeout, max_output, t0)
 
     @staticmethod
-    async def _collect(proc: asyncio.subprocess.Process, timeout: float, max_output: int, t0: float) -> RunResult:
+    async def _kill_group(proc: asyncio.subprocess.Process) -> None:
+        """SIGTERM the process group, SIGKILL after 3 s."""
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            await asyncio.wait_for(proc.wait(), 3.0)
+        except TimeoutError:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            await proc.wait()
+
+    @classmethod
+    async def _collect(cls, proc: asyncio.subprocess.Process, timeout: float, max_output: int, t0: float) -> RunResult:
+        timed_out = False
         try:
             out, _ = await asyncio.wait_for(proc.communicate(), timeout)
-            timed_out = False
         except TimeoutError:
-            with contextlib.suppress(ProcessLookupError):
-                proc.kill()
+            await cls._kill_group(proc)
             out = b""
-            await proc.wait()
             timed_out = True
+        except asyncio.CancelledError:
+            await asyncio.shield(cls._kill_group(proc))
+            raise
         text = out.decode("utf-8", "replace")[-max_output:]
         return RunResult(proc.returncode if proc.returncode is not None else -1, text, timed_out, int((time.monotonic() - t0) * 1000))

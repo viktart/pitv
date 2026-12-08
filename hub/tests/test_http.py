@@ -100,8 +100,10 @@ async def test_state_apps_actions_and_system_status(live: Live) -> None:
         assert [a["id"] for a in apps] == ["youtube", "browser", "desktop"]
         assert apps[0] == {"id": "youtube", "title": "YouTube", "icon": "smart_display", "kind": "command", "running": False}
         actions = (await c.get("/api/v1/actions")).json()["actions"]
-        assert [a["id"] for a in actions] == ["hello", "danger"]
-        assert actions[1]["confirm"] is True
+        user = [a for a in actions if not a["id"].startswith("sys.")]
+        assert [a["id"] for a in user] == ["hello", "danger"]
+        assert user[1]["confirm"] is True
+        assert {a["id"] for a in actions} >= {"sys.reboot", "sys.tv-off"}
         status = (await c.get("/api/v1/system/status")).json()
         assert status["hub_version"] == "0.1.0"
         assert status["throttled"] == "0x0"
@@ -120,14 +122,14 @@ async def test_system_ops_need_confirmation(live: Live) -> None:
         assert bad.status_code == 404
 
 
-async def test_features_of_later_epics_answer_not_implemented(live: Live) -> None:
+async def test_action_run_over_http_needs_confirm_when_flagged(live: Live) -> None:
     _, token = await live.pair()
     async with live.client(token) as c:
-        r = await c.post("/api/v1/actions/hello/run", json={})
-        assert r.status_code == 501
-        assert r.json()["error"]["code"] == "not_implemented"
-        r2 = await c.post("/api/v1/actions/hello/run", json={})
-        assert r2.status_code == 501
+        r = await c.post("/api/v1/actions/danger/run", json={})
+        assert r.status_code == 422
+        ok = await c.post("/api/v1/actions/danger/run", json={"confirm": True})
+        assert ok.status_code == 202 and ok.json()["run_id"].startswith("r_")
+        assert (await c.post("/api/v1/actions/nope/run", json={})).status_code == 404
 
 
 async def test_screenshot_endpoint_is_404_unless_enabled(live: Live) -> None:

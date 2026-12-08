@@ -228,8 +228,10 @@ class ActionEntry(_Strict):
     shell: str | None = None  # only ever from the user's own config (FR-SEC-06 / NFR-SEC-01)
     confirm: bool = False
     timeout_s: int = Field(30, ge=1, le=3600)
-    output: Literal["none", "toast", "tail"] = "none"
+    output: Literal["none", "toast", "sheet"] = "none"
     group: str | None = None
+    cwd: str | None = None
+    env: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _one_runner(self) -> ActionEntry:

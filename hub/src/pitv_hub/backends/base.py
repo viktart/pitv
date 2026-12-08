@@ -183,9 +183,11 @@ class ProcessBackend(Protocol):
         *,
         timeout: float,
         env: Mapping[str, str] | None = None,
+        cwd: str | None = None,
         max_output: int = 4096,
     ) -> RunResult:
-        """Run to completion and capture output (tail). Never uses a shell."""
+        """Run to completion and capture output (tail). Never uses a shell. On timeout or task cancellation the
+        whole process group gets SIGTERM, then SIGKILL after 3 s."""
         ...
 
     async def run_shell(self, command: str, *, timeout: float, max_output: int = 4096) -> RunResult:

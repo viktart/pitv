@@ -86,3 +86,26 @@ async def test_spawn_and_exit_notification_and_terminate() -> None:
     await asyncio.sleep(0.1)
     assert not pb.is_running("sleeper")
     assert exited and exited[0][0] == "sleeper"
+
+
+async def test_cancel_kills_the_whole_process_group() -> None:
+    import asyncio
+    import os
+    import tempfile
+
+    pb = AsyncioProcessBackend()
+    pidfile = tempfile.mktemp(dir="/tmp")
+    script = f"sleep 30 & echo $! > {pidfile}; wait"
+    task = asyncio.create_task(pb.run(["bash", "-c", script], timeout=30))
+    for _ in range(100):
+        await asyncio.sleep(0.05)
+        if os.path.exists(pidfile) and open(pidfile).read().strip():  # noqa: SIM115
+            break
+    child = int(open(pidfile).read())  # noqa: SIM115
+    task.cancel()
+    with __import__("contextlib").suppress(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.2)
+    with __import__("pytest").raises(ProcessLookupError):
+        os.kill(child, 0)
+    os.unlink(pidfile)

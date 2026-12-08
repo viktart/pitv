@@ -109,13 +109,6 @@ async def test_reload_applies_changed_apps(admin: Path, hub: HubContext, dirs: t
     assert code == 1 and "apps.yaml" in err
 
 
-async def test_unimplemented_commands_exit_2_with_a_clear_message(admin: Path) -> None:
-    for argv in (("action", "hello"),):
-        code, _, err = await pitvctl(*argv)
-        assert code == 2, argv
-        assert "not_implemented" in err, argv
-
-
 async def test_invalid_args_come_back_as_errors(admin: Path) -> None:
     code, _, err = await pitvctl("key")
     assert code == 1 and "invalid_args" in err

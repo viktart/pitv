@@ -21,7 +21,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import API_VERSION, MIN_CLIENT_API
 from ..logsetup import request_id
-from ..services import apps as apps_service
 from ..services import system as system_service
 from . import models as m
 from .auth import ADMIN_PRINCIPAL, Principal, SourceFilterMiddleware, bearer_from_headers, parse_networks, unauthorized
@@ -149,7 +148,8 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
 
     @app.get("/api/v1/actions")
     async def get_actions(_p: Principal = Auth) -> dict[str, Any]:
-        return m.ActionsResponse(actions=apps_service.list_actions(hub)).model_dump(mode="json")
+        assert hub.actions_service is not None
+        return m.ActionsResponse(actions=hub.actions_service.list_actions()).model_dump(mode="json")
 
     @app.post("/api/v1/actions/{action_id}/run", status_code=202)
     async def run_action(action_id: str, request: Request, body: m.ActionRunBody | None = None, p: Principal = Auth) -> dict[str, Any]:

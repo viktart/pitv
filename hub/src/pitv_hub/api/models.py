@@ -130,7 +130,7 @@ class Action(Msg):
     title: str
     icon: str
     confirm: bool = False
-    output: Literal["none", "toast", "tail"] = "none"
+    output: Literal["none", "toast", "sheet"] = "none"
     group: str | None = None
 
 

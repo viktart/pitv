@@ -1,6 +1,6 @@
 # E08 — Quick actions
 
-**Milestone:** M3 · **Depends on:** E02 · **Status:** Todo
+**Milestone:** M3 · **Depends on:** E02 · **Status:** In progress (hub side done; `[device]` pending)
 **Requirements:** FR-ACT-01…04, FR-SEC-06, NFR-SEC-01
 
 ## Goal
@@ -13,39 +13,39 @@ The owner defines commands in `actions.yaml`, and any paired phone can run them 
 
 Acceptance criteria:
 
-- [ ] Fields:
+- [x] Fields:
   - `id`, `title`, `icon`, `group` (optional)
   - `command` (argv list) **or** `shell` (string, run with `bash -lc`; allowed but flagged in docs)
   - `confirm` (bool), `timeout_s` (default 30, max 3600)
   - `output` ∈ `none` | `toast` | `sheet`
   - `cwd`, `env` (map)
   - `[fake]`
-- [ ] Validation rejects missing/duplicate ids, both or neither of `command`/`shell`, and unknown fields. Errors name the field path. `[fake]`
-- [ ] `pi/config/actions.example.yaml` has commented examples: update yt-dlp, terminal on TV, restart browser, connect Bluetooth headphones (script stub), run a user script from `~/bin`. `[fake]`
+- [x] Validation rejects missing/duplicate ids, both or neither of `command`/`shell`, and unknown fields. Errors name the field path. `[fake]`
+- [x] `pi/config/actions.example.yaml` has commented examples: update yt-dlp, terminal on TV, restart browser, connect Bluetooth headphones (script stub), run a user script from `~/bin`. `[fake]`
 
 ### E08-S02 — Action runner
 
 Acceptance criteria:
 
 - [ ] Runs as the desktop user with the session environment (`WAYLAND_DISPLAY` etc. from the hub's environment) plus the action's `env`. GUI commands open on the TV (FR-ACT-03). `[device]`
-- [ ] Concurrency: one run per action id at a time; a second request returns `busy`. At most 4 runs in total. `[fake]`
-- [ ] Timeout kills the process group (SIGTERM, then SIGKILL after 3 s). `action_cancel` does the same. `[fake]`
-- [ ] Captures the last 16 KB of combined stdout/stderr and sends `evt action_finished` with exit code, duration and output tail (≤4 KB) when output ≠ none. `[fake]`
+- [x] Concurrency: one run per action id at a time; a second request returns `busy`. At most 4 runs in total. `[fake]`
+- [x] Timeout kills the process group (SIGTERM, then SIGKILL after 3 s). `action_cancel` does the same. `[fake]`
+- [x] Captures the last 16 KB of combined stdout/stderr and sends `evt action_finished` with exit code, duration and output tail (≤4 KB) when output ≠ none. `[fake]`
 - [ ] `toast` output mode also shows the first line of output (or "Done"/"Failed (code)") on the TV overlay. `[device]`
-- [ ] HTTP `POST /actions/{id}/run` and WS `action` behave identically. Actions with `confirm: true` require `confirm: true` in the request, otherwise `invalid_args`. `[fake]`
+- [x] HTTP `POST /actions/{id}/run` and WS `action` behave identically. Actions with `confirm: true` require `confirm: true` in the request, otherwise `invalid_args`. `[fake]`
 
 ### E08-S03 — Built-in actions
 
 Acceptance criteria:
 
-- [ ] Built-ins appear in the actions list with ids prefixed `sys.`:
+- [x] Built-ins appear in the actions list with ids prefixed `sys.`:
   - `sys.update-ytdlp`
   - `sys.restart-hub` (confirm)
   - `sys.reboot` (confirm)
   - `sys.shutdown` (confirm)
   - `sys.airplay-toggle`
   - `sys.tv-off`
-- [ ] They can be hidden through `config.yaml` (`actions.hide_builtins: [...]`). `[fake]`
+- [x] They can be hidden through `config.yaml` (`actions.hide_builtins: [...]`). `[fake]`
 
 ### E08-S04 — Hot reload
 
@@ -55,4 +55,6 @@ Acceptance criteria:
 
 ## Implementation notes
 
-_(append here)_
+- **2026-12-08 · S01–S03 (hub side).** `services/actions.py` (runner, `sys.*` built-ins, busy/4-run limit, cancel, `action_finished`, toast). `ProcessBackend.run` gained `cwd`, runs in its own process group and kills it (SIGTERM, SIGKILL after 3 s) on timeout or cancellation (tested with a real child). Action `output` mode renamed `tail` -> `sheet` to match the epic, `cwd`/`env` added to the schema; `pi/config/actions.example.yaml` validated against the schema.
+  - Timeout reports exit code 124, cancel -15. `shell:` runs as `bash -lc`.
+  - Not ticked: hot-reload line (E02 covers the config part; the `[device]` half remains), real device checks (GUI action opens on the TV, toast text), S01 line 16 note `hidden` is not part of actions.

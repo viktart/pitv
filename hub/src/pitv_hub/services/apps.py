@@ -17,15 +17,6 @@ log = logging.getLogger("pitv.apps")
 WEB_FULLSCREEN_FLAGS = ["--start-fullscreen"]  # refined by E13-S01
 
 
-def list_actions(hub: HubContext) -> list[m.Action]:
-    hidden = set(hub.config.bundle.config.actions.hide_builtins)
-    return [
-        m.Action(id=a.id, title=a.title, icon=a.icon, confirm=a.confirm, output=a.output, group=a.group)
-        for a in hub.config.bundle.actions
-        if a.id not in hidden
-    ]
-
-
 class AppService:
     def __init__(self, hub: HubContext) -> None:
         self.hub = hub

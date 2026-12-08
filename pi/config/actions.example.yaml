@@ -1,0 +1,43 @@
+# ~/.config/pitv/actions.yaml: quick actions shown in the phone app and run by `pitvctl action <id>`.
+# Only entries listed here (plus the built-in sys.* actions) can ever run; the network cannot supply commands.
+#
+# Fields: id (required, unique), title, icon, group, confirm, timeout_s (1-3600, default 30),
+#         output (none | toast | sheet), cwd, env, and exactly one of:
+#   command: [argv, ...]      preferred, no shell involved
+#   shell: "string"           run with `bash -lc`; only use for pipelines you wrote yourself
+
+actions:
+  # Update yt-dlp (also runs daily via a systemd timer).
+  - id: update-ytdlp
+    title: Update yt-dlp
+    icon: sync
+    command: [pitvctl, ytdlp-update]
+    output: toast
+    timeout_s: 120
+
+  # Opens on the TV because the hub passes the Wayland session environment to the child.
+  - id: terminal
+    title: Terminal on TV
+    icon: terminal
+    command: [lxterminal]
+
+  - id: restart-browser
+    title: Restart browser
+    icon: restart_alt
+    command: [pkill, -f, brave]
+    confirm: true
+
+  # Stub: put your own pairing logic in the script, then it runs from the phone.
+  - id: bt-headphones
+    title: Connect Bluetooth headphones
+    icon: headphones
+    command: [bluetoothctl, connect, "AA:BB:CC:DD:EE:FF"]
+    output: toast
+    timeout_s: 20
+
+  - id: my-script
+    title: Run my script
+    icon: play_arrow
+    shell: "$HOME/bin/my-script.sh --tv"
+    output: sheet
+    cwd: ~

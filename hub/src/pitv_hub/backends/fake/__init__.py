@@ -458,6 +458,8 @@ class FakeProcess(Recorder):
         self.results: dict[tuple[str, ...], RunResult] = {}
         self.default_result = RunResult(0, "ok")
         self.run_delay_s = 0.0
+        self.last_run_env: Mapping[str, str] | None = None
+        self.last_run_cwd: str | None = None
 
     def subscribe(self, listener: Callable[[ProcessExited], None]) -> None:
         self._listeners.append(listener)
@@ -484,8 +486,11 @@ class FakeProcess(Recorder):
         for fn in list(self._listeners):
             fn(ev)
 
-    async def run(self, argv: Sequence[str], *, timeout: float, env: Mapping[str, str] | None = None, max_output: int = 4096) -> RunResult:
+    async def run(
+        self, argv: Sequence[str], *, timeout: float, env: Mapping[str, str] | None = None, cwd: str | None = None, max_output: int = 4096
+    ) -> RunResult:
         self._rec("run", tuple(argv), timeout)
+        self.last_run_env, self.last_run_cwd = env, cwd
         if self.run_delay_s:
             t0 = time.monotonic()
             try:

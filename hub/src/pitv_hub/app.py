@@ -22,6 +22,7 @@ from .clock import Clock, SystemClock
 from .config import ConfigError, ConfigManager, ReloadResult
 from .metrics import Metrics
 from .services import system as system_service
+from .services.actions import ActionService
 from .services.apps import AppService
 from .services.audio import AudioService
 from .services.events import EventBus, SessionQueue, StateStore
@@ -107,6 +108,7 @@ class HubContext:
     input: InputService | None = None
     apps_service: AppService | None = None
     audio_service: AudioService | None = None
+    actions_service: ActionService | None = None
     windows_service: WindowService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
     background: list[asyncio.Task[None]] = field(default_factory=list)
@@ -159,6 +161,8 @@ class HubContext:
             await self.windows_service.stop()
         if self.audio_service is not None:
             await self.audio_service.stop()
+        if self.actions_service is not None:
+            await self.actions_service.stop()
 
     def install_sighup(self, loop: asyncio.AbstractEventLoop) -> None:
         def _reload() -> None:
@@ -217,12 +221,14 @@ def build_context(
 
 def register_core_commands(ctx: HubContext) -> None:
     ctx.commands.register("system", m.SystemArgs, system_service.handle_system)
+    from .services import actions as actions_module
     from .services import apps as apps_module
     from .services import audio as audio_module
     from .services import input as input_service
     from .services import windows as windows_module
 
     apps_module.register(ctx)
+    actions_module.register(ctx)
     audio_module.register(ctx)
     windows_module.register(ctx)
     from .services import playback
