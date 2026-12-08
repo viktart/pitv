@@ -1,0 +1,63 @@
+import Foundation
+
+/// HTTP helpers with Bearer auth. The session is injectable for tests.
+public struct HubHTTP: Sendable {
+    public typealias Fetch = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+
+    public let base: URL
+    public let token: String?
+    private let fetch: Fetch
+
+    public init(base: URL, token: String? = nil, fetch: @escaping Fetch = HubHTTP.urlSessionFetch) {
+        self.base = base; self.token = token; self.fetch = fetch
+    }
+
+    public static let urlSessionFetch: Fetch = { req in
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (data, http)
+    }
+
+    public func request<Body: Encodable & Sendable, Out: Decodable>(_ method: String, _ path: String, body: Body?, as: Out.Type) async throws -> Out {
+        var req = URLRequest(url: base.appending(path: path), timeoutInterval: 5)
+        req.httpMethod = method
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body { req.httpBody = try JSONEncoder().encode(body); req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        let (data, http) = try await fetch(req)
+        guard (200..<300).contains(http.statusCode) else {
+            if let env = try? JSONDecoder().decode(ApiErrorEnvelope.self, from: data) { throw HubClientError.hub(env.error) }
+            throw HubClientError.hub(ApiErrorBody(code: "http_\(http.statusCode)", message: "HTTP \(http.statusCode)", details: nil))
+        }
+        return try JSONDecoder().decode(Out.self, from: data)
+    }
+
+    public func get<Out: Decodable>(_ path: String, as: Out.Type) async throws -> Out {
+        try await request("GET", path, body: Optional<EmptyBody>.none, as: Out.self)
+    }
+
+    public struct EmptyBody: Codable, Sendable {}
+
+    public func info() async throws -> HubInfo { try await get("api/v1/info", as: HubInfo.self) }
+    public func apps() async throws -> [AppTile] { try await get("api/v1/apps", as: AppsResponse.self).apps }
+    public func actions() async throws -> [QuickAction] { try await get("api/v1/actions", as: ActionsResponse.self).actions }
+    public func pairStart(_ r: PairStartRequest) async throws -> PairStartResponse { try await request("POST", "api/v1/pair/start", body: r, as: PairStartResponse.self) }
+    public func pairConfirm(_ r: PairConfirmRequest) async throws -> PairConfirmResponse { try await request("POST", "api/v1/pair/confirm", body: r, as: PairConfirmResponse.self) }
+    public func play(_ r: PlayRequest) async throws -> PlayResponse { try await request("POST", "api/v1/play", body: r, as: PlayResponse.self) }
+}
+
+public enum Compatibility: Equatable, Sendable {
+    case ok
+    /// The hub needs a newer app (`min_client_api` above ours).
+    case updateApp
+    /// The hub is older than this app supports.
+    case updateHub
+
+    public static let clientApi = 1
+    public static let minHubApi = 1
+
+    public static func check(_ info: HubInfo) -> Compatibility {
+        if info.minClientApi > clientApi { return .updateApp }
+        if info.api < minHubApi { return .updateHub }
+        return .ok
+    }
+}
