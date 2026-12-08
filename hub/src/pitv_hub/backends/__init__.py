@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import Any
 
 from .base import Backends
 
@@ -63,6 +63,7 @@ def _build_real() -> Backends:
     from .cec import CecCtlBackend
     from .mirror import SystemdAdbMirror
     from .overlay import OverlaySocketBackend
+    from .system import SystemctlSystem
     from .wlrctl import WlrctlBackend
     from .wpctl import WpctlBackend
     from .wtype import WtypeBackend
@@ -77,6 +78,6 @@ def _build_real() -> Backends:
         process=process,
         overlay=OverlaySocketBackend(paths.runtime_dir() / "overlay.sock"),
         mirror=SystemdAdbMirror(process),
-        system=cast(Any, na("system")),
+        system=SystemctlSystem(process),
         fake=False,
     )
