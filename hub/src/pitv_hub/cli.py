@@ -368,3 +368,68 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ------------------------------------------------------------- backup/restore (E14-S07)
+
+_BACKUP_NAMES = {"config.yaml", "apps.yaml", "actions.yaml", "backgrounds"}
+
+
+def _safe_member(name: str) -> bool:
+    p = Path(name)
+    return not p.is_absolute() and ".." not in p.parts and (p.parts[0] in _BACKUP_NAMES or name == "devices.json")
+
+
+@app.command()
+def backup(
+    out: Annotated[Path, typer.Argument(help="Tarball to write")],
+    with_devices: Annotated[bool, typer.Option("--with-devices", help="Also include devices.json (token hashes)")] = False,
+) -> None:
+    """Write ~/.config/pitv (config, apps, actions) to a .tar.gz."""
+    import tarfile
+
+    cfg = paths.config_dir()
+    if not cfg.is_dir():
+        _fail(f"no config directory at {cfg}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(out, "w:gz") as tar:
+        for item in sorted(cfg.iterdir()):
+            if item.name in _BACKUP_NAMES:
+                tar.add(item, arcname=item.name)
+        if with_devices and paths.devices_file().exists():
+            tar.add(paths.devices_file(), arcname="devices.json")
+    os.chmod(out, 0o600)
+    typer.echo(f"wrote {out}")
+
+
+@app.command()
+def restore(file: Annotated[Path, typer.Argument(help="Tarball made by `pitvctl backup`")]) -> None:
+    """Validate and restore a backup (existing files are saved as *.bak)."""
+    import tarfile
+
+    if not file.is_file():
+        _fail(f"{file} not found")
+    try:
+        with tarfile.open(file, "r:gz") as tar:
+            members = tar.getmembers()
+            bad = [m.name for m in members if not (m.isfile() or m.isdir()) or not _safe_member(m.name)]
+            if bad or not any(m.name == "config.yaml" for m in members):
+                _fail(f"not a valid Pi TV backup (unexpected entries: {', '.join(bad) or 'config.yaml missing'})")
+            cfg = paths.config_dir()
+            cfg.mkdir(parents=True, exist_ok=True)
+            for m in members:
+                dest = paths.devices_file() if m.name == "devices.json" else cfg / m.name
+                if m.isdir():
+                    dest.mkdir(parents=True, exist_ok=True)
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if dest.exists():
+                    shutil.copy2(dest, dest.with_name(dest.name + ".bak"))
+                src = tar.extractfile(m)
+                assert src is not None
+                dest.write_bytes(src.read())
+                if m.name == "devices.json":
+                    os.chmod(dest, 0o600)
+    except tarfile.TarError as exc:
+        _fail(f"cannot read {file}: {exc}")
+    typer.echo("restored; run `pitvctl reload` (or restart the hub) to apply")
