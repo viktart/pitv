@@ -65,7 +65,7 @@ Acceptance criteria:
   - start
   - each step explains what to tap
   - `[phone]`
-- [ ] Documents that DRM apps show black when mirrored. `[fake]`
+- [x] Documents that DRM apps show black when mirrored. `[fake]`
 
 ## Implementation notes
 
@@ -81,3 +81,5 @@ _(append here)_
 - **2026-12-08 · E12-S03 follower.** `MirrorSessionWatcher.run()` polls `journalctl --user -u pitv-uxplay.service -o cat --cursor-file=<state_dir>/uxplay.cursor` every 2 s (one short process, no streaming API needed), started by the hub when not in fake mode; disconnect now resumes mpv only if the watcher paused it. Unverified against real UxPlay output; foreground restore still missing. No box ticked.
 
 - **2026-12-08 · E12-S03 focus restore.** On disconnect the watcher refocuses the app that was in front when mirroring began (if its window still exists); otherwise the window service's no-dead-end rule returns to the launcher. Fake-tested only. The `[device]` boxes of S03 stay open.
+
+- **2026-12-08 · E12-S06 UI.** iOS Settings → Mirroring: AirPlay receiver toggle (sends `mirror airplay_enable/disable`, follows `state.mirroring`), "Mirroring from <client>" line, how-to and the DRM-black note in the footer. Android Settings tab: AirPlay switch, DRM note, and a guided "Mirror this phone" flow (Developer options -> Wireless debugging -> pairing port and code -> Pair -> Start/Stop via `mirror android_pair/android_start/android_stop`). Both build; the DRM documentation box is ticked (text is in both apps and the user guide). The toggle `[fake]` box is not ticked: it was not driven against the fake hub, and the Android flow is `[phone]`.

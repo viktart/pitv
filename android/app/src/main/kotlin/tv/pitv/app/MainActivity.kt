@@ -88,6 +88,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         runCatching { http()?.revoke(id); devices.value = devices.value.filter { it.id != id } }.onFailure { error.value = describe(it) }
     }
 
+    val mirroring = MutableStateFlow<tv.pitv.core.MirroringState?>(null)
+    var mirrorStep by mutableStateOf(0)
+
+    fun mirror(op: String, host: String? = null, port: Int? = null, code: String? = null) {
+        cmd("mirror", buildJsonObject { put("op", op); host?.let { put("host", it) }; port?.let { put("port", it) }; code?.let { put("code", it) } })
+    }
+
     fun queueRemove(id: String) { cmd("queue", buildJsonObject { put("op", "remove"); put("item_id", id) }) }
     fun queueClear() { cmd("queue", buildJsonObject { put("op", "clear") }) }
 
@@ -148,6 +155,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 c.events.collect { e ->
                     when (e) {
                         is tv.pitv.core.HubEvent.Playback -> { playbackStampMs = System.currentTimeMillis(); playback.value = e.state }
+                        is tv.pitv.core.HubEvent.Mirroring -> mirroring.value = e.state
                         is tv.pitv.core.HubEvent.AppsChanged, is tv.pitv.core.HubEvent.ActionsChanged -> refreshLists()
                         else -> Unit
                     }
@@ -155,7 +163,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             viewModelScope.launch {
                 c.state.collect {
-                    if (it is ConnectionState.Connected) { playback.value = it.hello.state.playback; refreshLists() }
+                    if (it is ConnectionState.Connected) { playback.value = it.hello.state.playback; mirroring.value = it.hello.state.mirroring; refreshLists() }
                     status.value = when (it) {
                         is ConnectionState.Connected -> "Connected to ${it.hello.hub.name}"
                         ConnectionState.Connecting -> "Connecting…"
@@ -359,6 +367,7 @@ fun SettingsTab(vm: AppModel) {
             if (!d.isSelf) TextButton({ vm.revoke(d.id) }) { Text("Revoke") }
         }
     }
+    MirroringSection(vm)
     TextButton({ vm.resetShareMode() }) { Text("Ask every time when sharing") }
     TextButton({ vm.forget() }) { Text("Forget this hub") }
 }
@@ -392,4 +401,38 @@ fun estimatePosition(reported: Double?, stampMs: Long, nowMs: Long, speed: Doubl
 fun formatTime(seconds: Double): String {
     val t = maxOf(0, seconds.toInt())
     return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t % 3600 / 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
+}
+
+@Composable
+fun MirroringSection(vm: AppModel) {
+    val mir by vm.mirroring.collectAsState()
+    var port by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    Text("Mirroring", style = MaterialTheme.typography.titleSmall)
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("AirPlay receiver", Modifier.weight(1f))
+        androidx.compose.material3.Switch(mir?.airplay?.enabled == true, { vm.mirror(if (it) "airplay_enable" else "airplay_disable") })
+    }
+    Text("Apps with copy protection (Netflix and similar) show black when mirrored.", style = MaterialTheme.typography.bodySmall)
+    Text("Mirror this phone (Android 11+)", style = MaterialTheme.typography.titleSmall)
+    when (vm.mirrorStep) {
+        0 -> {
+            Text("1. Settings → About phone → tap Build number 7 times to enable Developer options.\n2. Developer options → turn on Wireless debugging.")
+            Button({ vm.mirrorStep = 1 }) { Text("Next") }
+        }
+        1 -> {
+            Text("Wireless debugging → Pair device with pairing code. Enter the port and code it shows.")
+            OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Pairing port") }, singleLine = true)
+            OutlinedTextField(code, { code = it.filter(Char::isDigit) }, label = { Text("Pairing code") }, singleLine = true)
+            Button({ vm.mirror("android_pair", port = port.toIntOrNull(), code = code); vm.mirrorStep = 2 }) { Text("Pair") }
+        }
+        else -> {
+            Text(if (mir?.android?.active == true) "Mirroring to the TV." else "Paired. Start mirroring (the TV connects over Wi-Fi).")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ vm.mirror("android_start") }) { Text("Start") }
+                Button({ vm.mirror("android_stop") }) { Text("Stop") }
+                TextButton({ vm.mirrorStep = 0 }) { Text("Start over") }
+            }
+        }
+    }
 }

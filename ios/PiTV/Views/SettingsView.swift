@@ -32,6 +32,15 @@ struct SettingsView: View {
                         ForEach([PlayMode.auto, .now, .queue, .browser], id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                     }
                 }
+                Section {
+                    Toggle("AirPlay receiver", isOn: Binding(
+                        get: { model.hubState?.mirroring.airplay.enabled ?? false },
+                        set: { on in Task { _ = await model.sendCommand("mirror", .object(["op": .string(on ? "airplay_enable" : "airplay_disable")])) } }
+                    ))
+                    if let c = model.hubState?.mirroring.airplay.client, model.hubState?.mirroring.airplay.active == true { Text("Mirroring from \(c)").foregroundStyle(.secondary) }
+                } header: { Text("Mirroring") } footer: {
+                    Text("On your iPhone: Control Center → Screen Mirroring → Pi TV. Apps with copy protection (Netflix and similar) show black when mirrored.")
+                }
                 Section("TV and audio") {
                     ForEach(Array(sinks.enumerated()), id: \.offset) { _, s in
                         Button {
