@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from pitv_hub.app import HubContext
+from pitv_hub.backends.base import PlayerOptions
 from pitv_hub.services.mirror import MirrorSessionWatcher, parse_uxplay_line
 
 
@@ -29,3 +30,30 @@ async def test_connect_sets_state_and_toasts_disconnect_clears(hub: HubContext) 
     await w.on_line("connection closed")
     st = hub.state.snapshot().mirroring.airplay
     assert not st.active and st.client is None
+
+
+async def test_poll_runs_journalctl_with_cursor_and_feeds_lines(hub: HubContext) -> None:
+    from pitv_hub.backends.base import RunResult
+    from pitv_hub.backends.fake import FakeProcess
+
+    proc = hub.backends.process
+    assert isinstance(proc, FakeProcess)
+    w = MirrorSessionWatcher(hub)
+    proc.results[tuple(w.journal_argv("/tmp/c"))] = RunResult(0, "Client name: Pixel\nAccepted IPv4 client on socket 3\n")
+    await w.poll_once("/tmp/c")
+    assert hub.state.snapshot().mirroring.airplay.client == "Pixel"
+    argv = next(c for c in proc.calls if c[0] == "run")[1][0]
+    assert list(argv[:4]) == ["journalctl", "--user", "-u", "pitv-uxplay.service"] and "--cursor-file=/tmp/c" in argv
+
+
+async def test_disconnect_resumes_playback_only_if_we_paused_it(hub: HubContext) -> None:
+    from pitv_hub.api import models as m
+
+    await hub.backends.player.start("https://x.org/a", PlayerOptions())
+    hub.state.set_playback(m.PlaybackState(status="playing", paused=False))
+    w = MirrorSessionWatcher(hub)
+    await w.on_line("Accepted IPv4 client on socket 3")
+    assert ("command", ("set_property", "pause", True)) in hub.backends.player.calls  # type: ignore[attr-defined]
+    hub.state.set_playback(m.PlaybackState(status="playing", paused=True))
+    await w.on_line("connection closed")
+    assert ("command", ("set_property", "pause", False)) in hub.backends.player.calls  # type: ignore[attr-defined]

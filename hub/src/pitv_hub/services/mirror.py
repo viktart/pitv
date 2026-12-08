@@ -6,6 +6,8 @@ hub never rewrites the user's YAML). The paired Android serial persists there to
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -144,14 +146,19 @@ class MirrorSessionWatcher:
         elif kind == "disconnect" and self.active:
             self.active = False
             self.client = None
-            self._paused_by_us = False
+            if self._paused_by_us:
+                self._paused_by_us = False
+                if self.hub.state.snapshot().playback.paused:
+                    with contextlib.suppress(RuntimeError):
+                        await self.hub.backends.player.command("set_property", "pause", False)
         await self._publish()
 
     async def _on_connect(self) -> None:
         pb = self.hub.state.snapshot().playback
         if pb.status == "playing" and not pb.paused:
-            await self.hub.backends.player.command("set_property", "pause", True)
-            self._paused_by_us = True
+            with contextlib.suppress(RuntimeError):
+                await self.hub.backends.player.command("set_property", "pause", True)
+                self._paused_by_us = True
         who = self.client or "a device"
         await self.hub.backends.overlay.toast(f"Mirroring from {who}")
 
@@ -160,3 +167,24 @@ class MirrorSessionWatcher:
         self.hub.state.set_mirroring(
             cur.model_copy(update={"airplay": cur.airplay.model_copy(update={"active": self.active, "client": self.client})})
         )
+
+    # Polling the journal with a cursor file is cheap (one short process every POLL_S, only while AirPlay is on)
+    # and needs no streaming API from the process backend.
+    POLL_S = 2.0
+
+    def journal_argv(self, cursor_file: str) -> list[str]:
+        return ["journalctl", "--user", "-u", "pitv-uxplay.service", "-o", "cat", "--no-pager", f"--cursor-file={cursor_file}"]
+
+    async def poll_once(self, cursor_file: str) -> None:
+        r = await self.hub.backends.process.run(self.journal_argv(cursor_file), timeout=5, max_output=65536)
+        for line in r.output.splitlines():
+            await self.on_line(line)
+
+    async def run(self) -> None:
+        cursor = str(self.hub.config.state_dir / "uxplay.cursor")
+        while True:
+            try:
+                await self.poll_once(cursor)
+            except Exception as exc:  # never let journal trouble stop the hub
+                log.debug("uxplay journal poll failed: %s", exc)
+            await asyncio.sleep(self.POLL_S)

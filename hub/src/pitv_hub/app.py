@@ -28,7 +28,7 @@ from .services.audio import AudioService
 from .services.events import EventBus, SessionQueue, StateStore
 from .services.input import InputService
 from .services.launcher import LauncherSupervisor
-from .services.mirror import MirrorService
+from .services.mirror import MirrorService, MirrorSessionWatcher
 from .services.pairing import AdminToken, DeviceStore, PairingService
 from .services.playback import PlaybackService
 from .services.windows import WindowService
@@ -113,6 +113,7 @@ class HubContext:
     actions_service: ActionService | None = None
     mirror_service: MirrorService | None = None
     launcher_supervisor: LauncherSupervisor | None = None
+    mirror_watcher: MirrorSessionWatcher | None = None
     windows_service: WindowService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
     background: list[asyncio.Task[None]] = field(default_factory=list)
@@ -153,6 +154,9 @@ class HubContext:
         self.background.append(asyncio.create_task(self.metrics.summary_loop(), name="metrics-summary"))
         if self.input is not None:
             self.input.start()
+        if not self.fake and self.mirror_service is not None:
+            self.mirror_watcher = MirrorSessionWatcher(self)
+            self.background.append(asyncio.create_task(self.mirror_watcher.run(), name="uxplay-watch"))
         if not self.fake and self.config.bundle.config.launcher.backend == "flex-launcher":
             self._start_launcher()
         if self.windows_service is not None:
