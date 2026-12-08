@@ -15,8 +15,11 @@ object ShareUrl {
 
 sealed interface ShareOutcome {
     data class Sent(val response: PlayResponse) : ShareOutcome
+
     data object NeedsRepair : ShareOutcome
+
     data object Unreachable : ShareOutcome
+
     data class Rejected(val message: String) : ShareOutcome
 }
 
@@ -44,7 +47,10 @@ class ShareService(
             } catch (e: HubClientException) {
                 return if (e.body.code == "unauthorized" || e.body.code == "http_401") ShareOutcome.NeedsRepair else ShareOutcome.Rejected(e.body.message)
             } catch (e: Exception) {
-                if (!resolved && resolve != null) { resolved = true; resolve()?.let { target = it } }
+                if (!resolved && resolve != null) {
+                    resolved = true
+                    resolve()?.let { target = it }
+                }
                 if (now() >= deadline) return ShareOutcome.Unreachable
                 delay(retryDelayMs)
             }

@@ -6,16 +6,21 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
 /** Shared JSON config: unknown fields are ignored (forward compatible), nulls are omitted. */
-val PitvJson = Json {
-    ignoreUnknownKeys = true
-    explicitNulls = false
-    encodeDefaults = true
-}
+val PitvJson =
+    Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        encodeDefaults = true
+    }
 
 @Serializable
 data class HubInfo(
-    val id: String, val name: String, val api: Int, val version: String,
-    @SerialName("min_client_api") val minClientApi: Int, val tls: Boolean,
+    val id: String,
+    val name: String,
+    val api: Int,
+    val version: String,
+    @SerialName("min_client_api") val minClientApi: Int,
+    val tls: Boolean,
 )
 
 @Serializable
@@ -36,17 +41,31 @@ data class PairStartResponse(
 )
 
 @Serializable
-data class PairConfirmRequest(@SerialName("pairing_id") val pairingId: String, val code: String)
+data class PairConfirmRequest(
+    @SerialName("pairing_id") val pairingId: String,
+    val code: String,
+)
 
 @Serializable
-data class PairConfirmResponse(@SerialName("device_id") val deviceId: String, val token: String, val hub: HubRef)
+data class PairConfirmResponse(
+    @SerialName("device_id") val deviceId: String,
+    val token: String,
+    val hub: HubRef,
+)
 
 @Serializable
 enum class PlayMode {
-    @SerialName("auto") Auto,
-    @SerialName("now") Now,
-    @SerialName("queue") Queue,
-    @SerialName("browser") Browser,
+    @SerialName("auto")
+    Auto,
+
+    @SerialName("now")
+    Now,
+
+    @SerialName("queue")
+    Queue,
+
+    @SerialName("browser")
+    Browser,
 }
 
 @Serializable
@@ -73,7 +92,12 @@ data class AppsResponse(val apps: List<AppTile>)
 
 @Serializable
 data class QuickAction(
-    val id: String, val title: String, val icon: String, val confirm: Boolean, val output: String, val group: String? = null,
+    val id: String,
+    val title: String,
+    val icon: String,
+    val confirm: Boolean,
+    val output: String,
+    val group: String? = null,
 )
 
 @Serializable
@@ -81,7 +105,9 @@ data class ActionsResponse(val actions: List<QuickAction>)
 
 @Serializable
 data class PairedDevice(
-    val id: String, val name: String, val platform: String,
+    val id: String,
+    val name: String,
+    val platform: String,
     @SerialName("paired_at") val pairedAt: Long,
     @SerialName("last_seen") val lastSeen: Long? = null,
     @SerialName("is_self") val isSelf: Boolean,
@@ -104,10 +130,26 @@ data class SystemStatus(
     val versions: Versions? = null,
     val display: Display? = null,
 ) {
-    @Serializable data class Wifi(val ssid: String? = null, @SerialName("signal_dbm") val signalDbm: Int? = null)
-    @Serializable data class Mem(@SerialName("total_mb") val totalMb: Int, @SerialName("used_mb") val usedMb: Int)
-    @Serializable data class Disk(@SerialName("free_gb") val freeGb: Double)
-    @Serializable data class Versions(val mpv: String? = null, @SerialName("yt_dlp") val ytDlp: String? = null, val deno: String? = null)
+    @Serializable data class Wifi(
+        val ssid: String? = null,
+        @SerialName("signal_dbm") val signalDbm: Int? = null,
+    )
+
+    @Serializable data class Mem(
+        @SerialName("total_mb") val totalMb: Int,
+        @SerialName("used_mb") val usedMb: Int,
+    )
+
+    @Serializable data class Disk(
+        @SerialName("free_gb") val freeGb: Double,
+    )
+
+    @Serializable data class Versions(
+        val mpv: String? = null,
+        @SerialName("yt_dlp") val ytDlp: String? = null,
+        val deno: String? = null,
+    )
+
     @Serializable data class Display(val mode: String? = null)
 }
 
@@ -120,11 +162,18 @@ data class ApiErrorEnvelope(val error: ApiErrorBody)
 // ---- state (hello snapshot and events)
 
 @Serializable
-data class Foreground(val app: String, @SerialName("app_id") val appId: String)
+data class Foreground(
+    val app: String,
+    @SerialName("app_id") val appId: String,
+)
 
 @Serializable
 data class PlaybackItem(
-    val id: String, val url: String, val title: String? = null, val thumbnail: String? = null, val source: String? = null,
+    val id: String,
+    val url: String,
+    val title: String? = null,
+    val thumbnail: String? = null,
+    val source: String? = null,
 )
 
 @Serializable
@@ -160,6 +209,7 @@ data class TvState(
 @Serializable
 data class MirroringState(val airplay: Airplay, val android: Android) {
     @Serializable data class Airplay(val enabled: Boolean, val active: Boolean, val client: String? = null)
+
     @Serializable data class Android(val active: Boolean, val device: String? = null)
 }
 

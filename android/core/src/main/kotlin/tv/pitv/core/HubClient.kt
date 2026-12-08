@@ -1,6 +1,5 @@
 package tv.pitv.core
 
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,28 +15,39 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface ConnectionState {
     data object Disconnected : ConnectionState
+
     data object Connecting : ConnectionState
+
     data class Connected(val hello: Hello) : ConnectionState
+
     data object Unauthorized : ConnectionState
 }
 
 class HubClientException(val body: ApiErrorBody) : Exception(body.message)
+
 class AckTimeoutException : Exception("The TV did not answer in time")
 
 /** One open WebSocket. Frames arrive on [incoming]; the channel closes when the socket does. */
 interface HubConnection {
     val incoming: Channel<String>
+
     /** Null while open; 401 = token rejected; other value = HTTP status or -1 for a network failure. */
     val failureCode: Int?
+
     fun send(text: String): Boolean
+
     fun close()
 }
 
 fun interface HubTransport {
-    suspend fun connect(url: String, token: String): HubConnection
+    suspend fun connect(
+        url: String,
+        token: String,
+    ): HubConnection
 }
 
 data class ClientTiming(
@@ -63,14 +73,23 @@ class HubClient(
     val events: SharedFlow<HubEvent> = _events.asSharedFlow()
 
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<Ack>>()
+
     @Volatile private var nextId = 1
+
     @Volatile private var conn: HubConnection? = null
     private var loop: Job? = null
     private var jobs = mutableListOf<Job>()
-    private var pdx = 0.0; private var pdy = 0.0; private var sdx = 0.0; private var sdy = 0.0
+    private var pdx = 0.0
+    private var pdy = 0.0
+    private var sdx = 0.0
+    private var sdy = 0.0
     private val lock = Any()
-    @Volatile var pointerFramesSent = 0; private set
-    @Volatile var pointerEventsReceived = 0; private set
+
+    @Volatile var pointerFramesSent = 0
+        private set
+
+    @Volatile var pointerEventsReceived = 0
+        private set
 
     fun start() {
         if (loop?.isActive == true) return
@@ -78,9 +97,12 @@ class HubClient(
     }
 
     fun stop() {
-        loop?.cancel(); loop = null
-        conn?.close(); conn = null
-        jobs.forEach { it.cancel() }; jobs.clear()
+        loop?.cancel()
+        loop = null
+        conn?.close()
+        conn = null
+        jobs.forEach { it.cancel() }
+        jobs.clear()
         failPending(Exception("stopped"))
         _state.value = ConnectionState.Disconnected
     }
@@ -94,10 +116,14 @@ class HubClient(
             if (c != null) {
                 conn = c
                 sawHello = read(c)
-                jobs.forEach { it.cancel() }; jobs.clear()
+                jobs.forEach { it.cancel() }
+                jobs.clear()
                 conn = null
                 failPending(Exception("connection lost"))
-                if (c.failureCode == 401) { _state.value = ConnectionState.Unauthorized; return }
+                if (c.failureCode == 401) {
+                    _state.value = ConnectionState.Unauthorized
+                    return
+                }
             }
             _state.value = ConnectionState.Disconnected
             if (sawHello) wait = timing.backoffStartMs
@@ -114,10 +140,16 @@ class HubClient(
                 is ServerMessage.HelloMsg -> {
                     hello = true
                     _state.value = ConnectionState.Connected(msg.value)
-                    startPing(c); startPointer(c)
+                    startPing(c)
+                    startPointer(c)
                 }
                 is ServerMessage.Event -> {
-                    if (msg.event is HubEvent.DeviceRevoked) { _events.emit(msg.event); _state.value = ConnectionState.Unauthorized; c.close(); return hello }
+                    if (msg.event is HubEvent.DeviceRevoked) {
+                        _events.emit(msg.event)
+                        _state.value = ConnectionState.Unauthorized
+                        c.close()
+                        return hello
+                    }
                     _events.emit(msg.event)
                 }
                 is ServerMessage.AckMsg -> pending.remove(msg.value.id)?.complete(msg.value)
@@ -132,38 +164,93 @@ class HubClient(
     }
 
     /** Sends a command and returns its ack. Throws [HubClientException] for an error ack, [AckTimeoutException] on timeout. */
-    suspend fun send(name: String, args: JsonObject = JsonObject(emptyMap())): Ack {
+    suspend fun send(
+        name: String,
+        args: JsonObject = JsonObject(emptyMap()),
+    ): Ack {
         val c = conn ?: throw Exception("Not connected")
         val id = nextId++
         val d = CompletableDeferred<Ack>()
         pending[id] = d
-        if (!c.send(ClientMessage.Cmd(id, name, args).toJson())) { pending.remove(id); throw Exception("Not connected") }
+        if (!c.send(ClientMessage.Cmd(id, name, args).toJson())) {
+            pending.remove(id)
+            throw Exception("Not connected")
+        }
         val ack = withTimeoutOrNull(timing.ackTimeoutMs) { d.await() }
-        if (ack == null) { pending.remove(id); throw AckTimeoutException() }
+        if (ack == null) {
+            pending.remove(id)
+            throw AckTimeoutException()
+        }
         if (!ack.ok) throw HubClientException(ack.error ?: ApiErrorBody("error", "Command failed"))
         return ack
     }
 
     // ---- pointer coalescing
 
-    fun movePointer(dx: Double, dy: Double) = synchronized(lock) { pdx += dx; pdy += dy; pointerEventsReceived++ }
-    fun scrollPointer(dx: Double, dy: Double) = synchronized(lock) { sdx += dx; sdy += dy; pointerEventsReceived++ }
-    fun button(b: MouseButton, a: ButtonAction) { flushPointer(); conn?.send(ClientMessage.Button(b, a).toJson()) }
+    fun movePointer(
+        dx: Double,
+        dy: Double,
+    ) = synchronized(lock) {
+        pdx += dx
+        pdy += dy
+        pointerEventsReceived++
+    }
+
+    fun scrollPointer(
+        dx: Double,
+        dy: Double,
+    ) = synchronized(lock) {
+        sdx += dx
+        sdy += dy
+        pointerEventsReceived++
+    }
+
+    fun button(
+        b: MouseButton,
+        a: ButtonAction,
+    ) {
+        flushPointer()
+        conn?.send(ClientMessage.Button(b, a).toJson())
+    }
 
     private fun flushPointer() {
         val c = conn ?: return
-        val (mx, my, sx, sy) = synchronized(lock) {
-            val r = listOf(pdx, pdy, sdx, sdy); pdx = 0.0; pdy = 0.0; sdx = 0.0; sdy = 0.0; r
+        val (mx, my, sx, sy) =
+            synchronized(lock) {
+                val r = listOf(pdx, pdy, sdx, sdy)
+                pdx = 0.0
+                pdy = 0.0
+                sdx = 0.0
+                sdy = 0.0
+                r
+            }
+        if (mx != 0.0 || my != 0.0) {
+            c.send(ClientMessage.Move(mx, my).toJson())
+            pointerFramesSent++
         }
-        if (mx != 0.0 || my != 0.0) { c.send(ClientMessage.Move(mx, my).toJson()); pointerFramesSent++ }
-        if (sx != 0.0 || sy != 0.0) { c.send(ClientMessage.Scroll(sx, sy).toJson()); pointerFramesSent++ }
+        if (sx != 0.0 || sy != 0.0) {
+            c.send(ClientMessage.Scroll(sx, sy).toJson())
+            pointerFramesSent++
+        }
     }
 
     private fun startPointer(c: HubConnection) {
-        jobs += scope.launch { while (isActive) { delay(timing.pointerFlushMs); if (conn === c) flushPointer() } }
+        jobs +=
+            scope.launch {
+                while (isActive) {
+                    delay(timing.pointerFlushMs)
+                    if (conn === c) flushPointer()
+                }
+            }
     }
 
     private fun startPing(c: HubConnection) {
-        jobs += scope.launch { while (isActive) { delay(timing.pingIntervalMs); c.send(ClientMessage.Ping(nowMs()).toJson()) } }
+        jobs +=
+            scope.launch {
+                while (isActive) {
+                    delay(timing.pingIntervalMs)
+                    c.send(ClientMessage.Ping(nowMs()).toJson())
+                }
+            }
     }
 }

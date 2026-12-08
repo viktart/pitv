@@ -1,0 +1,6 @@
+root = true
+[*.{kt,kts}]
+max_line_length = 160
+ktlint_standard_function-naming = disabled
+ktlint_standard_no-wildcard-imports = enabled
+ktlint_standard_property-naming = disabled

@@ -1,24 +1,25 @@
 package tv.pitv.core
 
-import java.io.File
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class FixtureTest {
     private val dir = File("../../protocol/fixtures").canonicalFile
     private val index = Json.parseToJsonElement(File(dir, "index.json").readText()).jsonObject["fixtures"]!!.jsonObject
 
-    private fun strip(e: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement = when (e) {
-        is JsonObject -> JsonObject(e.filterValues { it !is JsonNull }.mapValues { strip(it.value) })
-        is kotlinx.serialization.json.JsonArray -> kotlinx.serialization.json.JsonArray(e.map { strip(it) })
-        else -> e
-    }
+    private fun strip(e: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
+        when (e) {
+            is JsonObject -> JsonObject(e.filterValues { it !is JsonNull }.mapValues { strip(it.value) })
+            is kotlinx.serialization.json.JsonArray -> kotlinx.serialization.json.JsonArray(e.map { strip(it) })
+            else -> e
+        }
 
     @Test fun everyFixtureDecodesByKind() {
         assertEquals(dir.listFiles { f -> f.name.endsWith(".json") && f.name != "index.json" }!!.size, index.size)
@@ -26,6 +27,7 @@ class FixtureTest {
             val text = File(dir, file).readText()
             val kind = meta.jsonObject["kind"]!!.jsonPrimitive.content
             val lenient = file.contains("unknown_fields")
+
             fun <T> roundTrip(s: kotlinx.serialization.KSerializer<T>) {
                 val v = PitvJson.decodeFromString(s, text)
                 if (!lenient) {
@@ -65,6 +67,7 @@ class FixtureTest {
 
     private fun clientFrom(o: JsonObject): ClientMessage {
         fun s(k: String) = o[k]!!.jsonPrimitive.content
+
         fun d(k: String) = o[k]!!.jsonPrimitive.content.toDouble()
         return when (s("t")) {
             "ping" -> ClientMessage.Ping(s("ts").toLong())
