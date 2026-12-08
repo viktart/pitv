@@ -14,6 +14,7 @@ data class SavedHub(val id: String, val name: String, val host: String, val port
 
 /** Hub list in SharedPreferences; the token is AES-GCM encrypted with an Android Keystore key (never plaintext on disk). */
 class SecureStore(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("pitv", Context.MODE_PRIVATE)
 
     private fun key(): SecretKey {
@@ -41,7 +42,25 @@ class SecureStore(context: Context) {
         }.getOrNull()
     }
 
-    fun saveHub(h: SavedHub) { prefs.edit().putString("hub", "${h.id}|${h.name}|${h.host}|${h.port}").apply() }
+    fun saveHub(h: SavedHub) {
+        prefs.edit().putString("hub", "${h.id}|${h.name}|${h.host}|${h.port}").apply()
+        publishShareShortcut(h)
+    }
+
+    /** Direct-share row entry for the last used hub (E11-S04). */
+    private fun publishShareShortcut(h: SavedHub) {
+        runCatching {
+            val ctx = appContext
+            val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, "hub-${h.id}")
+                .setShortLabel(h.name)
+                .setLongLabel("Send to ${h.name}")
+                .setCategories(setOf("tv.pitv.app.category.SEND_TO_HUB"))
+                .setIntent(android.content.Intent(android.content.Intent.ACTION_SEND).setClassName(ctx, "tv.pitv.app.ShareActivity").setType("text/plain"))
+                .setLongLived(true)
+                .build()
+            androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(ctx, shortcut)
+        }
+    }
 
     fun hub(): SavedHub? = prefs.getString("hub", null)?.split("|")?.takeIf { it.size == 4 }?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765) }
 
