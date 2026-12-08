@@ -64,6 +64,12 @@ targets:
         CFBundleDisplayName: Send to Pi TV
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: Pi TV sends the link you share to your TV on the local network.
+        NSBonjourServices: [_pitv._tcp]
+        PiTVAppGroup: group.$(PITV_BUNDLE_PREFIX)
+        PiTVKeychainGroup: $(AppIdentifierPrefix)$(PITV_BUNDLE_PREFIX).shared
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController

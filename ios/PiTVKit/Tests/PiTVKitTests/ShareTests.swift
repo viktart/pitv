@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+@testable import PiTVKit
+
+@Test(arguments: [
+    ("https://youtu.be/dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ"),
+    ("Watch this: https://youtu.be/abc?t=5 wow", "https://youtu.be/abc?t=5"),
+    ("(https://example.com/a.mp4).", "https://example.com/a.mp4"),
+    ("see HTTP://Example.com/x\nand https://other.org", "HTTP://Example.com/x"),
+])
+func extractsFirstURL(_ text: String, _ expected: String) {
+    #expect(ShareURL.extract(from: text)?.absoluteString == expected)
+}
+
+@Test(arguments: ["", "no link here", "ftp://x.org/a", "youtu.be/abc", "http://"])
+func rejectsTextWithoutURL(_ text: String) { #expect(ShareURL.extract(from: text) == nil) }
+
+private let hub = HubRecord(id: "h", name: "Pi TV", host: "pitv.local")
+
+private func store(token: String? = "tok") -> InMemoryTokenStore {
+    let s = InMemoryTokenStore(); if let token { try? s.saveToken(token, hubId: "h") }; return s
+}
+
+private func response(_ code: Int, _ body: String, _ req: URLRequest) -> (Data, HTTPURLResponse) {
+    (Data(body.utf8), HTTPURLResponse(url: req.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
+}
+
+@Test func postsPlayWithBearerAndShareSource() async {
+    let seen = LockedBox<URLRequest?>(nil)
+    let svc = ShareService(tokens: store()) { req in
+        seen.value = req
+        return response(202, #"{"result":"starting","item_id":"q_1","normalized_url":"https://www.youtube.com/watch?v=x"}"#, req)
+    }
+    let out = await svc.send(url: URL(string: "https://youtu.be/x")!, mode: .queue, to: hub)
+    guard case .sent(let r) = out else { Issue.record("expected sent"); return }
+    #expect(r.result == "starting")
+    #expect(seen.value?.url?.path == "/api/v1/play")
+    #expect(seen.value?.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
+    let body = String(decoding: seen.value?.httpBody ?? Data(), as: UTF8.self)
+    #expect(body.contains(#""source":"share-ios""#) && body.contains(#""mode":"queue""#))
+}
+
+@Test func missingTokenOr401MeansRepair() async {
+    let url = URL(string: "https://youtu.be/x")!
+    #expect(await ShareService(tokens: store(token: nil)).send(url: url, mode: .auto, to: hub) == .needsRepair)
+    let svc = ShareService(tokens: store()) { req in response(401, #"{"error":{"code":"unauthorized","message":"no"}}"#, req) }
+    #expect(await svc.send(url: url, mode: .auto, to: hub) == .needsRepair)
+}
+
+@Test func hubRejectionIsReportedWithoutRetry() async {
+    let calls = LockedBox(0)
+    let svc = ShareService(tokens: store()) { req in
+        calls.value += 1
+        return response(422, #"{"error":{"code":"unsupported_url","message":"This link cannot be played"}}"#, req)
+    }
+    #expect(await svc.send(url: URL(string: "https://x.org")!, mode: .now, to: hub) == .rejected("This link cannot be played"))
+    #expect(calls.value == 1)
+}
+
+@Test func unreachableHubRetriesThenReResolvesOnceThenSucceeds() async {
+    let hosts = LockedBox<[String]>([])
+    let svc = ShareService(tokens: store(), fetch: { req in
+        hosts.value.append(req.url!.host!)
+        if req.url!.host == "pitv.local" { throw URLError(.cannotFindHost) }
+        return response(202, #"{"result":"starting"}"#, req)
+    }, budget: .seconds(2), retryDelay: .milliseconds(5))
+    let out = await svc.send(url: URL(string: "https://youtu.be/x")!, mode: .auto, to: hub) { HubRecord(id: "h", name: "Pi TV", host: "192.168.1.9") }
+    if case .sent = out {} else { Issue.record("expected sent, got \(out)") }
+    #expect(hosts.value == ["pitv.local", "192.168.1.9"])
+}
+
+@Test func givesUpAfterTheBudget() async {
+    let svc = ShareService(tokens: store(), fetch: { _ in throw URLError(.timedOut) }, budget: .milliseconds(60), retryDelay: .milliseconds(10))
+    #expect(await svc.send(url: URL(string: "https://youtu.be/x")!, mode: .auto, to: hub) == .unreachable)
+}

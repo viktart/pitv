@@ -1,6 +1,6 @@
 # E11 — Share to TV
 
-**Milestone:** M2 · **Depends on:** E09-S04 (hub client), E09-S07 (shared secure store), E04-S05 (play endpoint) · **Status:** Todo
+**Milestone:** M2 · **Depends on:** E09-S04 (hub client), E09-S07 (shared secure store), E04-S05 (play endpoint) · **Status:** Awaiting verification (iOS code done; Android and all `[phone]` checks pending)
 **Requirements:** FR-SHARE-01…04, FR-PLAY-09, NFR-REL-02
 
 ## Goal
@@ -58,3 +58,7 @@ Acceptance criteria:
 ## Implementation notes
 
 _(append here)_
+
+- **2026-12-08 · E11-S02 iOS (code, unverified on a phone).** `PiTVKit/Share/ShareService.swift` (`ShareURL.extract`, `ShareService.send` with 10 s retry budget, one mDNS re-resolve hook, 401 -> re-pair, hub rejection without retry) with 7 tests, and the `PiTVShare` SwiftUI sheet (hub name/picker, Play now / Add to queue / Open in browser, "Always use this" one-tap mode, auto-dismiss 0.7 s after success). The extension Info.plist has its own `NSLocalNetworkUsageDescription`/`NSBonjourServices`, the App Group and the Keychain group. Builds with zero warnings; `swift test` 34 tests pass.
+  - Every acceptance criterion in this epic is `[phone]`, so none is ticked. Owner steps: set `ios/Config/Signing.xcconfig`, install on the iPhone, share from Brave/Safari/Chrome/YouTube (`testing.md` §5.3), and record in ADR-006 what each app hands over (S01 spike) and whether the extension triggers its own Local Network prompt.
+  - Not started: Android `ShareActivity` and sharing shortcut (needs the Android toolchain).

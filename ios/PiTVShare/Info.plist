@@ -20,6 +20,15 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_pitv._tcp</string>
+	</array>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
@@ -37,5 +46,11 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Pi TV sends the link you share to your TV on the local network.</string>
+	<key>PiTVAppGroup</key>
+	<string>group.$(PITV_BUNDLE_PREFIX)</string>
+	<key>PiTVKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(PITV_BUNDLE_PREFIX).shared</string>
 </dict>
 </plist>

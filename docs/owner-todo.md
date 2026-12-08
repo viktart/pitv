@@ -31,3 +31,9 @@ Claude Code adds items here while working autonomously and leaves them for when 
 
 - [ ] Android: no `gradle`/Android SDK found on this Mac. Install Android Studio (or a JDK 17 + Gradle + SDK) before E09-S02 can start. Java is present (`/usr/bin/java`).
 - [ ] iOS: `xcodegen` and Xcode are installed; signing team/bundle id still need `ios/Config/Signing.xcconfig` (copy from `Signing.example.xcconfig` once it exists).
+
+## iPhone verification (when you have the phone)
+
+1. `cp ios/Config/Signing.example.xcconfig ios/Config/Signing.xcconfig`, fill in team and bundle prefix, `cd ios && xcodegen generate`, open `PiTV.xcodeproj`, run on the iPhone.
+2. Start `tools/run-fake-hub.sh`; the hub should appear under "Pi TV on your network" (grant Local Network). Pair with the code from the hub terminal.
+3. Check Remote, Trackpad, Apps, Actions against the fake hub (`E10`); then share a YouTube link from Brave/Safari (`E11`, `testing.md` §5.3).
