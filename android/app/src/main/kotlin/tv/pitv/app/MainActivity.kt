@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +51,29 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val error = MutableStateFlow<String?>(null)
     private val _pairingId = MutableStateFlow<String?>(null)
     val pairingId: StateFlow<String?> = _pairingId
+    val apps = MutableStateFlow<List<tv.pitv.core.AppTile>>(emptyList())
+    val actions = MutableStateFlow<List<tv.pitv.core.QuickAction>>(emptyList())
+    val playback = MutableStateFlow<tv.pitv.core.PlaybackState?>(null)
+
+    private fun http(): HubHttp? = hub.value?.let { h -> store.token(h.id)?.let { HubHttp("http://${h.host}:${h.port}", it) } }
+
+    fun refreshLists() = viewModelScope.launch {
+        val h = http() ?: return@launch
+        runCatching { apps.value = h.apps(); actions.value = h.actions() }.onFailure { error.value = describe(it) }
+    }
+
+    fun launch(id: String) { cmd("launch", buildJsonObject { put("app", id) }) }
+    fun runAction(a: tv.pitv.core.QuickAction) { cmd("action", buildJsonObject { put("id", a.id); if (a.confirm) put("confirm", true) }) }
+    fun playback(op: String) { cmd("playback", buildJsonObject { put("op", op) }) }
+    fun volume(op: String, value: Int? = null) { cmd("volume", buildJsonObject { put("op", op); value?.let { put("value", it) } }) }
+    fun playUrl(url: String) = viewModelScope.launch {
+        runCatching { http()?.play(tv.pitv.core.PlayRequest(url = url, mode = tv.pitv.core.PlayMode.Auto, source = "app-android")) }.onFailure { error.value = describe(it) }
+    }
+
+    private fun cmd(name: String, args: kotlinx.serialization.json.JsonObject) {
+        viewModelScope.launch { runCatching { client?.send(name, args) }.onFailure { error.value = describe(it) } }
+    }
+
     val found = MutableStateFlow<List<FoundHub>>(emptyList())
     private var client: HubClient? = null
 
@@ -91,7 +116,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         client = HubClient(viewModelScope, OkHttpTransport(), "ws://${h.host}:${h.port}/api/v1/ws", token).also { c ->
             c.start()
             viewModelScope.launch {
+                c.events.collect { e ->
+                    when (e) {
+                        is tv.pitv.core.HubEvent.Playback -> playback.value = e.state
+                        is tv.pitv.core.HubEvent.AppsChanged, is tv.pitv.core.HubEvent.ActionsChanged -> refreshLists()
+                        else -> Unit
+                    }
+                }
+            }
+            viewModelScope.launch {
                 c.state.collect {
+                    if (it is ConnectionState.Connected) { playback.value = it.hello.state.playback; refreshLists() }
                     status.value = when (it) {
                         is ConnectionState.Connected -> "Connected to ${it.hello.hub.name}"
                         ConnectionState.Connecting -> "Connecting…"
@@ -147,21 +182,78 @@ fun PairScreen(vm: AppModel) {
 
 @Composable
 fun RemoteScreen(vm: AppModel) {
+    var tab by remember { mutableStateOf(0) }
     val status by vm.status.collectAsState()
+    val error by vm.error.collectAsState()
+    androidx.compose.material3.Scaffold(
+        bottomBar = {
+            androidx.compose.material3.NavigationBar {
+                listOf("Remote", "Apps", "Actions", "Settings").forEachIndexed { i, label ->
+                    NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {}, label = { Text(label) })
+                }
+            }
+        },
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(status, style = MaterialTheme.typography.titleMedium)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            when (tab) {
+                0 -> DPad(vm)
+                1 -> AppsList(vm)
+                2 -> ActionsList(vm)
+                else -> TextButton({ vm.forget() }) { Text("Forget this hub") }
+            }
+        }
+    }
+}
+
+@Composable
+fun DPad(vm: AppModel) {
+    val pb by vm.playback.collectAsState()
+    var url by remember { mutableStateOf("") }
     val btn = Modifier.heightIn(min = 56.dp)
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(status, style = MaterialTheme.typography.titleMedium)
-        Button({ vm.key("up") }, btn) { Text("Up") }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button({ vm.key("left") }, btn) { Text("Left") }
-            Button({ vm.key("enter") }, btn) { Text("OK") }
-            Button({ vm.key("right") }, btn) { Text("Right") }
-        }
-        Button({ vm.key("down") }, btn) { Text("Down") }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button({ vm.key("back") }, btn) { Text("Back") }
-            Button({ vm.key("home") }, btn) { Text("Home") }
-        }
-        TextButton({ vm.forget() }) { Text("Forget this hub") }
+    pb?.item?.let { Text(it.title ?: it.url, style = MaterialTheme.typography.bodyLarge) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ vm.playback("toggle") }, btn) { Text(if (pb?.paused == true) "Play" else "Pause") }
+        Button({ vm.volume("step", -5) }, btn) { Text("Vol -") }
+        Button({ vm.volume("step", 5) }, btn) { Text("Vol +") }
+        Button({ vm.volume("toggle_mute") }, btn) { Text("Mute") }
+    }
+    Button({ vm.key("up") }, btn) { Text("Up") }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button({ vm.key("left") }, btn) { Text("Left") }
+        Button({ vm.key("enter") }, btn) { Text("OK") }
+        Button({ vm.key("right") }, btn) { Text("Right") }
+    }
+    Button({ vm.key("down") }, btn) { Text("Down") }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button({ vm.key("back") }, btn) { Text("Back") }
+        Button({ vm.key("home") }, btn) { Text("Home") }
+    }
+    OutlinedTextField(url, { url = it }, label = { Text("Play a link on the TV") }, singleLine = true)
+    Button({ vm.playUrl(url.trim()); url = "" }, btn) { Text("Send") }
+}
+
+@Composable
+fun AppsList(vm: AppModel) {
+    val apps by vm.apps.collectAsState()
+    apps.forEach { a -> Button({ vm.launch(a.id) }, Modifier.heightIn(min = 56.dp).fillMaxWidth()) { Text(a.title + if (a.running) " (running)" else "") } }
+}
+
+@Composable
+fun ActionsList(vm: AppModel) {
+    val actions by vm.actions.collectAsState()
+    var pending by remember { mutableStateOf<tv.pitv.core.QuickAction?>(null) }
+    actions.forEach { a ->
+        Button({ if (a.confirm) pending = a else vm.runAction(a) }, Modifier.heightIn(min = 56.dp).fillMaxWidth()) { Text(a.title) }
+    }
+    pending?.let { a ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(a.title) },
+            text = { Text("Run this on the TV?") },
+            confirmButton = { TextButton({ vm.runAction(a); pending = null }) { Text("Run") } },
+            dismissButton = { TextButton({ pending = null }) { Text("Cancel") } },
+        )
     }
 }
