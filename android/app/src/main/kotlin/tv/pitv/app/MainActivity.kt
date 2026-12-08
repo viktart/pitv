@@ -71,6 +71,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun click(b: tv.pitv.core.MouseButton = tv.pitv.core.MouseButton.Left) { client?.button(b, tv.pitv.core.ButtonAction.Click) }
     fun typeText(text: String) { if (text.isNotEmpty()) cmd("text", buildJsonObject { put("text", text) }) }
 
+    val status2 = MutableStateFlow<tv.pitv.core.SystemStatus?>(null)
+    val devices = MutableStateFlow<List<tv.pitv.core.PairedDevice>>(emptyList())
+
+    fun loadSettings() = viewModelScope.launch {
+        val h = http() ?: return@launch
+        runCatching { status2.value = h.systemStatus(); devices.value = h.devices() }.onFailure { error.value = describe(it) }
+    }
+
+    fun revoke(id: String) = viewModelScope.launch {
+        runCatching { http()?.revoke(id); devices.value = devices.value.filter { it.id != id } }.onFailure { error.value = describe(it) }
+    }
+
+    fun queueRemove(id: String) { cmd("queue", buildJsonObject { put("op", "remove"); put("item_id", id) }) }
+    fun queueClear() { cmd("queue", buildJsonObject { put("op", "clear") }) }
+
     fun launch(id: String) { cmd("launch", buildJsonObject { put("app", id) }) }
     fun runAction(a: tv.pitv.core.QuickAction) { cmd("action", buildJsonObject { put("id", a.id); if (a.confirm) put("confirm", true) }) }
     fun playback(op: String) { cmd("playback", buildJsonObject { put("op", op) }) }
@@ -211,7 +226,7 @@ fun RemoteScreen(vm: AppModel) {
                 1 -> Trackpad(vm)
                 2 -> AppsList(vm)
                 3 -> ActionsList(vm)
-                else -> TextButton({ vm.forget() }) { Text("Forget this hub") }
+                else -> SettingsTab(vm)
             }
         }
     }
@@ -223,6 +238,16 @@ fun DPad(vm: AppModel) {
     var url by remember { mutableStateOf("") }
     val btn = Modifier.heightIn(min = 56.dp)
     pb?.item?.let { Text(it.title ?: it.url, style = MaterialTheme.typography.bodyLarge) }
+    pb?.queue?.takeIf { it.isNotEmpty() }?.let { q ->
+        Text("Up next (${q.size})", style = MaterialTheme.typography.titleSmall)
+        q.forEach { item ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(item.title ?: item.url, Modifier.weight(1f), maxLines = 1)
+                TextButton({ vm.queueRemove(item.id) }) { Text("Remove") }
+            }
+        }
+        TextButton({ vm.queueClear() }) { Text("Clear queue") }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ vm.playback("toggle") }, btn) { Text(if (pb?.paused == true) "Play" else "Pause") }
         Button({ vm.volume("step", -5) }, btn) { Text("Vol -") }
@@ -288,4 +313,25 @@ fun Trackpad(vm: AppModel) {
     }
     OutlinedTextField(text, { text = it }, label = { Text("Type on the TV") }, singleLine = true)
     Button({ vm.typeText(text); text = "" }, Modifier.heightIn(min = 48.dp)) { Text("Send text") }
+}
+
+@Composable
+fun SettingsTab(vm: AppModel) {
+    val st by vm.status2.collectAsState()
+    val devices by vm.devices.collectAsState()
+    LaunchedEffect(Unit) { vm.loadSettings() }
+    st?.let {
+        Text("Hub ${it.hubVersion}, up ${it.uptimeS / 3600} h")
+        it.cpuTempC?.let { t -> Text("CPU ${t.toInt()} °C") }
+        it.mem?.let { m -> Text("Memory ${m.usedMb} / ${m.totalMb} MB") }
+        it.versions?.ytDlp?.let { v -> Text("yt-dlp $v") }
+    }
+    Text("Paired devices", style = MaterialTheme.typography.titleSmall)
+    devices.forEach { d ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(d.name + if (d.isSelf) " (this phone)" else "", Modifier.weight(1f))
+            if (!d.isSelf) TextButton({ vm.revoke(d.id) }) { Text("Revoke") }
+        }
+    }
+    TextButton({ vm.forget() }) { Text("Forget this hub") }
 }
