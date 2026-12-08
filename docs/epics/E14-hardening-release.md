@@ -13,9 +13,9 @@ v1 is measurably fast and reliable, reviewed for security, removable, and docume
 
 Acceptance criteria:
 
-- [ ] Automated test enumerates every FastAPI route and asserts that each non-exempt route returns 401 without a token. `[fake]`
+- [x] Automated test enumerates every FastAPI route and asserts that each non-exempt route returns 401 without a token. `[fake]`
 - [ ] Source-IP filter, rate limits, lockout and revocation are covered by tests (re-run). `[fake]`
-- [ ] No subprocess call uses `shell=True` except the user-configured `shell:` actions (grep test). All subprocess argv are lists. `[fake]`
+- [x] No subprocess call uses `shell=True` except the user-configured `shell:` actions (grep test). All subprocess argv are lists. `[fake]`
 - [ ] Log redaction test passes. `devices.json` and `admin.token` have mode 0600 on the device. `[fake]`, `[device]`
 - [ ] Dependency audit (`pip-audit`; Swift packages in `Package.resolved`; Gradle dependencies via the version catalog and `./gradlew dependencyUpdates` or an equivalent check) with findings triaged in notes. `[fake]`
 - [ ] Network check: the hub sends nothing outbound except yt-dlp/mpv content fetches, oEmbed, SponsorBlock and update sources (NFR-PRIV-01). Checked by reviewing code paths and a 10-minute `ss`/`nethogs` capture. `[device]`
@@ -80,3 +80,5 @@ Acceptance criteria:
 ## Implementation notes
 
 _(append here)_
+
+- **2026-12-08 · E14-S01 (partial).** `hub/tests/test_security.py`: every `/api/` route except info/pair/ws returns 401 without or with a bad token for every method; no `shell=True`/`os.system` anywhere and `create_subprocess_shell` only in `process.py` (the user `shell:` action path); `devices.json` mode 0600. Rate limit/lockout/redaction tests already exist (`test_pairing`, `test_logging`) but the boxes stay open until re-run on the device. Dependency audit and the outbound-network review are not done.
