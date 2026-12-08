@@ -58,3 +58,13 @@ Not started (needs the Pi, a phone or a toolchain I don't have):
 
 - The emulator `Medium_Phone_API_37.0` crashes on startup on this Mac (log in `tmp/emu.log`), so the Android app has never run. A physical phone showed up in `adb devices`; I did not install anything on it.
 - To try the app: `tools/run-fake-hub.sh` in one terminal, then `cd android && ./gradlew :app:installDebug` (JAVA_HOME as above), open "Pi TV", pick the hub (or type this Mac's LAN IP), pair with the code printed by the fake hub.
+
+## Status snapshot 2 (2026-12-08, end of autonomous run)
+
+Verified on the Mac: hub 384 pytest tests, ruff, mypy --strict; `pi/tests/run.sh` 18 pass; PiTVKit 35 tests; iOS unit tests and 3 XCUITests against the fake hub (`tools/test-ui.sh`); Android `:core` JVM tests, ktlint, Android Lint, `:app:assembleDebug`.
+
+Left, and why it needs you or the Pi:
+- Every spike (E04-S01, E05-S01, E06-S01, E06-S07, E07-S02, E12-S01) and most of E13/E14: they measure or install things on the Pi.
+- All `[device]`, `[phone]` and `[manual]` checkboxes, the E14 sign-off, OQ-01..07 decisions.
+- Android app never ran (emulator crashes here; a phone is on adb but I did not touch it).
+- Small remaining code items: Android two-finger scroll, hub picker, sharing shortcut (E11-S04), Android UI/unit tests, iOS D-pad swipe mode, `pip-audit`, outbound-traffic review (E14-S01).
