@@ -269,6 +269,10 @@ class PlaybackService:
                 self._publish(droppable=not first)
         elif name == "duration":
             s.duration = float(value) if value is not None else None
+            if s.duration is not None and s.live:
+                # YouTube's separate audio+video streams report the duration after the first position: not live after all.
+                s.live = False
+                self._publish()
         elif name == "pause":
             s.paused = bool(value)
             self._publish()

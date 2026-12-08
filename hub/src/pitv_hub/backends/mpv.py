@@ -38,10 +38,23 @@ Spawner = Callable[[Sequence[str]], Awaitable[ProcHandle]]
 
 
 async def default_spawner(argv: Sequence[str]) -> ProcHandle:
+    """mpv runs with --no-terminal, so its messages go to ``<state>/mpv.log`` (rewritten per session) for diagnosing failed starts."""
+    from .. import paths
+
+    log_path = paths.state_dir() / "mpv.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    args = list(argv)
+    sep = args.index("--") if "--" in args else len(args)
+    args.insert(sep, f"--log-file={log_path}")
     proc = await asyncio.create_subprocess_exec(
-        *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
+        *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
     )  # fmt: skip
     return proc  # type: ignore[return-value]
+
+
+def _quote(value: str) -> str:
+    """mpv key-value lists split on commas; a value containing one uses the ``%<bytes>%value`` length prefix."""
+    return f"%{len(value.encode())}%{value}" if "," in value else value
 
 
 def exit_reason(code: int, stopping: bool) -> PlayerEnded:
@@ -102,7 +115,7 @@ class MpvBackend:
         if opts.ytdl_path:
             script_opts["ytdl_hook-ytdl_path"] = opts.ytdl_path
         if script_opts:
-            argv.append("--script-opts=" + ",".join(f"{k}={v}" for k, v in script_opts.items()))
+            argv.append("--script-opts=" + ",".join(f"{k}={_quote(v)}" for k, v in script_opts.items()))
         if opts.start:
             argv.append(f"--start={opts.start:g}")
         argv += list(opts.extra_args)

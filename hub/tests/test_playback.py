@@ -170,3 +170,17 @@ async def test_extraction_failure_updates_ytdlp_once_then_errors(rig: tuple[Live
     await _wait(lambda: _pb(live).status == "error")
     assert len([c for c in live.hub.backends.process.calls if c[0] == "run"]) == 1  # type: ignore[attr-defined]
     assert _pb(live).error is not None
+
+
+async def test_duration_arriving_after_the_first_position_clears_live(rig: tuple[Live, str]) -> None:
+    """Found on the Pi: mpv reported `duration` after the first `time-pos`, so every YouTube video stayed 'live'."""
+    live, _ = rig
+    await _cmd(live, "play", url=YT)
+    svc = live.hub.playback
+    assert svc is not None
+    await _wait(lambda: bool(svc._s.items))
+    svc._s.loaded, svc._s.duration, svc._s.live = False, None, False
+    svc._on_property("time-pos", 1.0)
+    assert svc._s.live is True
+    svc._on_property("duration", 600.0)
+    assert svc._s.live is False and svc._s.duration == 600.0
