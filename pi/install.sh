@@ -16,7 +16,7 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 . "${SCRIPT_DIR}/lib/common.sh"
 
 # Ordered list of steps. Later epics append here (mpv, launcher, overlay, ...).
-STEPS=(config packages uv deno ytdlp uinput session units display audio avahi brave mirroring streaming vacuumtube)
+STEPS=(config packages uv deno ytdlp uinput session units tls display audio avahi brave mirroring streaming vacuumtube)
 # Steps that call sudo (so we can ask for the password once, up front).
 SUDO_STEPS=(packages uinput display avahi brave vacuumtube)
 
@@ -232,6 +232,30 @@ step_audio() {
   mark_changed
   announce "set default sink to HDMI (id ${hdmi_id})"
   [ "${DRY_RUN}" = 1 ] || wpctl set-default "${hdmi_id}"
+}
+
+# Pre-generates the self-signed certificate (ECDSA P-256, 10 years) when hub.tls is true, so the first TLS start does not
+# have to. The hub creates the same files itself if they are missing. Idempotent: never replaces an existing pair.
+step_tls() {
+  local cfg="${HOME}/.config/pitv/config.yaml" cert="${PITV_STATE_DIR}/hub-cert.pem" key="${PITV_STATE_DIR}/hub-key.pem"
+  if [ "$(yaml_get "${cfg}" hub.tls)" != "true" ]; then
+    log "hub.tls is off; no certificate needed"
+    return 0
+  fi
+  if [ -f "${cert}" ] && [ -f "${key}" ]; then
+    log "certificate already present"
+    return 0
+  fi
+  if [ "${DRY_RUN}" = 1 ]; then
+    log "[dry-run] would generate ${cert}"
+    return 0
+  fi
+  have openssl || die "openssl is required for hub.tls"
+  mkdir -p "${PITV_STATE_DIR}"
+  ( umask 077 && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=pitv" \
+    -keyout "${key}" -out "${cert}" 2>/dev/null )
+  STEP_CHANGED=1
+  log "generated ${cert}"
 }
 
 step_avahi() {

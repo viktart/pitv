@@ -106,3 +106,5 @@ _(append here)_
 - **2026-12-08 · `pitvctl tls on|off|status`.** Comment-preserving edit of `hub.tls` (`tlsswitch.py`, 2 tests); documented with the re-pairing steps in the user guide. 397 hub tests pass. Not run on a Pi.
 
 - **2026-12-08 · ticked** E14-S01 source-IP/rate-limit/lockout/revocation tests (re-run, full hub suite 397 pass) and E14-S02 `/info` tls + fingerprint (verified live over HTTPS with the fake hub and by iOS/Kotlin live tests).
+
+- **2026-12-08 · installer `tls` step.** `pi/install.sh --only tls` pre-generates the ECDSA P-256 certificate (10 years, key 0600 via umask) in the state dir when `hub.tls` is true, never replacing an existing pair; the hub creates the same files itself if missing. Verified with `--dry-run` only (installer refuses real runs off the Pi); shellcheck clean, 18 installer tests pass. The E14-S02 certificate box stays open until run on the Pi.
