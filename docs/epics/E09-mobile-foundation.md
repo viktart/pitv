@@ -173,3 +173,5 @@ Acceptance criteria:
 - **2026-12-08 · Android discovery + lint.** `Discovery.kt`: `NsdManager` discovery of `_pitv._tcp` (TXT `id`), multicast lock held only while collected, hubs listed on the pairing screen (uses the deprecated-but-universal `resolveService`; `registerServiceInfoCallback` for API 34+ still to do). `./gradlew :app:lintDebug :core:test` finishes without errors (Android Lint only; ktlint not configured yet). Still unverified on a device.
 
 - **2026-12-08 · ktlint.** Added the ktlint Gradle plugin (`.editorconfig`: 160 columns, function/property naming rules off for Compose); sources were auto-formatted and `./gradlew ktlintCheck test :app:assembleDebug` is clean. Lint (`:app:lintDebug`) was clean earlier.
+
+- **2026-12-08 · Android app unit tests.** `SavedHub.encode/parse` extracted and covered by 3 JVM tests in `:app` (`./gradlew :app:testDebugUnitTest`). UI/Keystore code is untested until a device or emulator is available.

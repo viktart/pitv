@@ -10,7 +10,14 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class SavedHub(val id: String, val name: String, val host: String, val port: Int)
+data class SavedHub(val id: String, val name: String, val host: String, val port: Int) {
+    fun encode() = "$id|$name|$host|$port"
+
+    companion object {
+        /** Inverse of [encode]; null for malformed input. Names may not contain '|'. */
+        fun parse(raw: String): SavedHub? = raw.split("|").takeIf { it.size == 4 }?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765) }
+    }
+}
 
 /** Hub list in SharedPreferences; the token is AES-GCM encrypted with an Android Keystore key (never plaintext on disk). */
 class SecureStore(context: Context) {
@@ -43,8 +50,8 @@ class SecureStore(context: Context) {
     }
 
     fun saveHub(h: SavedHub) {
-        val raw = "${h.id}|${h.name}|${h.host}|${h.port}"
-        val others = hubs().filter { it.id != h.id }.map { "${it.id}|${it.name}|${it.host}|${it.port}" }
+        val raw = h.encode()
+        val others = hubs().filter { it.id != h.id }.map { it.encode() }
         prefs.edit().putString("hub", raw).putStringSet("hubs", (others + raw).toSet()).putLong("used.${h.id}", System.currentTimeMillis()).apply()
         publishShareShortcut(h)
     }
@@ -69,7 +76,7 @@ class SecureStore(context: Context) {
         .mapNotNull(::parseHub)
         .sortedByDescending { prefs.getLong("used.${it.id}", 0) }
 
-    private fun parseHub(raw: String): SavedHub? = raw.split("|").takeIf { it.size == 4 }?.let { SavedHub(it[0], it[1], it[2], it[3].toIntOrNull() ?: 8765) }
+    private fun parseHub(raw: String): SavedHub? = SavedHub.parse(raw)
 
     fun markUsed(id: String) { prefs.edit().putLong("used.$id", System.currentTimeMillis()).apply() }
 
@@ -86,7 +93,7 @@ class SecureStore(context: Context) {
 
     fun forget() {
         hub()?.let { h ->
-            prefs.edit().remove("token.${h.id}").putStringSet("hubs", hubs().filter { it.id != h.id }.map { "${it.id}|${it.name}|${it.host}|${it.port}" }.toSet()).apply()
+            prefs.edit().remove("token.${h.id}").putStringSet("hubs", hubs().filter { it.id != h.id }.map { it.encode() }.toSet()).apply()
         }
         prefs.edit().remove("hub").apply()
     }
