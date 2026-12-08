@@ -14,7 +14,7 @@ v1 is measurably fast and reliable, reviewed for security, removable, and docume
 Acceptance criteria:
 
 - [x] Automated test enumerates every FastAPI route and asserts that each non-exempt route returns 401 without a token. `[fake]`
-- [ ] Source-IP filter, rate limits, lockout and revocation are covered by tests (re-run). `[fake]`
+- [x] Source-IP filter, rate limits, lockout and revocation are covered by tests (re-run). `[fake]`
 - [x] No subprocess call uses `shell=True` except the user-configured `shell:` actions (grep test). All subprocess argv are lists. `[fake]`
 - [ ] Log redaction test passes. `devices.json` and `admin.token` have mode 0600 on the device. `[fake]`, `[device]`
 - [x] Dependency audit (`pip-audit`; Swift packages in `Package.resolved`; Gradle dependencies via the version catalog and `./gradlew dependencyUpdates` or an equivalent check) with findings triaged in notes. `[fake]`
@@ -25,7 +25,7 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [ ] The installer generates a self-signed certificate (ECDSA P-256, 10 years). The hub serves HTTPS/WSS on the same port.
-- [ ] `/info` exposes `tls: true` and the certificate's SHA-256 fingerprint.
+- [x] `/info` exposes `tls: true` and the certificate's SHA-256 fingerprint.
 - [ ] Pairing over the existing channel stores the fingerprint. The app and share extensions pin it, and a mismatch is a hard error with a re-pair prompt. `[fake]`, `[phone]`
 - [ ] The migration path for already-paired devices is documented, and `api` is bumped if needed.
 
@@ -104,3 +104,5 @@ _(append here)_
 - **2026-12-08 · E14-S02 Android pinning, verified against a TLS hub.** `:core` `Pinning` (SHA-256 fingerprint in the hub's format, `PinnedTrustManager` that hard-fails on mismatch, `CaptureTrustManager` and `Pinning.probe` for trust-on-first-use at pairing, comparing the presented leaf with `/info` `tls_fingerprint`). `HubInfo.tlsFingerprint`; `SavedHub.tlsFingerprint` (stored as an optional 5th field, old records still parse; `httpBase`/`wsUrl` switch to https/wss); `MainActivity` pairing falls back to the probe when plain http fails and uses pinned clients for HTTP and WebSocket; `ShareActivity` pins too. `okhttp` is now an `api` dependency of `:core`. Tests: 3 PinningTest, 1 SavedHub, and `TlsLiveTest` (runs with `PITV_TLS_HOST=host:port`; passed against the fake hub with `hub.tls: true`: probe matches `/info`, right pin works, wrong pin throws). ktlint, lint and unit tests pass. Not run on a device. Remaining for E14-S02: installer/`pitvctl` toggle that enables `hub.tls`, migration notes (existing paired phones must re-pair after enabling), then `[phone]` verification. `hub.tls` stays off by default.
 
 - **2026-12-08 · `pitvctl tls on|off|status`.** Comment-preserving edit of `hub.tls` (`tlsswitch.py`, 2 tests); documented with the re-pairing steps in the user guide. 397 hub tests pass. Not run on a Pi.
+
+- **2026-12-08 · ticked** E14-S01 source-IP/rate-limit/lockout/revocation tests (re-run, full hub suite 397 pass) and E14-S02 `/info` tls + fingerprint (verified live over HTTPS with the fake hub and by iOS/Kotlin live tests).
