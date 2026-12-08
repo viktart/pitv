@@ -23,6 +23,7 @@ from .config import ConfigError, ConfigManager, ReloadResult
 from .metrics import Metrics
 from .services import system as system_service
 from .services.events import EventBus, SessionQueue, StateStore
+from .services.input import InputService
 from .services.pairing import AdminToken, DeviceStore, PairingService
 from .services.playback import PlaybackService
 
@@ -100,6 +101,7 @@ class HubContext:
     hooks: Hooks
     fake: bool
     playback: PlaybackService | None = None
+    input: InputService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
     background: list[asyncio.Task[None]] = field(default_factory=list)
 
@@ -131,6 +133,8 @@ class HubContext:
     def start_background(self) -> None:
         self.background.append(asyncio.create_task(self.config.watch(), name="config-watch"))
         self.background.append(asyncio.create_task(self.metrics.summary_loop(), name="metrics-summary"))
+        if self.input is not None:
+            self.input.start()
 
     async def stop_background(self) -> None:
         for t in self.background:
@@ -139,6 +143,8 @@ class HubContext:
             with contextlib.suppress(asyncio.CancelledError):
                 await t
         self.background.clear()
+        if self.input is not None:
+            await self.input.stop()
 
     def install_sighup(self, loop: asyncio.AbstractEventLoop) -> None:
         def _reload() -> None:
@@ -197,7 +203,10 @@ def build_context(
 
 def register_core_commands(ctx: HubContext) -> None:
     ctx.commands.register("system", m.SystemArgs, system_service.handle_system)
+    from .services import input as input_service
     from .services import playback
+
+    input_service.register(ctx)
 
     playback.register(
         ctx,

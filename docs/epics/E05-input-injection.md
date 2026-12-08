@@ -1,6 +1,6 @@
 # E05 — Input injection (keys, pointer, text)
 
-**Milestone:** M1 · **Depends on:** E01 (uinput access), E02 · **Status:** Todo
+**Milestone:** M1 · **Depends on:** E01 (uinput access), E02 · **Status:** In progress (hub side done; spike and `[device]`/`[manual]` pending)
 **Requirements:** FR-INPUT-01…05, FR-INPUT-08, NFR-PERF-01, NFR-PERF-02
 
 ## Goal
@@ -24,24 +24,24 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [ ] `backends/uinput.py` creates "Pi TV Keyboard" with the full key set and supports `key(code, tap|down|up)` and combos (modifiers pressed in order, released in reverse). `[fake]` (fake backend records sequence), `[device]`
-- [ ] Named key table in `services/input.py` covers every key name in the `key` command (api-protocol §3.4), with unit tests. `[fake]`
-- [ ] Held keys are tracked per connection. `release_all(connection)` runs on disconnect and when a held key gets no keepalive for 10 s (FR-INPUT-08). `[fake]`
+- [x] Named key table in `services/input.py` covers every key name in the `key` command (api-protocol §3.4), with unit tests. `[fake]`
+- [x] Held keys are tracked per connection. `release_all(connection)` runs on disconnect and when a held key gets no keepalive for 10 s (FR-INPUT-08). `[fake]`
 
 ### E05-S03 — Virtual pointer device
 
 Acceptance criteria:
 
 - [ ] "Pi TV Pointer" exposes REL_X/REL_Y, BTN_LEFT/RIGHT/MIDDLE, REL_WHEEL/REL_HWHEEL and REL_WHEEL_HI_RES/REL_HWHEEL_HI_RES. `[device]`
-- [ ] `m` messages: deltas are summed per 8 ms tick, multiplied by `input.pointer_scale`, and emitted as integers with fractional remainders carried per connection. `[fake]`
-- [ ] `s` messages emit hi-res wheel events (notches × 120 × `scroll_scale`) plus legacy REL_WHEEL when a full notch accumulates. `[fake]`
-- [ ] `b` messages: click = down+up; double = two clicks 80 ms apart; down/up for drags. A button event flushes pending motion first. `[fake]`
+- [x] `m` messages: deltas are summed per 8 ms tick, multiplied by `input.pointer_scale`, and emitted as integers with fractional remainders carried per connection. `[fake]`
+- [x] `s` messages emit hi-res wheel events (notches × 120 × `scroll_scale`) plus legacy REL_WHEEL when a full notch accumulates. `[fake]`
+- [x] `b` messages: click = down+up; double = two clicks 80 ms apart; down/up for drags. A button event flushes pending motion first. `[fake]`
 - [ ] Smooth scrolling works in Brave and a terminal. `[manual]`
 
 ### E05-S04 — Unicode text
 
 Acceptance criteria:
 
-- [ ] `backends/wtype.py` types text via `wtype -- <text>` (argv, no shell). Empty strings are a no-op. Strings >4096 bytes are rejected with `invalid_args`. `[fake]`
+- [x] `backends/wtype.py` types text via `wtype -- <text>` (argv, no shell). Empty strings are a no-op. Strings >4096 bytes are rejected with `invalid_args`. `[fake]`
 - [ ] Fallback if `wtype` exits non-zero: `wl-copy` + Ctrl+V. The fallback is logged at warn. `[device]`
 - [ ] FR-INPUT-04 text "zażółć gęślą jaźń" arrives exactly in Brave's address bar via the `text` command. `[device]`
 
@@ -49,9 +49,9 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `ok` → Enter, `back` → Escape, `menu` → the configured context key (default: `Shift+F10` or none), D-pad → arrows. `[fake]`
-- [ ] `playpause`: if mpv is running, IPC `cycle pause`; otherwise KEY_PLAYPAUSE. `[fake]`
-- [ ] `home`/`desktop` are not keys. They are `nav` commands handled by E06. A `key` command with those names returns `invalid_args`, pointing to `nav`. `[fake]`
+- [x] `ok` → Enter, `back` → Escape, `menu` → the configured context key (default: `Shift+F10` or none), D-pad → arrows. `[fake]`
+- [x] `playpause`: if mpv is running, IPC `cycle pause`; otherwise KEY_PLAYPAUSE. `[fake]`
+- [x] `home`/`desktop` are not keys. They are `nav` commands handled by E06. A `key` command with those names returns `invalid_args`, pointing to `nav`. `[fake]`
 
 ### E05-S06 — Pointer channel performance
 
@@ -64,9 +64,11 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] Fuzz test: random sequences of down/up/disconnect never leave a key or button pressed after `release_all` (checked against the fake's state). `[fake]`
+- [x] Fuzz test: random sequences of down/up/disconnect never leave a key or button pressed after `release_all` (checked against the fake's state). `[fake]`
 - [ ] When the hub stops, it releases everything and destroys the virtual devices cleanly. `[device]`
 
 ## Implementation notes
 
-_(append here)_
+- **2026-12-08 · S02–S07 (hub side).** `services/input.py` (key table, combos, per-connection held keys with 10 s keepalive expiry, pointer accumulation flushed every 8 ms with fractional carry per connection, hi-res scroll, button flush ordering, release on disconnect/stop), `backends/uinput.py` and `backends/wtype.py` (clipboard fallback), `backends/process.py`. New config `input.menu_key` (default `shift+f10`, documented in architecture.md). `test_input` covers 50+ cases including a 600-step fuzz; `test_wtype_process` covers wtype/process.
+  - Not ticked: S01 spike and everything `[device]`/`[manual]`; S02 line 26 and S03 line 34 need the real uinput devices; S06 limits: the 50 cmd/s limit exists (E02) but m/s has no hard 250/s cap, it is coalesced by the 8 ms flush instead.
+  - Double click uses a real 80 ms sleep in the button path (holds the emit lock); acceptable at human rates.

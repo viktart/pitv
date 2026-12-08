@@ -82,6 +82,7 @@ class PlaybackCfg(_Strict):
 class InputCfg(_Strict):
     pointer_scale: float = Field(1.0, gt=0, le=10)
     scroll_scale: float = Field(1.0, gt=0, le=10)
+    menu_key: str = "shift+f10"  # what the remote's `menu` key sends (context menu)
 
 
 class TvCfg(_Strict):

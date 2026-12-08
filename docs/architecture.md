@@ -185,6 +185,7 @@ playback:
 input:
   pointer_scale: 1.0
   scroll_scale: 1.0
+  menu_key: shift+f10               # key or combo sent for the remote's `menu` key
 tv:
   cec_device: auto                  # auto | /dev/cec0 | /dev/cec1
   osd_name: "Pi TV"

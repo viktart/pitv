@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, cast
 
 from .base import Backends
+
+log = logging.getLogger("pitv.backends")
 
 
 def build_backends(fake: bool) -> Backends:
@@ -48,14 +51,25 @@ def _build_real() -> Backends:
     def na(name: str) -> Any:
         return Unavailable(name)
 
+    process = AsyncioProcessBackend()
+    input_backend: Any
+    try:
+        from .uinput import UinputBackend
+
+        input_backend = UinputBackend()
+    except Exception as exc:  # no evdev (macOS) or no /dev/uinput permission: the hub still runs
+        log.warning("uinput unavailable: %s", exc)
+        input_backend = na("input")
+    from .wtype import WtypeBackend
+
     return Backends(
         player=MpvBackend(paths.runtime_dir() / "mpv.sock"),
-        input=cast(Any, na("input")),
-        text=cast(Any, na("text")),
+        input=input_backend,
+        text=WtypeBackend(process, input_backend),
         windows=cast(Any, na("windows")),
         audio=cast(Any, na("audio")),
         cec=cast(Any, na("cec")),
-        process=AsyncioProcessBackend(),
+        process=process,
         overlay=cast(Any, na("overlay")),
         mirror=cast(Any, na("mirror")),
         system=cast(Any, na("system")),
