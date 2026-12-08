@@ -62,8 +62,24 @@ async def serve(hub: HubContext, host: str, port: int, admin_socket: Path | None
     loop = asyncio.get_running_loop()
     servers: list[uvicorn.Server] = []
 
+    ssl_certfile: str | None = None
+    ssl_keyfile: str | None = None
+    if hub.config.bundle.config.hub.tls:
+        from .tlscert import ensure_cert
+
+        cert, key = ensure_cert(hub.config.state_dir)
+        ssl_certfile, ssl_keyfile = str(cert), str(key)
     lan = uvicorn.Server(
-        uvicorn.Config(create_app(hub, "lan"), host=host, port=port, log_config=None, ws_ping_interval=None, ws_ping_timeout=None)
+        uvicorn.Config(
+            create_app(hub, "lan"),
+            host=host,
+            port=port,
+            log_config=None,
+            ws_ping_interval=None,
+            ws_ping_timeout=None,
+            ssl_certfile=ssl_certfile,
+            ssl_keyfile=ssl_keyfile,
+        )
     )
     servers.append(lan)
     admin: uvicorn.Server | None = None

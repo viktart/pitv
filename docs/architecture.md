@@ -170,6 +170,7 @@ hub:
   id: "generated-uuid-at-install"
   name: "Pi TV"
   port: 8765
+  tls: false                 # true: HTTPS/WSS with a self-signed cert (state_dir/hub-cert.pem), fingerprint in /info
   extra_allowed_networks: []        # e.g. ["100.64.0.0/10"] for Tailscale
 playback:
   max_height: 1080                  # capped further by TV output height

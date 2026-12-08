@@ -42,6 +42,7 @@ class HubCfg(_Strict):
     name: str = "Pi TV"
     port: int = Field(8765, ge=1, le=65535)
     extra_allowed_networks: list[str] = Field(default_factory=list)
+    tls: bool = False  # serve HTTPS/WSS with a self-signed certificate (clients must pin its fingerprint)
 
     @field_validator("extra_allowed_networks")
     @classmethod

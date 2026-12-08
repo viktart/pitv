@@ -123,8 +123,20 @@ class HubContext:
         cfg = self.config.bundle.config
         from . import API_VERSION, MIN_CLIENT_API
 
+        fp: str | None = None
+        if cfg.hub.tls:
+            from .tlscert import CERT, fingerprint
+
+            cert = self.config.state_dir / CERT
+            fp = fingerprint(cert.read_text()) if cert.exists() else None
         return m.Info(
-            id=self.config.hub_id, name=cfg.hub.name, version=__version__, api=API_VERSION, min_client_api=MIN_CLIENT_API, tls=False
+            id=self.config.hub_id,
+            name=cfg.hub.name,
+            version=__version__,
+            api=API_VERSION,
+            min_client_api=MIN_CLIENT_API,
+            tls=bool(cfg.hub.tls and fp),
+            tls_fingerprint=fp,
         )
 
     def hub_ref(self) -> m.HubRef:

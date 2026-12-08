@@ -67,6 +67,11 @@ HTTP errors and WebSocket acks use the same error object:
 {"id": "5b6f0c2e-…", "name": "Pi TV", "version": "0.3.0", "api": 1, "min_client_api": 1, "tls": false}
 ```
 
+When the hub runs with `hub.tls: true` (opt-in, E14-S02), `tls` is `true` and an optional `tls_fingerprint` (colon-separated SHA-256 of the DER certificate) is added; clients that pin it must treat a mismatch as a hard error. Older clients ignore the extra field. The apps do not pin yet (see E14 notes).
+
+```json
+```
+
 ### `POST /api/v1/pair/start` (no auth)
 
 Request:

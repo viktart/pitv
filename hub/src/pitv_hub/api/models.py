@@ -75,6 +75,7 @@ class Info(Msg):
     api: int
     min_client_api: int
     tls: bool = False
+    tls_fingerprint: str | None = None
 
 
 class PairStartRequest(Msg):
