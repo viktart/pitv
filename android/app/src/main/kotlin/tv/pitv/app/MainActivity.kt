@@ -4,6 +4,10 @@ import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +65,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val h = http() ?: return@launch
         runCatching { apps.value = h.apps(); actions.value = h.actions() }.onFailure { error.value = describe(it) }
     }
+
+    fun movePointer(dx: Double, dy: Double) { client?.movePointer(dx, dy) }
+    fun scrollPointer(dx: Double, dy: Double) { client?.scrollPointer(dx, dy) }
+    fun click(b: tv.pitv.core.MouseButton = tv.pitv.core.MouseButton.Left) { client?.button(b, tv.pitv.core.ButtonAction.Click) }
+    fun typeText(text: String) { if (text.isNotEmpty()) cmd("text", buildJsonObject { put("text", text) }) }
 
     fun launch(id: String) { cmd("launch", buildJsonObject { put("app", id) }) }
     fun runAction(a: tv.pitv.core.QuickAction) { cmd("action", buildJsonObject { put("id", a.id); if (a.confirm) put("confirm", true) }) }
@@ -188,7 +197,7 @@ fun RemoteScreen(vm: AppModel) {
     androidx.compose.material3.Scaffold(
         bottomBar = {
             androidx.compose.material3.NavigationBar {
-                listOf("Remote", "Apps", "Actions", "Settings").forEachIndexed { i, label ->
+                listOf("Remote", "Trackpad", "Apps", "Actions", "Settings").forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {}, label = { Text(label) })
                 }
             }
@@ -199,8 +208,9 @@ fun RemoteScreen(vm: AppModel) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             when (tab) {
                 0 -> DPad(vm)
-                1 -> AppsList(vm)
-                2 -> ActionsList(vm)
+                1 -> Trackpad(vm)
+                2 -> AppsList(vm)
+                3 -> ActionsList(vm)
                 else -> TextButton({ vm.forget() }) { Text("Forget this hub") }
             }
         }
@@ -256,4 +266,26 @@ fun ActionsList(vm: AppModel) {
             dismissButton = { TextButton({ pending = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+fun Trackpad(vm: AppModel) {
+    var text by remember { mutableStateOf("") }
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth().heightIn(min = 260.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.large)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { vm.click() }, onLongPress = { vm.click(tv.pitv.core.MouseButton.Right) })
+            }
+            .pointerInput(Unit) {
+                detectDragGestures { change, drag -> change.consume(); vm.movePointer(drag.x.toDouble(), drag.y.toDouble()) }
+            },
+    ) { Text("Trackpad", Modifier.padding(16.dp)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button({ vm.scrollPointer(0.0, -3.0) }, Modifier.heightIn(min = 48.dp)) { Text("Scroll up") }
+        Button({ vm.scrollPointer(0.0, 3.0) }, Modifier.heightIn(min = 48.dp)) { Text("Scroll down") }
+        Button({ vm.click(tv.pitv.core.MouseButton.Right) }, Modifier.heightIn(min = 48.dp)) { Text("Right click") }
+    }
+    OutlinedTextField(text, { text = it }, label = { Text("Type on the TV") }, singleLine = true)
+    Button({ vm.typeText(text); text = "" }, Modifier.heightIn(min = 48.dp)) { Text("Send text") }
 }
