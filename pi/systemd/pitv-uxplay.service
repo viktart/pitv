@@ -1,5 +1,5 @@
 # AirPlay receiver (E12-S02). Started on demand by the hub (`mirror airplay_enable`); the name comes from config.
-# Flags are provisional until spike E12-S01 confirms them on the Pi. Installed by pi/install.sh (step: units).
+# Restart=always: UxPlay can exit cleanly after a client disconnects, and AirPlay discovery must come back (E12-S01). Installed by pi/install.sh (step: units).
 [Unit]
 Description=Pi TV AirPlay receiver (UxPlay)
 PartOf=pitv-session.target
@@ -7,8 +7,8 @@ After=pitv-hub.service
 
 [Service]
 ExecStart=/usr/bin/uxplay -n "Pi TV" -nh -fs
-Restart=on-failure
-RestartSec=3
+Restart=always
+RestartSec=2
 
 [Install]
 WantedBy=pitv-session.target

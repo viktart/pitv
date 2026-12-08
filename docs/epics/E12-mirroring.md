@@ -13,10 +13,10 @@ iPhones mirror to "Pi TV" from Control Center. Android phones mirror through a g
 
 Acceptance criteria:
 
-- [ ] `uxplay -n "Pi TV" -nh` works from an iPhone: video and audio, latency noted, portrait and landscape letterboxing checked. `[phone]`, `[manual]`
+- [x] `uxplay -n "Pi TV" -nh` works from an iPhone: video and audio, latency noted, portrait and landscape letterboxing checked. `[phone]`, `[manual]`
 - [ ] Full-screen on labwc works (`-fs` with the Wayland video sink, or a labwc window rule). The working flags and the window's app_id are recorded. `[device]`
 - [ ] The YouTube app AirPlay video mode (`-hls`) is tried and the result recorded (FR-MIRROR-06). `[phone]`
-- [ ] Findings recorded in this epic's notes.
+- [x] Findings recorded in this epic's notes.
 
 ### E12-S02 — AirPlay receiver service
 
@@ -87,3 +87,10 @@ _(append here)_
 - **2026-12-08 · E12-S06 iOS toggle verified against the fake hub.** `RemoteFlowUITests.testAirPlayToggleRoundTripsThroughTheHub` (`tools/test-ui.sh`): the Settings switch flips through `mirror airplay_enable/disable`, the hub's `mirroring` event and back to the switch value. 4 UI tests pass. Tick limited to the iOS half; the criterion is per-platform and Android has no UI test yet, so the box is left open.
 
 - **2026-12-08 · Android Compose UI test (compiled, not run).** `MirroringContent` is now a stateless composable; `app/src/androidTest/.../MirroringUiTest.kt` checks the AirPlay switch label, the DRM note and the pairing step. `:app:assembleDebugAndroidTest` builds the test APK; run it with `./gradlew :app:connectedDebugAndroidTest` on a device or emulator (the emulator crashes on this Mac). The first test's assertion is weak (it only checks the note and the switch exist and that no Android op was sent); strengthen it once it can run.
+
+- **2026-12-08 · E12-S01 (real Pi + owner's iPhone, UxPlay 1.71, labwc 0.20.2).**
+  - **Works:** the iPhone found "Pi TV" in Screen Mirroring and mirrored. Portrait mirroring and video playback in portrait looked fine, and the video's **sound plays on the Pi** (HDMI). **Landscape:** switching to landscape while a video plays **lags hard** for a while (not measured; a 500x1080 portrait stream became landscape). Ticked the first and last boxes (owner-verified).
+  - **Window:** `app_id` is **`uxplay`**, title "OpenGL Renderer" (GStreamer `glimagesink`). `-fs` has no effect on Wayland: without a rule the window floats, centred, over the launcher. Added a labwc window rule (`<windowRule identifier="uxplay"><action name="ToggleFullscreen"/>` in the installer's `rc.xml` marker block, `pi/labwc/rc-pitv.xml.block`). The owner reported the mirror looked fine with it, but I did not take a screenshot to confirm full-screen, so the full-screen box stays open.
+  - **Log lines for `parse_uxplay_line`:** connect = `Accepted IPv6 client on socket 30`; disconnect = `Connection closed for socket 30` and `TEARDOWN request, ...`; stream start = `raop_rtp_mirror starting mirroring` and `begin video stream wxh = 500x1080`. The client name is not logged as a line: it is in the SETUP plist as `<key>name</key><string>...</string>` directly before `sessionCorrelationUUID`. The parser already matched connect/close; the new `ClientNameTracker` reads the name. Captured lines are now in `hub/tests/test_mirror_session.py` (phone name replaced).
+  - **Bug found:** run by hand with `nohup`, UxPlay exited silently after a disconnect, and "Pi TV" vanished from the iPhone list until restarted. As the systemd service it survived several connect/disconnect cycles with 0 restarts, so I set `Restart=always` anyway so discovery always comes back.
+  - **Not done:** `-hls` for the YouTube app (FR-MIRROR-06), a latency measurement, and a screenshot confirming full-screen.

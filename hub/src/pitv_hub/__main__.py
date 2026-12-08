@@ -8,6 +8,7 @@ import contextlib
 import logging
 import os
 import signal
+import socket
 import sys
 from pathlib import Path
 
@@ -83,11 +84,19 @@ async def serve(hub: HubContext, host: str, port: int, admin_socket: Path | None
     )
     servers.append(lan)
     admin: uvicorn.Server | None = None
+    admin_sock: socket.socket | None = None
     if admin_socket is not None:
         admin_socket.parent.mkdir(parents=True, exist_ok=True)
         os.chmod(admin_socket.parent, 0o700)
         with contextlib.suppress(FileNotFoundError):
             admin_socket.unlink()
+        # Bind the socket ourselves: uvicorn would chmod a socket it binds to 0666. Created 0600 from the start.
+        admin_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        old_umask = os.umask(0o177)
+        try:
+            admin_sock.bind(str(admin_socket))
+        finally:
+            os.umask(old_umask)
         admin = uvicorn.Server(
             uvicorn.Config(create_app(hub, "admin"), uds=str(admin_socket), log_config=None, ws_ping_interval=None, ws_ping_timeout=None)
         )
@@ -108,12 +117,13 @@ async def serve(hub: HubContext, host: str, port: int, admin_socket: Path | None
     hub.start_background()
 
     advertiser = Advertiser(hub, port) if advertise else None
-    tasks = [asyncio.create_task(s.serve(), name="uvicorn") for s in servers]
+    tasks = [
+        asyncio.create_task(s.serve(sockets=[admin_sock] if s is admin and admin_sock is not None else None), name="uvicorn")
+        for s in servers
+    ]
     try:
         while not all(s.started for s in servers) and not any(t.done() for t in tasks):
             await asyncio.sleep(0.05)
-        if admin_socket is not None and admin_socket.exists():
-            os.chmod(admin_socket, 0o600)
         if advertiser is not None:
             await advertiser.start()
         log.info("hub ready", extra={"version": __version__, "port": port, "fake": hub.fake, "hub_id": hub.config.hub_id})
@@ -122,6 +132,8 @@ async def serve(hub: HubContext, host: str, port: int, admin_socket: Path | None
         if advertiser is not None:
             await advertiser.stop()
         await hub.stop_background()
+        if admin_sock is not None:
+            admin_sock.close()
         if admin_socket is not None:
             with contextlib.suppress(FileNotFoundError):
                 admin_socket.unlink()

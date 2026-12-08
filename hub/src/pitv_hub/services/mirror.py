@@ -110,6 +110,35 @@ _NAME = re.compile(r"(?:client\s+name|device\s+name|connecting\s+to\s+client)[:=
 _CLOSE = re.compile(r"(?:connection\s+closed|client\s+disconnected|teardown|stopping\s+(?:video|audio))", re.I)
 
 
+_PLIST_KEY = re.compile(r"<key>([^<]*)</key>")
+_PLIST_STRING = re.compile(r"<string>([^<]*)</string>")
+
+
+class ClientNameTracker:
+    """Finds the phone's name in UxPlay's plist dump (verified on the device, spike E12-S01).
+
+    UxPlay logs the client's SETUP request as plist lines. The client's own name is the ``<string>`` after
+    ``<key>name</key>`` that is directly followed by ``<key>sessionCorrelationUUID</key>``; other ``name`` keys in
+    the log are our own reply ("Pi TV") or stream details.
+    """
+
+    def __init__(self) -> None:
+        self._expect_string = False
+        self._candidate: str | None = None
+
+    def feed(self, line: str) -> str | None:
+        if key := _PLIST_KEY.search(line):
+            name, self._candidate = self._candidate, None
+            self._expect_string = key.group(1) == "name"
+            if key.group(1) == "sessionCorrelationUUID" and name:
+                return name
+            return None
+        if self._expect_string and (val := _PLIST_STRING.search(line)):
+            self._candidate = val.group(1).strip() or None
+            self._expect_string = False
+        return None
+
+
 def parse_uxplay_line(line: str) -> tuple[str, str | None] | None:
     """Returns ("name", client) for a client name line, ("connect", None), ("disconnect", None) or None."""
     if (nm := _NAME.search(line)) and nm.group(1):
@@ -130,9 +159,14 @@ class MirrorSessionWatcher:
         self.client: str | None = None
         self._paused_by_us = False
         self._prev_app_id: str | None = None
+        self._names = ClientNameTracker()
 
     async def on_line(self, line: str) -> None:
         ev = parse_uxplay_line(line)
+        if ev is None and (plist_name := self._names.feed(line)):
+            ev = ("name", plist_name)
+        elif ev is not None:
+            self._names.feed(line)
         if ev is None:
             return
         kind, value = ev

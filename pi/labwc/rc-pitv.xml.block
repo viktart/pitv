@@ -5,3 +5,9 @@
       <pointerSpeed>0</pointerSpeed>
     </device>
   </libinput>
+  <!-- UxPlay's -fs flag does nothing with the Wayland GL sink; make its window (app_id "uxplay") full-screen when it opens (E12-S01). -->
+  <windowRules>
+    <windowRule identifier="uxplay">
+      <action name="ToggleFullscreen"/>
+    </windowRule>
+  </windowRules>

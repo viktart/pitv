@@ -181,7 +181,7 @@ step_uinput() {
 step_session() {
   ensure_block "${HOME}/.config/labwc/autostart" "${SCRIPT_DIR}/labwc/autostart.block"
   # flat pointer acceleration for the virtual pointer (E05-S01); labwc re-reads rc.xml on SIGHUP
-  ensure_xml_block "${HOME}/.config/labwc/rc.xml" "${SCRIPT_DIR}/labwc/rc-libinput.xml.block" "</openbox_config>"
+  ensure_xml_block "${HOME}/.config/labwc/rc.xml" "${SCRIPT_DIR}/labwc/rc-pitv.xml.block" "</openbox_config>"
   if [ "${STEP_CHANGED}" = 1 ] && [ "${DRY_RUN}" != 1 ] && pgrep -x labwc >/dev/null 2>&1; then
     pkill -HUP -x labwc || true
   fi
