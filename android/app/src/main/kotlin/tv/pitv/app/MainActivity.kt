@@ -5,7 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
@@ -307,7 +308,23 @@ fun Trackpad(vm: AppModel) {
                 detectTapGestures(onTap = { vm.click() }, onLongPress = { vm.click(tv.pitv.core.MouseButton.Right) })
             }
             .pointerInput(Unit) {
-                detectDragGestures { change, drag -> change.consume(); vm.movePointer(drag.x.toDouble(), drag.y.toDouble()) }
+                // One finger moves the pointer; two fingers scroll (natural direction).
+                awaitEachGesture {
+                    awaitFirstDown()
+                    do {
+                        val event = awaitPointerEvent()
+                        val down = event.changes.filter { it.pressed }
+                        if (down.size >= 2) {
+                            val dy = down.map { it.position.y - it.previousPosition.y }.average()
+                            val dx = down.map { it.position.x - it.previousPosition.x }.average()
+                            vm.scrollPointer(-dx / 8.0, -dy / 8.0)
+                        } else if (down.size == 1) {
+                            val d = down[0].position - down[0].previousPosition
+                            vm.movePointer(d.x.toDouble(), d.y.toDouble())
+                        }
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
             },
     ) { Text("Trackpad", Modifier.padding(16.dp)) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -146,3 +146,5 @@ _(append here)_
 - **2026-12-08 · E10-S09 UI tests (iOS, simulator).** New `PiTVUITests` target and `tools/test-ui.sh`: starts the fake hub, pairs a throwaway device over HTTP, launches the app with `-uitest-host/-uitest-token` (in-memory token store, no Keychain) and runs XCUITests: the status pill reaches "Connection: Connected" against a real hub, all four tabs exist, Apps and Actions lists load from the hub, Settings opens. 3 tests pass on iPhone 17 Pro (iOS 26.5). This is the first time the iOS UI has been driven against the fake hub. Still no `[phone]` box ticked; accessibility audit, Dynamic Type and one-handed-reach checks remain manual.
 
 - **2026-12-08 · iOS swipe pad.** Settings → D-pad "Swipe pad" now works: a drag maps to the dominant-axis arrow key, a short touch is OK (`SwipeKey`, unit tested), with VoiceOver actions for the five keys. Not yet checked on a phone.
+
+- **2026-12-08 · Android two-finger scroll.** Trackpad area: one finger moves the pointer, two fingers scroll (average delta / 8, natural direction) via `awaitEachGesture`; taps and long-press still click. Builds; the scale factor needs tuning on a phone. Not run on a device.
