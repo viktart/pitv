@@ -196,3 +196,15 @@ async def test_no_dead_end_after_app_exits_in_tv_mode(hub: HubContext, windows: 
     windows.windows = [windows._with(w, focused=False) for w in windows.windows]
     await hub.windows_service.poll_once()
     assert {w.app_id: w for w in windows.windows}["pitv-launcher"].focused
+
+
+async def test_command_args_expand_a_leading_tilde(hub: HubContext) -> None:
+    import os
+
+    from pitv_hub.backends.fake import FakeProcess
+    from pitv_hub.config import AppEntry
+
+    assert hub.apps_service is not None and isinstance(hub.backends.process, FakeProcess)
+    entry = AppEntry(id="media2", title="Media", icon="video_library", kind="command", command=["mpv", "--fs", "~/Videos"])
+    argv = hub.apps_service._argv(entry)
+    assert argv == ["mpv", "--fs", os.path.expanduser("~/Videos")]

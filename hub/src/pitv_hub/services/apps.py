@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import TYPE_CHECKING, Any
 
 from ..api import models as m
@@ -68,7 +69,7 @@ class AppService:
     def _argv(self, entry: AppEntry) -> list[str]:
         if entry.kind == "command":
             assert entry.command is not None
-            return list(entry.command)
+            return [os.path.expanduser(a) if a.startswith("~") else a for a in entry.command]
         _, cmd, _ = self._browser_cfg(entry)
         if entry.kind == "web":
             assert entry.url is not None

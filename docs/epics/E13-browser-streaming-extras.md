@@ -67,3 +67,5 @@ Acceptance criteria:
 _(append here)_
 
 - **2026-12-08 · installer steps (unverified, no device).** `pi/install.sh` gained `brave` (official apt repo with signed keyring in a deb822 `.sources` file, `brave-browser`, default browser via `xdg-settings`) and `streaming` (`steamlink` via apt). Moonlight is deliberately not auto-installed: its official script pipes to a root shell; the owner runs it once (see `docs/owner-todo.md`). Dry-run output checked, shellcheck clean. All `[device]`/`[manual]` criteria, the DRM spike, VacuumTube and web-tile flags remain open.
+
+- **2026-12-08 · E13-S06 bug fix.** The default Local media tile (`mpv --fs ~/Videos`) passed `~/Videos` literally because app commands are argv lists with no shell; `AppService._argv` now expands a leading `~` in each argument (test added). The tile itself and its `[device]` check are unchanged: the box stays open.
