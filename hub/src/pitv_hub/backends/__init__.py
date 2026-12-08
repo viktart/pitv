@@ -68,11 +68,13 @@ def _build_real() -> Backends:
     from .wpctl import WpctlBackend
     from .wtype import WtypeBackend
 
+    windows = WlrctlBackend(process)
+
     return Backends(
         player=MpvBackend(paths.runtime_dir() / "mpv.sock"),
         input=input_backend,
-        text=WtypeBackend(process, input_backend),
-        windows=WlrctlBackend(process),
+        text=WtypeBackend(process, input_backend, windows=windows),
+        windows=windows,
         audio=WpctlBackend(process),
         cec=CecCtlBackend(process),
         process=process,

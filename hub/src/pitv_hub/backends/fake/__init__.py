@@ -487,7 +487,14 @@ class FakeProcess(Recorder):
             fn(ev)
 
     async def run(
-        self, argv: Sequence[str], *, timeout: float, env: Mapping[str, str] | None = None, cwd: str | None = None, max_output: int = 4096
+        self,
+        argv: Sequence[str],
+        *,
+        timeout: float,
+        env: Mapping[str, str] | None = None,
+        cwd: str | None = None,
+        max_output: int = 4096,
+        daemonizes: bool = False,
     ) -> RunResult:
         self._rec("run", tuple(argv), timeout)
         self.last_run_env, self.last_run_cwd = env, cwd

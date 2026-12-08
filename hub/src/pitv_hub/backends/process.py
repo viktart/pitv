@@ -59,9 +59,18 @@ class AsyncioProcessBackend:
             await p.wait()
 
     async def run(
-        self, argv: Sequence[str], *, timeout: float, env: Mapping[str, str] | None = None, cwd: str | None = None, max_output: int = 4096
+        self,
+        argv: Sequence[str],
+        *,
+        timeout: float,
+        env: Mapping[str, str] | None = None,
+        cwd: str | None = None,
+        max_output: int = 4096,
+        daemonizes: bool = False,
     ) -> RunResult:
         t0 = time.monotonic()
+        if daemonizes:
+            return await self._run_daemonizing(argv, timeout, env, cwd, t0)
         try:
             proc = await asyncio.create_subprocess_exec(
                 *argv, env={**os.environ, **(env or {})}, cwd=cwd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
@@ -70,6 +79,25 @@ class AsyncioProcessBackend:
         except OSError as exc:
             return RunResult(127, f"cannot start {argv[0]}: {exc.strerror}", False, 0)
         return await self._collect(proc, timeout, max_output, t0)
+
+    @staticmethod
+    async def _run_daemonizing(argv: Sequence[str], timeout: float, env: Mapping[str, str] | None, cwd: str | None, t0: float) -> RunResult:
+        """For programs that fork a background server and exit (``wl-copy``): wait for the parent only, keep the child alive.
+
+        Output goes to /dev/null, so no open pipe makes the wait last until the timeout, and nothing kills the child.
+        """
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv, env={**os.environ, **(env or {})}, cwd=cwd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+            )  # fmt: skip
+        except OSError as exc:
+            return RunResult(127, f"cannot start {argv[0]}: {exc.strerror}", False, 0)
+        try:
+            code = await asyncio.wait_for(proc.wait(), timeout)
+        except TimeoutError:
+            return RunResult(-1, "", True, int((time.monotonic() - t0) * 1000))
+        return RunResult(code, "", False, int((time.monotonic() - t0) * 1000))
 
     async def run_shell(self, command: str, *, timeout: float, max_output: int = 4096) -> RunResult:
         t0 = time.monotonic()

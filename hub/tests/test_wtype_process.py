@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import sys
+from pathlib import Path
 
 import pytest
 
 from pitv_hub.api.models import ApiError
-from pitv_hub.backends.base import RunResult
-from pitv_hub.backends.fake import FakeInput, FakeProcess
+from pitv_hub.backends.base import RunResult, WindowInfo
+from pitv_hub.backends.fake import FakeInput, FakeProcess, FakeWindows
 from pitv_hub.backends.process import AsyncioProcessBackend
-from pitv_hub.backends.wtype import WtypeBackend
+from pitv_hub.backends.wtype import WtypeBackend, split_runs
 
 
 def make() -> tuple[WtypeBackend, FakeProcess, FakeInput]:
@@ -109,3 +111,33 @@ async def test_cancel_kills_the_whole_process_group() -> None:
     with __import__("pytest").raises(ProcessLookupError):
         os.kill(child, 0)
     os.unlink(pidfile)
+
+
+def test_split_runs_separates_characters_above_the_basic_plane() -> None:
+    assert split_runs("ja😀😀ń") == [(False, "ja"), (True, "😀😀"), (False, "ń")]
+    assert split_runs("zażółć") == [(False, "zażółć")]
+
+
+async def test_emoji_are_pasted_in_a_browser_but_typed_in_a_terminal() -> None:
+    """Found on the Pi: Brave turned wtype'd emoji into U+FFFD; terminals were fine."""
+    for app_id, pasted in (("brave-browser", True), ("x-terminal-emulator", False)):
+        p, k = FakeProcess(), FakeInput()
+        b = WtypeBackend(p, k, windows=FakeWindows([WindowInfo(app_id, "", focused=True)]))
+        await b.type_text("ja😀ń")
+        names = [c[1][0][0] for c in p.calls]
+        if pasted:
+            assert names == ["wtype", "wl-copy", "wtype"], app_id
+            assert list(p.calls[1][1][0]) == ["wl-copy", "--", "😀"]
+            assert k.events == [("combo", (("KEY_LEFTCTRL", "KEY_V"),))]
+        else:
+            assert names == ["wtype"] and list(p.calls[0][1][0]) == ["wtype", "--", "ja😀ń"] and k.events == []
+
+
+async def test_a_daemonizing_program_returns_fast_and_its_child_survives(tmp_path: Path) -> None:
+    """Found on the Pi: wl-copy forks a clipboard server; the plain runner waited out the timeout and killed it."""
+    marker = tmp_path / "child-ran"
+    script = f"import os,sys,time\nif os.fork()==0:\n    time.sleep(0.6); open({str(marker)!r},'w').write('x'); sys.exit(0)\nsys.exit(0)\n"
+    r = await AsyncioProcessBackend().run([sys.executable, "-c", script], timeout=5, daemonizes=True)
+    assert r.exit_code == 0 and not r.timed_out and r.duration_ms < 2000
+    await asyncio.sleep(1.2)
+    assert marker.exists()  # the forked child was not killed with the parent

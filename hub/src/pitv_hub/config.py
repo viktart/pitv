@@ -109,8 +109,9 @@ class BrowserCfg(_Strict):
     default: str = "brave"
     browsers: dict[str, BrowserEntry] = Field(
         default_factory=lambda: {
-            "brave": BrowserEntry(command=["brave-browser"], app_id="brave-browser"),
-            "chromium": BrowserEntry(command=["chromium"], app_id="chromium"),
+            # --password-store=basic: without it Brave asks to unlock the GNOME keyring on the TV (found on the Pi, E13-S01).
+            "brave": BrowserEntry(command=["brave-browser", "--ozone-platform=wayland", "--password-store=basic"], app_id="brave-browser"),
+            "chromium": BrowserEntry(command=["chromium", "--ozone-platform=wayland", "--password-store=basic"], app_id="chromium"),
         }
     )
 
