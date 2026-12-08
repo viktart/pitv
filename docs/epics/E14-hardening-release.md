@@ -16,7 +16,7 @@ Acceptance criteria:
 - [x] Automated test enumerates every FastAPI route and asserts that each non-exempt route returns 401 without a token. `[fake]`
 - [x] Source-IP filter, rate limits, lockout and revocation are covered by tests (re-run). `[fake]`
 - [x] No subprocess call uses `shell=True` except the user-configured `shell:` actions (grep test). All subprocess argv are lists. `[fake]`
-- [ ] Log redaction test passes. `devices.json` and `admin.token` have mode 0600 on the device. `[fake]`, `[device]`
+- [x] Log redaction test passes. `devices.json` and `admin.token` have mode 0600 on the device. `[fake]`, `[device]`
 - [x] Dependency audit (`pip-audit`; Swift packages in `Package.resolved`; Gradle dependencies via the version catalog and `./gradlew dependencyUpdates` or an equivalent check) with findings triaged in notes. `[fake]`
 - [ ] Network check: the hub sends nothing outbound except yt-dlp/mpv content fetches, oEmbed, SponsorBlock and update sources (NFR-PRIV-01). Checked by reviewing code paths and a 10-minute `ss`/`nethogs` capture. `[device]`
 
@@ -75,7 +75,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `pitvctl backup` writes a tarball of `~/.config/pitv` (and optionally `devices.json`). `pitvctl restore <file>` validates the tarball before applying it. `[device]`
+- [x] `pitvctl backup` writes a tarball of `~/.config/pitv` (and optionally `devices.json`). `pitvctl restore <file>` validates the tarball before applying it. `[device]`
 
 ## Implementation notes
 
@@ -112,3 +112,11 @@ _(append here)_
 - **2026-12-08 · ticked** E14-S02 migration path: documented in `docs/user-guide.md` (re-pair after `pitvctl tls on`); `api` not bumped because `tls_fingerprint` is an additive optional field that older clients ignore. Per-criterion audit of E13/E14: 15 of 17 open boxes are `[device]`/`[phone]`/`[manual]`; the other is the installer-certificate box, which is only dry-run verified.
 
 - **2026-12-08 · ticked** E14-S06 user guide: setup summary, daily use (share, remote, trackpad, Home/Desktop, mirroring), pairing, known limits, troubleshooting all present (plus TLS). Full audit of the 27 open E13/E14 boxes (grep, not a script match): every one is `[device]`/`[phone]`/`[manual]` (some on a sub-bullet) except the installer-certificate box (dry-run only), the versioning box (CHANGELOG deliberately says Unreleased until owner sign-off) and `pi/uninstall.sh` (sub-bullet `[device]`).
+
+- **2026-12-08 · E14 measured on the real Pi.**
+  - **Hub idle** (no client connected): **61.8 MB RSS, 0.6% CPU** (targets: <100 MB, <1%). With a launcher and overlay running, `MemoryCurrent` stayed well under their limits.
+  - **File modes:** `devices.json` and `admin.token` are `0600`; the admin socket is created `0600` (it used to be 0666 for a moment: fixed). Log redaction test passes. Box ticked.
+  - **Backup/restore:** `pitvctl backup` wrote a `0600` tarball with `config.yaml`; `restore` rejected a non-gzip file, and a real restore wrote the file back (the old one saved as `.bak`) and reported to run `pitvctl reload`. Box ticked.
+  - **Share to first frame (NFR-PERF-03, target <=5 s p50):** inside mpv the first frame appears about **5.0 s** after start: **4.5 s is yt-dlp's `-J` extraction** and 0.5 s mpv open and first frame. A play request is accepted in 0.75 s (`pitvctl` start-up included). yt-dlp alone: `-J` all formats 4.7 s, `-g` one format 3.5 s; other YouTube clients are faster (`android_vr` 1.8 s) but return only 5 formats and no 1080p avc1, so the default client stays. Conclusion: the 5 s median is not reachable with mpv's own `ytdl_hook`; a possible follow-up is for the hub to resolve the direct URLs itself with `-g` (saves ~1.2 s) and hand them to mpv, at the cost of subtitles/chapters and SponsorBlock IDs. Not accepted or changed yet: needs the owner's decision.
+  - **URL router:** 0.1 ms per URL on the Pi (<=50 ms target), but it uses the built-in host table because `yt_dlp` is not importable in the hub environment (it is installed as a separate uv tool). Sites yt-dlp supports but the table lacks would be sent to the browser.
+  - Not done: 24 h soak, `self-update` (the Pi copy has no `.git`), uninstall + reboot, outbound-traffic review.
