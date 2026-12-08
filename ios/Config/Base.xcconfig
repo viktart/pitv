@@ -1,0 +1,5 @@
+// Defaults so the project builds on a fresh checkout (simulator, unsigned).
+// Real values live in Signing.xcconfig (git-ignored): copy Signing.example.xcconfig.
+PITV_BUNDLE_PREFIX = com.example.pitv
+DEVELOPMENT_TEAM =
+#include? "Signing.xcconfig"

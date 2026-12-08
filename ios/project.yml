@@ -1,0 +1,90 @@
+name: PiTV
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+packages:
+  PiTVKit:
+    path: PiTVKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+targets:
+  PiTV:
+    type: application
+    platform: iOS
+    sources: [PiTV]
+    dependencies:
+      - package: PiTVKit
+      - target: PiTVShare
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PITV_BUNDLE_PREFIX).app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_ENTITLEMENTS: PiTV/PiTV.entitlements
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Pi TV
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+    info:
+      path: PiTV/Info.plist
+      properties:
+        NSLocalNetworkUsageDescription: Pi TV finds and controls your Raspberry Pi TV on the local network.
+        NSBonjourServices: [_pitv._tcp]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        PiTVAppGroup: group.$(PITV_BUNDLE_PREFIX)
+        PiTVKeychainGroup: $(AppIdentifierPrefix)$(PITV_BUNDLE_PREFIX).shared
+        UILaunchScreen: {}
+  PiTVShare:
+    type: app-extension
+    platform: iOS
+    sources: [PiTVShare]
+    dependencies:
+      - package: PiTVKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PITV_BUNDLE_PREFIX).app.share
+        CODE_SIGN_ENTITLEMENTS: PiTVShare/PiTVShare.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: PiTVShare/Info.plist
+      properties:
+        CFBundleDisplayName: Send to Pi TV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+  PiTVTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [PiTVTests]
+    dependencies:
+      - target: PiTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PiTV:
+    build:
+      targets:
+        PiTV: all
+        PiTVTests: [test]
+    test:
+      targets: [PiTVTests]

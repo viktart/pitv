@@ -20,20 +20,20 @@ Build the **lead platform** (OQ-01, default iOS) through E09–E11 first (milest
 
 ### E09-S01 — iOS project scaffold
 
-Platform status: iOS ☐
+Platform status: iOS ☑
 
 Acceptance criteria:
 
-- [ ] **[iOS]** `ios/project.yml` (XcodeGen) generates `PiTV.xcodeproj` with:
+- [x] **[iOS]** `ios/project.yml` (XcodeGen) generates `PiTV.xcodeproj` with:
   - the `PiTV` app target (iOS 17.0)
   - the `PiTVShare` Share Extension target (body comes in E11)
   - a local Swift package `ios/PiTVKit`, used by both targets
 
   The generated `.xcodeproj` is git-ignored. `make ios-project` (or `xcodegen generate`) recreates it. `[fake]`
-- [ ] **[iOS]** `PiTVKit` declares platforms iOS 17 and macOS 14, so `swift test` runs on the Mac without a simulator. `[fake]`
-- [ ] **[iOS]** Bundle id prefix and development team come from `ios/Config/Signing.xcconfig`. That file is git-ignored and created from `Signing.example.xcconfig`. App and extension share one App Group and one Keychain access group via entitlements. `[fake]`
-- [ ] **[iOS]** SwiftUI app with the Observation framework (`@Observable`). Dark theme tokens (colors, spacing, typography) in one file. SwiftLint config added. `[fake]`
-- [ ] **[iOS]** Builds with zero warnings. `swift test` in `PiTVKit` and `xcodebuild test` on an available simulator (pick one from `xcrun simctl list devices available`) both pass. `[fake]`
+- [x] **[iOS]** `PiTVKit` declares platforms iOS 17 and macOS 14, so `swift test` runs on the Mac without a simulator. `[fake]`
+- [x] **[iOS]** Bundle id prefix and development team come from `ios/Config/Signing.xcconfig`. That file is git-ignored and created from `Signing.example.xcconfig`. App and extension share one App Group and one Keychain access group via entitlements. `[fake]`
+- [x] **[iOS]** SwiftUI app with the Observation framework (`@Observable`). Dark theme tokens (colors, spacing, typography) in one file. SwiftLint config added. `[fake]`
+- [x] **[iOS]** Builds with zero warnings. `swift test` in `PiTVKit` and `xcodebuild test` on an available simulator (pick one from `xcrun simctl list devices available`) both pass. `[fake]`
 
 ### E09-S02 — Android project scaffold
 
@@ -161,3 +161,5 @@ Acceptance criteria:
   - Not done: `tools/test-mobile-contract.sh` (contract smoke against the fake hub), the "Update the app/hub" screen (UI), Android side. S04 stays unticked (criteria cover both platforms).
 - **2026-12-08 · E09-S04 contract test (iOS).** `tools/test-mobile-contract.sh` starts the fake hub (own temp dirs, port 18765), pairs with the code from `pitvctl pair`, connects `HubClient` over a real WebSocket, sends `play` over HTTP and receives `evt playback`. Passes in about 0.5 s; the Swift test only runs when `PITV_CONTRACT_HOST` is set, so plain `swift test` skips it.
 - **2026-12-08 · E09-S05/S07 (iOS core, partial).** `Storage/SecureStore.swift` (`KeychainTokenStore` with optional access group and `AfterFirstUnlock`, `InMemoryTokenStore`, `PrefsStore` on an App Group suite, `HubRecord`) and `Discovery/Discovery.swift` (`HubDiscovery` over `NWBrowser` with TXT `id`/`ver`, `HubListing.dedupe/parseManual/probe`). 27 `swift test` tests pass (Keychain round trip works on macOS). Not verified: real Bonjour on the LAN and Local Network permission (`[phone]`); the Info.plist keys come with the app target (S01).
+- **2026-12-08 · E09-S01 iOS scaffold (+ onboarding UI).** `ios/project.yml` (XcodeGen: PiTV app, PiTVShare extension stub, PiTVTests, local package PiTVKit), `Config/{Base,Signing.example}.xcconfig` (builds unsigned by default), entitlements for App Group + Keychain group, Info.plist keys (`NSLocalNetworkUsageDescription`, `NSBonjourServices`, ATS local networking), `Theme.swift` tokens, `AppModel` (@Observable: discovery, pairing states invalid/expired/locked, connect, revoked handling), onboarding + pairing views, tab shell placeholders with status pill. `xcodebuild test` on iPhone 17 Pro (iOS 26.5) passes with zero compiler warnings (the `appintentsmetadata` lines are Xcode tooling notes). Screenshot `tmp/screens/ios-onboarding.png` shows the onboarding screen.
+  - SwiftLint not installed here, so `.swiftlint.yml` is untested. Tab contents (Remote, Trackpad, Apps, Actions), Settings, auto-connect UX checks and the S06 pairing flow against the fake hub in the UI are not done; S01 line about `make ios-project` is satisfied by `xcodegen generate`.

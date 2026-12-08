@@ -1,0 +1,60 @@
+import PiTVKit
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if model.isPaired { MainTabs() } else { OnboardingView() }
+        }
+        .alert("Pairing removed", isPresented: Bindable(model).revokedNotice) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("This phone was removed from the hub. Pair it again to continue.") }
+    }
+}
+
+struct StatusPill: View {
+    let state: ConnectionState
+    var body: some View {
+        let (text, color): (String, Color) = switch state {
+        case .connected: ("Connected", Theme.ok)
+        case .connecting, .reconnecting: ("Reconnecting…", .orange)
+        case .offline, .revoked: ("Offline", Theme.danger)
+        }
+        Label(text, systemImage: "circle.fill")
+            .font(.caption.bold()).foregroundStyle(color)
+            .padding(.horizontal, Theme.Space.s).padding(.vertical, Theme.Space.xs)
+            .background(Theme.surface, in: Capsule())
+            .accessibilityLabel("Connection: \(text)")
+    }
+}
+
+struct MainTabs: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TabView {
+            tab("Remote", "dpad") { Text("Remote") }
+            tab("Trackpad", "hand.point.up.left") { Text("Trackpad") }
+            tab("Apps", "square.grid.2x2") { Text("Apps") }
+            tab("Actions", "bolt") { Text("Actions") }
+        }
+    }
+
+    private func tab<C: View>(_ title: String, _ icon: String, @ViewBuilder _ content: () -> C) -> some View {
+        NavigationStack {
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle(title)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { StatusPill(state: model.connection) }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Image(systemName: "gearshape").frame(minWidth: Theme.tapTarget, minHeight: Theme.tapTarget).accessibilityLabel("Settings")
+                    }
+                }
+        }
+        .tabItem { Label(title, systemImage: icon) }
+    }
+}

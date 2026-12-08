@@ -1,0 +1,4 @@
+included: [PiTV, PiTVShare, PiTVKit/Sources]
+disabled_rules: [trailing_comma, identifier_name]
+line_length: 160
+opt_in_rules: [empty_count, closure_spacing]
