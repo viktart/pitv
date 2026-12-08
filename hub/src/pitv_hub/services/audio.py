@@ -98,6 +98,7 @@ class AudioService:
             log.debug("volume poll failed: %s", exc)
 
     async def _loop(self) -> None:
+        await self.poll_once()  # state.volume must hold the real level before the first client asks (it showed 0% after a restart)
         while True:
             if self.hub.bus.subscriber_count > 0:
                 await self.poll_once()

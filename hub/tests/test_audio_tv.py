@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -124,3 +125,21 @@ async def test_tv_commands_and_graceful_unavailable(hub: HubContext) -> None:
     with pytest.raises(m.ApiError) as e:
         await cmd(hub, "tv", op="wake")
     assert e.value.code == "unavailable" and e.value.status == 503
+
+
+async def test_volume_state_is_read_at_startup_before_any_client_connects(hub: HubContext) -> None:
+    """Found on the Pi: `pitvctl status` showed 0% after every hub restart until the volume changed."""
+    audio = hub.backends.audio
+    assert isinstance(audio, FakeAudio)
+    audio.level = 73
+    assert hub.audio_service is not None
+    assert hub.state.snapshot().volume.level != 73
+    hub.audio_service.start()
+    try:
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            if hub.state.snapshot().volume.level == 73:
+                break
+        assert hub.state.snapshot().volume.level == 73
+    finally:
+        await hub.audio_service.stop()
