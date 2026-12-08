@@ -443,3 +443,21 @@ def self_update_cmd(root: Annotated[Path | None, typer.Option(help="Checkout to 
     res = self_update(root or Path.home() / "pitv")
     typer.echo(res.message)
     raise typer.Exit(0 if res.ok else 1)
+
+
+@app.command("tls")
+def tls_cmd(mode: Annotated[str, typer.Argument(help="on | off | status")]) -> None:
+    """Enable or disable the pinned TLS mode (edits config.yaml; restart the hub and re-pair phones afterwards)."""
+    import re
+
+    from .tlsswitch import set_tls
+
+    cfgfile = paths.config_dir() / "config.yaml"
+    if mode == "status":
+        typer.echo("on" if re.search(r"^\s+tls:\s*true", cfgfile.read_text() if cfgfile.exists() else "", re.M) else "off")
+        return
+    if mode not in ("on", "off"):
+        _fail("mode must be on, off or status")
+    changed = set_tls(cfgfile, mode == "on")
+    typer.echo(f"tls {mode}" + ("" if changed else " (already)"))
+    typer.echo("Restart with: systemctl --user restart pitv-hub, then re-pair every phone.")
