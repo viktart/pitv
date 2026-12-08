@@ -4,7 +4,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 
 ## Blocking device work (nothing on the Pi can be verified until these are done)
 
-- [ ] **Pi not reachable from this Mac.** `ssh pitv` does not resolve and `~/.ssh/config` has no `Host pitv` block. Flash/boot the Pi per `pi/README.md`, then run `tools/setup-ssh.sh` (once it exists, E03-S01) and `tools/deploy.sh --full`. Until then every `[device]` criterion stays unchecked and its epic is marked *Awaiting verification*.
+- [x] (done 2026-12-08, `ssh pitv` works, Trixie 13.8, first `deploy --full` ran) **Pi not reachable from this Mac.** `ssh pitv` does not resolve and `~/.ssh/config` has no `Host pitv` block. Flash/boot the Pi per `pi/README.md`, then run `tools/setup-ssh.sh` (once it exists, E03-S01) and `tools/deploy.sh --full`. Until then every `[device]` criterion stays unchecked and its epic is marked *Awaiting verification*.
 - [ ] **sudo password for the first install.** `pi/install.sh` asks for it once, interactively. Run `tools/deploy.sh --full` yourself from a terminal (Claude cannot type it).
 
 ## Decisions / answers needed (docs/requirements.md §9)
@@ -68,3 +68,11 @@ Left, and why it needs you or the Pi:
 - All `[device]`, `[phone]` and `[manual]` checkboxes, the E14 sign-off, OQ-01..07 decisions.
 - Android app never ran (emulator crashes here; a phone is on adb but I did not touch it).
 - Small remaining code items: Android two-finger scroll, hub picker, sharing shortcut (E11-S04), Android UI/unit tests, iOS D-pad swipe mode, `pip-audit`, outbound-traffic review (E14-S01).
+
+## First install on the real Pi (2026-12-08)
+
+- `tools/deploy.sh --full` ran clean on Raspberry Pi 5 / Trixie 13.8 after one fix: `scrcpy` is not in Trixie, so it (and `uxplay`/`adb`) moved out of the required `packages` list; the optional `mirroring` step warns instead. Android mirroring needs scrcpy installed another way (E12).
+- `doctor`: all OK except CEC (TV did not answer: enable HDMI-CEC on the TV), launcher/overlay not running (E06 spikes), uxplay inactive (toggled by the hub).
+- yt-dlp warned about Deno on PATH during install; `doctor` shows `ytdlp.js_runtime: deno-2.9.8`, so it works.
+- `pitvctl` is not on PATH for non-interactive `ssh pitv pitvctl ...`; use `cd ~/pitv/hub && ~/.local/bin/uv run pitvctl ...` until fixed.
+- Moonlight is still yours to install (see Installer extras).

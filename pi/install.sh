@@ -109,9 +109,9 @@ EOF
   rm -f "${tmp}"
 }
 
-# packages: apt dependencies. Names verified against Debian 13 "Trixie" (2026-12-07).
+# packages: apt dependencies. Names verified against Debian 13 "Trixie" on the Pi (2026-12-08); mirroring packages are optional, see step_mirroring.
 PACKAGES=(
-  mpv wtype wlrctl v4l-utils grim wl-clipboard jq curl uxplay scrcpy adb
+  mpv wtype wlrctl v4l-utils grim wl-clipboard jq curl
   libnotify-bin gir1.2-gtk-4.0 python3-gi
   gir1.2-gtk4layershell-1.0 libgtk4-layer-shell0
   python3-yaml avahi-daemon pipewire-bin wireplumber
@@ -301,7 +301,7 @@ step_brave() {
   fi
 }
 
-# mirroring (E12): UxPlay (AirPlay receiver), scrcpy and adb (Android). Optional packages: a missing one is a warning.
+# mirroring (E12): UxPlay (AirPlay receiver), scrcpy and adb (Android; scrcpy is not in Trixie, so Android mirroring stays unavailable until it is installed another way). Optional packages: a missing one is a warning.
 step_mirroring() {
   local p missing=()
   for p in uxplay scrcpy adb; do
