@@ -23,8 +23,10 @@ struct TrackpadView: View {
             HStack(spacing: Theme.Space.m) {
                 RemoteButton("Left", "cursorarrow.click") { model.button(.left, .click) }
                 RemoteButton("Right", "cursorarrow.click.2") { model.button(.right, .click) }
-                RemoteButton("Scroll ↑", "arrow.up") { model.scrollPointer(dx: 0, dy: (naturalScroll ? 1 : -1) * scrollSpeed) }
-                RemoteButton("Scroll ↓", "arrow.down") { model.scrollPointer(dx: 0, dy: (naturalScroll ? -1 : 1) * scrollSpeed) }
+                // Button labels name the direction the view moves (↑ shows what is above). Positive dy moves content up, so ↑ is negative.
+                // The natural-scroll setting is for the drag gesture only.
+                RemoteButton("Scroll ↑", "arrow.up") { model.scrollPointer(dx: 0, dy: -scrollSpeed) }
+                RemoteButton("Scroll ↓", "arrow.down") { model.scrollPointer(dx: 0, dy: scrollSpeed) }
             }.frame(height: 80)
         }
         .padding(Theme.Space.m)
