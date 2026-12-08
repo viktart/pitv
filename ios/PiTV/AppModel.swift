@@ -111,7 +111,7 @@ final class AppModel {
     func connect() {
         disconnect()
         guard let hub = current, let token = tokens.token(hubId: hub.id) else { return }
-        let c = HubClient(url: hub.wsURL, token: token)
+        let c = HubClient(url: hub.wsURL, token: token, transport: URLSessionTransport(pinnedFingerprint: hub.tlsFingerprint))
         client = c
         tasks.append(Task { [weak self] in
             for await s in await c.states() {
@@ -182,7 +182,7 @@ final class AppModel {
 
     var http: HubHTTP? {
         guard let hub = current, let token = tokens.token(hubId: hub.id) else { return nil }
-        return HubHTTP(base: hub.httpBase, token: token)
+        return HubHTTP(base: hub.httpBase, token: token, fetch: HubHTTP.pinned(hub.tlsFingerprint))
     }
 
     func refreshLists() async {

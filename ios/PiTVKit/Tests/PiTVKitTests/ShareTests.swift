@@ -88,3 +88,21 @@ private func response(_ code: Int, _ body: String, _ req: URLRequest) -> (Data, 
     #expect(try await http.systemStatus().hubVersion == "0.1.0")
     #expect(calls.value == ["GET /api/v1/devices", "DELETE /api/v1/devices/d1", "GET /api/v1/system/status"])
 }
+
+@Test func pinningFingerprintMatchesTheHubFormat() {
+    // sha256("abc") in the hub's colon-separated lower-case hex format
+    let fp = CertificatePinning.fingerprint(der: Data("abc".utf8))
+    #expect(fp == "ba:78:16:bf:8f:01:cf:ea:41:41:40:de:5d:ae:22:23:b0:03:61:a3:96:17:7a:9c:b4:10:ff:61:f2:00:15:ad")
+    #expect(CertificatePinning.matches(der: Data("abc".utf8), pinned: fp.uppercased()))
+    #expect(!CertificatePinning.matches(der: Data("abd".utf8), pinned: fp))
+}
+
+@Test func pinnedHubRecordsUseHttpsAndWss() {
+    let plain = HubRecord(id: "h", name: "Pi TV", host: "pitv.local")
+    #expect(plain.httpBase.scheme == "http" && plain.wsURL.scheme == "ws")
+    let tls = HubRecord(id: "h", name: "Pi TV", host: "pitv.local", tlsFingerprint: "aa")
+    #expect(tls.httpBase.scheme == "https" && tls.wsURL.scheme == "wss")
+    // old stored records without the field still decode
+    let old = try? JSONDecoder().decode(HubRecord.self, from: Data(#"{"id":"h","name":"n","host":"x","port":8765}"#.utf8))
+    #expect(old?.tlsFingerprint == nil)
+}

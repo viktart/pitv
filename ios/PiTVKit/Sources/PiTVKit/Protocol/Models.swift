@@ -9,9 +9,10 @@ public struct HubInfo: Codable, Equatable, Sendable {
     public var version: String
     public var minClientApi: Int
     public var tls: Bool
+    public var tlsFingerprint: String?
 
-    public init(id: String, name: String, api: Int, version: String, minClientApi: Int, tls: Bool) {
-        self.id = id; self.name = name; self.api = api; self.version = version; self.minClientApi = minClientApi; self.tls = tls
+    public init(id: String, name: String, api: Int, version: String, minClientApi: Int, tls: Bool, tlsFingerprint: String? = nil) {
+        self.id = id; self.name = name; self.api = api; self.version = version; self.minClientApi = minClientApi; self.tls = tls; self.tlsFingerprint = tlsFingerprint
     }
 
     enum CodingKeys: String, CodingKey { case id, name, api, version, minClientApi = "min_client_api", tls }

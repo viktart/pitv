@@ -7,10 +7,14 @@ public struct HubRecord: Codable, Equatable, Sendable, Identifiable {
     public var name: String
     public var host: String
     public var port: Int
-    public init(id: String, name: String, host: String, port: Int = 8765) { self.id = id; self.name = name; self.host = host; self.port = port }
+    /// SHA-256 fingerprint of the hub's pinned certificate; nil means plain http/ws (the default).
+    public var tlsFingerprint: String?
+    public init(id: String, name: String, host: String, port: Int = 8765, tlsFingerprint: String? = nil) {
+        self.id = id; self.name = name; self.host = host; self.port = port; self.tlsFingerprint = tlsFingerprint
+    }
 
-    public var httpBase: URL { URL(string: "http://\(host):\(port)")! }
-    public var wsURL: URL { URL(string: "ws://\(host):\(port)/api/v1/ws")! }
+    public var httpBase: URL { URL(string: "\(tlsFingerprint == nil ? "http" : "https")://\(host):\(port)")! }
+    public var wsURL: URL { URL(string: "\(tlsFingerprint == nil ? "ws" : "wss")://\(host):\(port)/api/v1/ws")! }
 }
 
 public protocol TokenStore: Sendable {

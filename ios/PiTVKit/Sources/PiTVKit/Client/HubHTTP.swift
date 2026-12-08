@@ -12,10 +12,17 @@ public struct HubHTTP: Sendable {
         self.base = base; self.token = token; self.fetch = fetch
     }
 
-    public static let urlSessionFetch: Fetch = { req in
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        return (data, http)
+    public static let urlSessionFetch: Fetch = fetch(using: .shared)
+
+    /// Fetch through a session that pins the hub's certificate fingerprint (nil = default trust, plain http).
+    public static func pinned(_ fingerprint: String?) -> Fetch { fingerprint == nil ? urlSessionFetch : fetch(using: CertificatePinning.session(pinned: fingerprint)) }
+
+    private static func fetch(using session: URLSession) -> Fetch {
+        { req in
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return (data, http)
+        }
     }
 
     public func request<Body: Encodable & Sendable, Out: Decodable>(_ method: String, _ path: String, body: Body?, as: Out.Type) async throws -> Out {

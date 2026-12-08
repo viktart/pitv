@@ -20,12 +20,13 @@ public enum TransportError: Error, Equatable { case closed(code: Int?) }
 // MARK: - URLSession
 
 public struct URLSessionTransport: HubTransport {
-    public init() {}
+    private let session: URLSession
+    public init(pinnedFingerprint: String? = nil) { session = CertificatePinning.session(pinned: pinnedFingerprint) }
 
     public func connect(url: URL, token: String) async throws -> HubConnection {
         var req = URLRequest(url: url)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let task = URLSession.shared.webSocketTask(with: req)
+        let task = session.webSocketTask(with: req)
         task.resume()
         return URLSessionConnection(task: task)
     }
