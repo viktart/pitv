@@ -19,7 +19,7 @@ Update the Status column as work progresses: `Todo` · `In progress` · `Awaitin
 | [E09](E09-mobile-foundation.md) | Native mobile foundation: iOS (SwiftUI) + Android (Compose); scaffold, discovery, pairing, connection | M2 | E02, E03-S05 | In progress |
 | [E10](E10-mobile-remote-trackpad.md) | Mobile remote, now playing, trackpad & keyboard | M2 | E09, E04, E05, E06, E07 | In progress |
 | [E11](E11-share-to-tv.md) | Share to TV (iOS extension, Android share target) | M2 | E09-S04, E09-S07, E04-S05 | Awaiting verification |
-| [E12](E12-mirroring.md) | Screen mirroring (AirPlay, Android) | M3 | E02, E06 | Todo |
+| [E12](E12-mirroring.md) | Screen mirroring (AirPlay, Android) | M3 | E02, E06 | In progress |
 | [E13](E13-browser-streaming-extras.md) | Browser, DRM, streaming apps & extras | M3 | E06 | Todo |
 | [E14](E14-hardening-release.md) | Hardening, packaging & release | M4 | all | Todo |
 

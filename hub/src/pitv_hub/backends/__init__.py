@@ -61,6 +61,7 @@ def _build_real() -> Backends:
         log.warning("uinput unavailable: %s", exc)
         input_backend = na("input")
     from .cec import CecCtlBackend
+    from .mirror import SystemdAdbMirror
     from .wlrctl import WlrctlBackend
     from .wpctl import WpctlBackend
     from .wtype import WtypeBackend
@@ -74,7 +75,7 @@ def _build_real() -> Backends:
         cec=CecCtlBackend(process),
         process=process,
         overlay=cast(Any, na("overlay")),
-        mirror=cast(Any, na("mirror")),
+        mirror=SystemdAdbMirror(process),
         system=cast(Any, na("system")),
         fake=False,
     )

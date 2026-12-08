@@ -80,20 +80,6 @@ async def test_unknown_command_and_invalid_args(live: Live, ws_helper: Helper) -
         assert too_long["error"]["code"] == "invalid_args"
 
 
-async def test_catalog_commands_are_not_implemented_yet(live: Live, ws_helper: Helper) -> None:
-    _, token = await live.pair()
-    async with live.connect(token) as ws:
-        h = ws_helper(ws)
-        await h.hello()
-        ack = await h.cmd("mirror", {"op": "status"})
-        assert ack == {
-            "t": "ack",
-            "id": 1,
-            "ok": False,
-            "error": {"code": "not_implemented", "message": "Command 'mirror' is not implemented in this hub version"},
-        }
-
-
 async def test_system_status_command_is_real(live: Live, ws_helper: Helper) -> None:
     _, token = await live.pair()
     async with live.connect(token) as ws:

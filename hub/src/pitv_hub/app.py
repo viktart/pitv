@@ -27,6 +27,7 @@ from .services.apps import AppService
 from .services.audio import AudioService
 from .services.events import EventBus, SessionQueue, StateStore
 from .services.input import InputService
+from .services.mirror import MirrorService
 from .services.pairing import AdminToken, DeviceStore, PairingService
 from .services.playback import PlaybackService
 from .services.windows import WindowService
@@ -109,6 +110,7 @@ class HubContext:
     apps_service: AppService | None = None
     audio_service: AudioService | None = None
     actions_service: ActionService | None = None
+    mirror_service: MirrorService | None = None
     windows_service: WindowService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
     background: list[asyncio.Task[None]] = field(default_factory=list)
@@ -225,10 +227,12 @@ def register_core_commands(ctx: HubContext) -> None:
     from .services import apps as apps_module
     from .services import audio as audio_module
     from .services import input as input_service
+    from .services import mirror as mirror_module
     from .services import windows as windows_module
 
     apps_module.register(ctx)
     actions_module.register(ctx)
+    mirror_module.register(ctx)
     audio_module.register(ctx)
     windows_module.register(ctx)
     from .services import playback

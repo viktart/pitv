@@ -1,6 +1,6 @@
 # E12 — Screen mirroring (AirPlay, Android)
 
-**Milestone:** M3 · **Depends on:** E02, E06 · **Status:** Todo
+**Milestone:** M3 · **Depends on:** E02, E06 · **Status:** In progress (hub command side; all device/phone parts pending)
 **Requirements:** FR-MIRROR-01…06
 
 ## Goal
@@ -39,7 +39,7 @@ Acceptance criteria:
 
 - [ ] `mirror android_pair {host, port, code}` runs `adb pair host:port code` and returns success or a clear error. The phone's IP defaults to the WebSocket peer address. `[device]`
 - [ ] Finds the connect port via `adb mdns services` (or user input) and runs `adb connect`. The paired device is stored for next time. `[device]`
-- [ ] Requires Android 11+. Older versions get an explanatory error. `[fake]`
+- [x] Requires Android 11+. Older versions get an explanatory error. `[fake]`
 
 ### E12-S05 — scrcpy session
 
@@ -70,3 +70,6 @@ Acceptance criteria:
 ## Implementation notes
 
 _(append here)_
+
+- **2026-12-08 · E12-S02/S04/S05 (hub side).** `services/mirror.py` (`mirror` command: airplay_enable/disable/status, android_pair/start/stop; AirPlay choice and the paired Android host persist in `state_dir/mirroring.json` instead of rewriting the user's config.yaml; scrcpy exit republishes state) and `backends/mirror.py` (`systemctl --user` for `pitv-uxplay.service`, `adb pair/connect/mdns`, scrcpy via the process backend). 5 tests with the fake backend.
+  - Not done: the spike (S01), `pitv-uxplay.service` unit and installer wiring, journal-following session awareness (S03), the "Requires Android 11+" line is ticked only as an error path to be shown by the app (the hub cannot see the phone OS), S06 UI. With this epic, every catalog command has a real handler, so `register_stubs` is now a safety net only.
