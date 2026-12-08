@@ -52,10 +52,42 @@ struct RemoteButton: View {
     }
 }
 
+/// Maps a drag to a D-pad key: the dominant axis wins; short drags are taps ("ok").
+enum SwipeKey {
+    static func key(dx: Double, dy: Double, threshold: Double = 24) -> String {
+        if abs(dx) < threshold && abs(dy) < threshold { return "ok" }
+        return abs(dx) > abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up")
+    }
+}
+
 struct DPad: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("dpadMode") private var dpadMode = "buttons"
 
     var body: some View {
+        if dpadMode == "swipe" { swipePad } else { buttonPad }
+    }
+
+    private var swipePad: some View {
+        RoundedRectangle(cornerRadius: 28).fill(Theme.surface)
+            .frame(height: 300)
+            .overlay(Text("Swipe to move, tap for OK").foregroundStyle(.secondary))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+                Haptics.tap(.light)
+                model.key(SwipeKey.key(dx: v.translation.width, dy: v.translation.height))
+            })
+            .accessibilityElement()
+            .accessibilityLabel("Swipe pad")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "OK") { model.key("ok") }
+            .accessibilityAction(named: "Up") { model.key("up") }
+            .accessibilityAction(named: "Down") { model.key("down") }
+            .accessibilityAction(named: "Left") { model.key("left") }
+            .accessibilityAction(named: "Right") { model.key("right") }
+    }
+
+    private var buttonPad: some View {
         GeometryReader { geo in
             let side = min(geo.size.width * 0.75, 320)
             ZStack {
