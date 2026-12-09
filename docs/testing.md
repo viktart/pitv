@@ -6,11 +6,13 @@
 |---|---|---|---|
 | Unit | Mac / CI | pytest, pytest-asyncio; `swift test` (PiTVKit); `./gradlew test` (`:core`) | URL router, format string builder, key maps, pairing rules, config validation; mobile models, hub client (fake transport), coalescer, URL extraction |
 | Contract | Mac / CI | `protocol/fixtures/*.json` validated by pydantic, Swift and Kotlin; `tools/test-mobile-contract.sh` against the fake hub | Python ↔ Swift ↔ Kotlin protocol compatibility (ADR-011) |
-| UI | Mac | XCUITest (iOS simulator); Compose UI tests (emulator) | Main screens in connected / reconnecting / offline states; large text |
+| UI | Mac | XCUITest (iOS simulator); Compose UI tests (emulator) | Main screens in connected / reconnecting / offline states; large text; each iOS layout (see below) |
 | Integration (fake) | Mac / CI | Hub in fake mode + httpx + websockets client | Full API flows: pair → connect → play → events → revoke |
 | Device smoke | Pi via SSH | `tools/smoke-test.sh` | Real mpv, uinput, wlrctl, CEC, overlay; screenshots |
 | Performance | Pi via SSH | `tools/perf/*.py` | NFR-PERF-01…07 |
 | Manual | Human + TV + phones | Checklists below | UX, share flows, mirroring, readability |
+
+**iOS UI-test launch arguments.** `-uitest-host host:port -uitest-token T` start the app paired with no Keychain; they also reset the app's saved preferences so a test never depends on an earlier run. `-uitest-layout a|b|c|classic` picks the layout for that launch without saving it. `tools/test-ui.sh` starts the fake hub and passes the host and token; without `uv` on the Mac, run `xcodebuild ... -only-testing:PiTVUITests test` with `TEST_RUNNER_PITV_UI_HOST` and `TEST_RUNNER_PITV_UI_TOKEN` set for any running fake hub. Siri and Home Screen quick actions cannot be driven by XCUITest reliably; the quick-action handler is unit tested and the Home Screen menu is a manual check.
 
 ## 2. Verification tags used in stories
 

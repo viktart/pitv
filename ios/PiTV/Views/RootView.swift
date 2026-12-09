@@ -3,12 +3,16 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(LayoutStore.self) private var layoutStore
+    @State private var router = UIRouter()
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if model.isPaired { MainTabs() } else { OnboardingView() }
+            if model.isPaired { shell } else { OnboardingView() }
         }
+        .environment(router)
+        .sheet(isPresented: $router.showSettings) { SettingsView() }
         .overlay(alignment: .bottom) {
             if let t = model.lastToast {
                 Text(t).padding().background(.ultraThinMaterial, in: Capsule()).padding()
@@ -19,27 +23,32 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: { Text("This phone was removed from the hub. Pair it again to continue.") }
     }
+
+    @ViewBuilder private var shell: some View {
+        switch layoutStore.layout {
+        case .classic: MainTabs()
+        case .oneRemote: OneRemoteShell()
+        case .adaptive: AdaptiveShell()
+        case .controlCenter: ControlCenterShell()
+        }
+    }
 }
 
 struct StatusPill: View {
     let state: ConnectionState
     var body: some View {
-        let (text, color): (String, Color) = switch state {
-        case .connected: ("Connected", Theme.ok)
-        case .connecting, .reconnecting: ("Reconnecting…", .orange)
-        case .offline, .revoked: ("Offline", Theme.danger)
-        }
-        Label(text, systemImage: "circle.fill")
-            .font(.caption.bold()).foregroundStyle(color)
+        Label(state.pillText, systemImage: "circle.fill")
+            .font(.caption.bold()).foregroundStyle(state.pillColor)
             .padding(.horizontal, Theme.Space.s).padding(.vertical, Theme.Space.xs)
             .background(Theme.surface, in: Capsule())
-            .accessibilityLabel("Connection: \(text)")
+            .accessibilityLabel("Connection: \(state.pillText)")
     }
 }
 
+/// The original four-tab layout, kept as "Classic" while the new layouts are compared.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
-    @State private var showSettings = false
+    @Environment(UIRouter.self) private var router
 
     var body: some View {
         TabView {
@@ -48,7 +57,6 @@ struct MainTabs: View {
             tab("Apps", "square.grid.2x2") { AppsView() }
             tab("Actions", "bolt") { ActionsView() }
         }
-        .sheet(isPresented: $showSettings) { SettingsView() }
     }
 
     private func tab<C: View>(_ title: String, _ icon: String, @ViewBuilder _ content: () -> C) -> some View {
@@ -59,7 +67,7 @@ struct MainTabs: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { StatusPill(state: model.connection) }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { showSettings = true } label: {
+                        Button { router.showSettings = true } label: {
                             Image(systemName: "gearshape").frame(minWidth: Theme.tapTarget, minHeight: Theme.tapTarget)
                         }.accessibilityLabel("Settings")
                     }

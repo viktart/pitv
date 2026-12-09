@@ -263,3 +263,19 @@ So Brave has no usable Widevine on this Pi (the Bitmovin DRM demo also reports "
 - Not done: volume, loading, pairing-code and clear messages on screen; visibility over Brave; behaviour with the launcher.
 
 **Launcher env (E06-S01 follow-up):** the hub spawns Flex Launcher with `DISPLAY` set, so SDL chose XWayland and the window showed as `flex-launcher`. The supervisor now also sets `SDL_VIDEODRIVER=wayland`; the window then reports `app_id` `pitv-launcher` when started by the hub (idle ~87 MB RSS).
+
+## ADR-013 — iOS layout trial: three concepts behind one switch
+
+**Status:** Trial (2026-12-09). Collapse to one layout, and delete the rest, when the owner has chosen.
+
+**Context.** The first iOS UI (four tabs) buried Play/Pause and volume under the Now Playing card, moved the D-pad when playback started, hid TV power/input/output in Settings and made risky actions look like harmless ones. Three redesigns were drawn (A One remote, B Adaptive, C Control center) and the owner wants to live with all of them before choosing.
+
+**Decision.**
+
+- All layouts are arrangements of the same shared components (`ios/PiTV/Layout/Components/`: D-pad, trackpad, keyboard, mini player, player panel, volume, TV tiles, apps, actions, power). A layout is a shell that arranges them: `OneRemoteShell`, `AdaptiveShell`, `ControlCenterShell`. `classic` keeps the original tabs as a baseline.
+- The choice (`RemoteLayout`, stored in `UserDefaults` key `remoteLayout`, default One remote) switches live: Settings → Layout, home-screen quick actions (dynamic items, a checkmark on the current one), the `Set Pi TV layout` App Intent, and `-uitest-layout a|b|c|classic` for tests (applies to that launch only, not saved).
+- Adaptive follows `state.foreground` from the hub (`launcher`, `mpv`, `desktop`, `mirroring`, `unknown`, an `apps.yaml` id or a browser name) and can be overridden from its header menu.
+- Siri Shortcuts (FR-APP-10) use App Intents in the app target and a short-lived hub connection (`PiTVKit.OneShot`), so they work without the UI running.
+
+**Consequences.** Android parity is deferred until a layout wins; then only the winner is ported. The extra layouts cost no protocol change.
+

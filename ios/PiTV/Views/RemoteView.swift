@@ -187,41 +187,6 @@ struct QueueSheet: View {
     }
 }
 
-struct KeyboardSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    private let specials: [(String, () -> Void)] = []
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: Theme.Space.m) {
-                TextField("Type here, then Send", text: $text, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4)
-                HStack {
-                    Button("Send") { model.typeText(text); text = "" }.buttonStyle(.borderedProminent).frame(minHeight: Theme.tapTarget).disabled(text.isEmpty)
-                    Button("Backspace") { model.key("backspace") }.frame(minHeight: Theme.tapTarget)
-                    Button("Enter") { model.key("enter") }.frame(minHeight: Theme.tapTarget)
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(["esc", "tab", "left", "right", "up", "down", "f11"], id: \.self) { k in chip(k.uppercased()) { model.key(k) } }
-                        ForEach([("Ctrl+L", "ctrl+l"), ("Ctrl+T", "ctrl+t"), ("Ctrl+W", "ctrl+w"), ("Alt+←", "alt+left")], id: \.0) { c in chip(c.0) { model.combo(c.1) } }
-                    }
-                }
-                Spacer()
-            }
-            .padding(Theme.Space.m)
-            .navigationTitle("Keyboard")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func chip(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.bordered).frame(minHeight: Theme.tapTarget)
-    }
-}
-
 @MainActor
 enum Haptics {
     static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {

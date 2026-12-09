@@ -36,6 +36,8 @@ final class AppModel {
     private(set) var lastToast: String?
     private(set) var actionOutput: ActionFinished?
     private(set) var runningActions: Set<String> = []
+    /// True once the hub has been unreachable long enough that the UI should say so (a normal connect at launch doesn't count).
+    private(set) var offlineNoticeVisible = false
     var revokedNotice = false
 
     private let tokens: TokenStore
@@ -43,6 +45,8 @@ final class AppModel {
     private var client: HubClient?
     private var tasks: [Task<Void, Never>] = []
     private let discovery = HubDiscovery()
+    private var typingTail: Task<Void, Never>?
+    private var offlineNoticeTask: Task<Void, Never>?
 
     init(tokens: TokenStore? = nil, prefs: PrefsStore? = nil) {
         let info = Bundle.main.infoDictionary
@@ -125,7 +129,7 @@ final class AppModel {
         client = c
         tasks.append(Task { [weak self] in
             for await s in await c.states() {
-                self?.connection = s
+                self?.connectionChanged(s)
                 if s == .connected {
                     self?.hubState = await c.hello?.state
                     await self?.refreshLists()
@@ -139,11 +143,30 @@ final class AppModel {
         Task { await c.start() }
     }
 
+    /// While the hub is unreachable the client flips between connecting and reconnecting every few hundred ms, so the
+    /// notice is timed from the first non-connected state, not restarted by each flip.
+    private func connectionChanged(_ s: ConnectionState) {
+        connection = s
+        if s == .connected || s == .revoked {
+            offlineNoticeTask?.cancel(); offlineNoticeTask = nil
+            offlineNoticeVisible = false
+        } else if offlineNoticeTask == nil && !offlineNoticeVisible {
+            offlineNoticeTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(1200))
+                guard !Task.isCancelled else { return }
+                self?.offlineNoticeVisible = true
+                self?.offlineNoticeTask = nil
+            }
+        }
+    }
+
     func disconnect() {
         tasks.forEach { $0.cancel() }; tasks = []
         let c = client; client = nil
         Task { await c?.stop() }
         connection = .offline
+        offlineNoticeTask?.cancel(); offlineNoticeTask = nil
+        offlineNoticeVisible = false
     }
 
     private func handleRevoked() {
@@ -178,6 +201,14 @@ final class AppModel {
         set { prefs.defaultShareMode = newValue }
     }
 
+    /// Makes another paired hub current and reconnects to it.
+    func select(hub: HubRecord) {
+        guard hub.id != current?.id else { return }
+        prefs.lastHubId = hub.id
+        current = hub; hubState = nil; apps = []; actions = []
+        connect()
+    }
+
     func forgetCurrentHub() {
         guard let hub = current else { return }
         tokens.deleteToken(hubId: hub.id); prefs.remove(hubId: hub.id)
@@ -187,6 +218,7 @@ final class AppModel {
 
     func sendCommand(_ cmd: String, _ args: JSONValue = .object([:])) async -> Result<Ack, Error> { await send(cmd, args) }
 
+    func showToast(_ message: String) { lastToast = message }
     func clearToast() { lastToast = nil }
     func clearActionOutput() { actionOutput = nil }
 
@@ -219,6 +251,22 @@ final class AppModel {
     func launch(_ id: String) { Task { _ = await send("launch", .object(["app": .string(id)])) } }
     func closeApp(_ id: String) { Task { _ = await send("close_app", .object(["app": .string(id)])) } }
     func typeText(_ text: String) { Task { _ = await send("text", .object(["text": .string(text)])) } }
+
+    /// Live typing: Backspaces then text, strictly in order (each step waits for the previous ack) and paced
+    /// under the hub's 50 commands/s limit.
+    func typeEdit(_ edit: LiveTyping.Edit) {
+        guard !edit.isEmpty else { return }
+        let previous = typingTail
+        typingTail = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            for i in 0..<edit.backspaces {
+                _ = await self.send("key", .object(["key": "backspace"]))
+                if edit.backspaces > 5, i < edit.backspaces - 1 { try? await Task.sleep(for: .milliseconds(22)) }
+            }
+            for part in LiveTyping.chunks(edit.text) { _ = await self.send("text", .object(["text": .string(part)])) }
+        }
+    }
     func queueRemove(_ id: String) { Task { _ = await send("queue", .object(["op": "remove", "item_id": .string(id)])) } }
     func queueClear() { Task { _ = await send("queue", .object(["op": "clear"])) } }
 

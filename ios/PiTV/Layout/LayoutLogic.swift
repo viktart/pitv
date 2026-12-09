@@ -1,0 +1,102 @@
+import Foundation
+import PiTVKit
+
+/// What the TV is showing, as far as the remote cares. The Adaptive layout builds its controls from this.
+enum TVContext: String, CaseIterable, Identifiable, Sendable {
+    case launcher, player, browse, app
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .launcher: "Launcher"
+        case .player: "Player"
+        case .browse: "Browser & desktop"
+        case .app: "App"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .launcher: "square.grid.2x2"
+        case .player: "play.fill"
+        case .browse: "globe"
+        case .app: "app"
+        }
+    }
+
+    /// Browser names the hub reports as `foreground.app` (they come from `browser.browsers` in the hub config).
+    private static let browserNames: Set<String> = ["brave", "chromium", "chrome", "firefox", "browser"]
+
+    /// Hub `foreground.app` is `launcher`, `mpv`, `desktop`, `mirroring`, `unknown`, an apps.yaml id or a browser name.
+    static func resolve(foreground: Foreground?, apps: [AppTile]) -> TVContext {
+        guard let name = foreground?.app else { return .launcher }
+        switch name {
+        case "launcher", "mirroring": return .launcher
+        case "mpv": return .player
+        case "desktop", "unknown": return .browse
+        default:
+            if browserNames.contains(name.lowercased()) { return .browse }
+            if let tile = apps.first(where: { $0.id == name }) { return tile.kind == "browser" ? .browse : .app }
+            return .app
+        }
+    }
+
+    /// A human name for the header: "Launcher", "Player", "YouTube", "Brave".
+    static func title(for foreground: Foreground?, apps: [AppTile]) -> String {
+        guard let name = foreground?.app else { return "Launcher" }
+        switch name {
+        case "launcher": return "Launcher"
+        case "mpv": return "Player"
+        case "desktop": return "Desktop"
+        case "mirroring": return "Screen mirroring"
+        case "unknown": return "Another window"
+        default: return apps.first(where: { $0.id == name })?.title ?? name.capitalized
+        }
+    }
+}
+
+/// Live typing: turns a change in a text field into what has to happen on the TV (Backspaces, then new text).
+enum LiveTyping {
+    struct Edit: Equatable {
+        var backspaces: Int
+        var text: String
+        var isEmpty: Bool { backspaces == 0 && text.isEmpty }
+    }
+
+    /// Characters (grapheme clusters) match what Backspace removes on the Pi.
+    static func edit(from old: String, to new: String) -> Edit {
+        let o = Array(old), n = Array(new)
+        var common = 0
+        while common < o.count, common < n.count, o[common] == n[common] { common += 1 }
+        return Edit(backspaces: o.count - common, text: String(n[common...]))
+    }
+
+    /// The hub accepts at most 4096 bytes per `text` command; stay well under it.
+    static func chunks(_ text: String, size: Int = 500) -> [String] {
+        var out: [String] = [], current = ""
+        for ch in text {
+            current.append(ch)
+            if current.count >= size { out.append(current); current = "" }
+        }
+        if !current.isEmpty { out.append(current) }
+        return out
+    }
+}
+
+/// Trackpad maths, kept out of the gesture code so it can be tested.
+enum TrackpadMath {
+    /// Pointer delta after the speed-dependent gain (slow = precise, fast = far).
+    static func pointerDelta(dx: Double, dy: Double, sensitivity: Double) -> (dx: Double, dy: Double) {
+        let speed = hypot(dx, dy)
+        let gain = sensitivity * (1 + min(speed / 20, 2))
+        return (dx * gain, dy * gain)
+    }
+
+    /// Wheel notches for a two-finger drag of `translation` points. Natural scrolling: the page follows the fingers.
+    /// The hub's convention: positive dy = content moves up.
+    static func scrollNotches(translation: Double, natural: Bool, speed: Double, pointsPerNotch: Double = 24) -> Double {
+        let notches = translation / pointsPerNotch * speed
+        return natural ? -notches : notches
+    }
+}

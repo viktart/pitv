@@ -11,8 +11,10 @@
 ## Daily use
 
 - **Send a video:** in Brave, Safari or YouTube choose Share → *Send to Pi TV* → Play now / Add to queue / Open in browser. The video plays in mpv at TV resolution.
-- **Remote:** D-pad, play/pause, seek, volume, Back and Home in the Remote tab. The queue is shown under the now-playing card.
-- **Trackpad and keyboard:** drag to move the pointer, tap to click, two fingers to scroll, "Type on the TV" for text.
+- **Remote:** D-pad, play/pause, seek, volume, Back and Home. What is playing sits in a mini player (tap it for the full player, speed and queue).
+- **Trackpad and keyboard:** one finger moves the pointer, tap clicks, two fingers scroll, tap with two fingers to right-click, hold then move to drag. The keyboard types to the TV as you type (Live) or sends what you wrote (Compose), with Esc, Tab, arrows, Ctrl+L and friends one tap away.
+- **Layouts:** the app has three layouts to try (One remote, Adaptive, Control center) plus the original tabs. Switch in Settings → Layout, or long-press the app icon on the Home Screen and pick one.
+- **Siri and Shortcuts (iPhone):** "Play or pause Pi TV", "Pi TV home", "Send a link to Pi TV" and "Change Pi TV layout" are available in the Shortcuts app and to Siri.
 - **Home / Desktop:** Home returns to the launcher; Desktop shows the normal Linux desktop (the Pi is a full computer).
 - **Apps and Actions:** tiles launch apps; quick actions (restart a browser, update yt-dlp, …) are defined in `~/.config/pitv/actions.yaml`.
 - **Mirroring:** iPhone: Control Center → Screen Mirroring → *Pi TV*. Android: Mirror this phone in the app (needs Android 11+ and Wireless debugging). *(unverified)*

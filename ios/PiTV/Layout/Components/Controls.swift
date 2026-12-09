@@ -1,0 +1,222 @@
+import PiTVKit
+import SwiftUI
+
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Round icon button, optionally with its label underneath (Back, Home, Keyboard...).
+struct RoundIconButton: View {
+    let icon: String
+    let label: String
+    var size: CGFloat = 60
+    var prominent = false
+    var showsLabel = true
+    var identifier: String?
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Button {
+                Haptics.tap(prominent ? .medium : .light)
+                action()
+            } label: {
+                Image(systemName: icon)
+                    .font(.system(size: size * 0.38, weight: .semibold))
+                    .frame(width: size, height: size)
+                    .foregroundStyle(prominent ? Color(red: 0.04, green: 0.08, blue: 0.15) : Color.primary)
+                    .background(prominent ? Theme.accent : Theme.surface, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier ?? label)
+            if showsLabel { Text(label).font(.caption).foregroundStyle(Theme.textSecondary).accessibilityHidden(true) }
+        }
+    }
+}
+
+/// Play/pause that does the right thing for what is on the TV: the player when media is loaded, else the media key.
+struct PlayPauseButton: View {
+    @Environment(AppModel.self) private var model
+    var size: CGFloat = 72
+    var showsLabel = true
+
+    private var icon: String { model.hasMedia ? (model.isPlaying ? "pause.fill" : "play.fill") : "playpause.fill" }
+    private var label: String { model.hasMedia ? (model.isPlaying ? "Pause" : "Play") : "Play/Pause" }
+
+    var body: some View {
+        RoundIconButton(icon: icon, label: label, size: size, prominent: true, showsLabel: showsLabel, identifier: "play-pause") { model.togglePlayPause() }
+    }
+}
+
+/// What the arrows do right now, shown next to them (the player's keys differ from the launcher's).
+struct DPadCaptions: Equatable {
+    var up = "", down = "", left = "", right = "", ok = ""
+    /// mpv bindings from architecture.md: LEFT/RIGHT seek 10 s, UP/DOWN show progress, ENTER pauses.
+    static let video = DPadCaptions(up: "info", down: "info", left: "−10 s", right: "+10 s", ok: "pause")
+}
+
+struct DPadControl: View {
+    @Environment(AppModel.self) private var model
+    var size: CGFloat = 300
+    var captions: DPadCaptions?
+
+    private var arrow: CGFloat { size >= 240 ? 52 : Theme.tapTarget }
+    private var reach: CGFloat { size / 2 - arrow / 2 - 12 }
+    private var ok: CGFloat { size * 0.36 }
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.surface)
+            Circle().strokeBorder(Theme.border, lineWidth: 1)
+            arrowButton("up", "chevron.up", captions?.up).offset(y: -reach)
+            arrowButton("down", "chevron.down", captions?.down).offset(y: reach)
+            arrowButton("left", "chevron.left", captions?.left).offset(x: -reach)
+            arrowButton("right", "chevron.right", captions?.right).offset(x: reach)
+            Button {
+                Haptics.tap(.medium)
+                model.key("ok")
+            } label: {
+                VStack(spacing: 2) {
+                    Text("OK").font(.system(size: size * 0.075, weight: .bold, design: .rounded))
+                    if let c = captions?.ok, !c.isEmpty { Text(c).font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentText) }
+                }
+                .frame(width: ok, height: ok)
+                .background(Theme.accentFill, in: Circle())
+                .contentShape(Circle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(captions?.ok.isEmpty == false ? "OK, \(captions?.ok ?? "")" : "OK")
+            .accessibilityIdentifier("dpad-ok")
+        }
+        .frame(width: size, height: size)
+    }
+
+    private func arrowButton(_ key: String, _ icon: String, _ caption: String?) -> some View {
+        ZStack {
+            Button {
+                Haptics.tap(.light)
+                model.key(key)
+            } label: {
+                Image(systemName: icon).font(.system(size: size * 0.09, weight: .semibold))
+                    .frame(width: arrow, height: arrow).contentShape(Circle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(caption.flatMap { $0.isEmpty ? nil : "\(key.capitalized), \($0)" } ?? key.capitalized)
+            .accessibilityIdentifier("dpad-\(key)")
+            if let caption, !caption.isEmpty {
+                Text(caption).font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentText)
+                    .offset(y: arrow / 2 + 4).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// Siri Remote style: swipe = arrow, tap = OK.
+struct TouchSurface: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 28).fill(Theme.surface)
+            .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Theme.border, lineWidth: 1))
+            .overlay {
+                ZStack {
+                    VStack { Image(systemName: "chevron.up"); Spacer(); Image(systemName: "chevron.down") }.padding(14)
+                    HStack { Image(systemName: "chevron.left"); Spacer(); Image(systemName: "chevron.right") }.padding(14)
+                    VStack(spacing: 6) {
+                        Text("Swipe to move").font(.headline)
+                        Text("Tap to select").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .foregroundStyle(Theme.textTertiary)
+                .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+                Haptics.tap(.light)
+                model.key(SwipeKey.key(dx: v.translation.width, dy: v.translation.height))
+            })
+            .accessibilityElement()
+            .accessibilityLabel("Touch surface")
+            .accessibilityIdentifier("touch-surface")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "OK") { model.key("ok") }
+            .accessibilityAction(named: "Up") { model.key("up") }
+            .accessibilityAction(named: "Down") { model.key("down") }
+            .accessibilityAction(named: "Left") { model.key("left") }
+            .accessibilityAction(named: "Right") { model.key("right") }
+    }
+}
+
+/// A destructive action that needs a deliberate press-and-hold (power buttons). VoiceOver gets an explicit action instead.
+struct HoldToConfirmButton: View {
+    let title: String
+    var hold: Double = 0.9
+    let action: () -> Void
+    @State private var fill = 0.0
+
+    var body: some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.dangerText)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Theme.dangerFill
+                        Theme.danger.opacity(0.35).frame(width: geo.size.width * fill)
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .onLongPressGesture(minimumDuration: hold, maximumDistance: 40) {
+                Haptics.tap(.heavy)
+                fill = 0
+                action()
+            } onPressingChanged: { pressing in
+                withAnimation(.linear(duration: pressing ? hold : 0.15)) { fill = pressing ? 1 : 0 }
+                if pressing { Haptics.tap(.soft) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(title)
+            .accessibilityHint("Press and hold to confirm")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Confirm \(title)") { action() }
+            .accessibilityIdentifier("hold-\(title)")
+    }
+}
+
+struct SectionLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.footnote.weight(.semibold)).textCase(.uppercase).tracking(0.6)
+            .foregroundStyle(Theme.textTertiary).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A small pill-shaped key: Esc, Tab, Ctrl+L...
+struct KeyChip: View {
+    let title: String
+    var accessibility: String?
+    let action: () -> Void
+    var body: some View {
+        Button {
+            Haptics.tap(.light)
+            action()
+        } label: {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.9)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 40)
+                .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(accessibility ?? title)
+    }
+}
