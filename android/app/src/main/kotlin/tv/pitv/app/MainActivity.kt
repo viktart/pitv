@@ -1,11 +1,16 @@
 package tv.pitv.app
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,13 +42,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import tv.pitv.app.layout.LayoutShortcuts
 import tv.pitv.app.layout.LayoutStore
 import tv.pitv.app.layout.RemoteLayout
+import tv.pitv.app.media.shouldShowMediaNotification
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +118,8 @@ class MainActivity : ComponentActivity() {
         val token = intent.getStringExtra(EXTRA_TEST_TOKEN) ?: return
         getSharedPreferences("pitv", MODE_PRIVATE).edit().clear().commit()
         LayoutStore.reset()
+        // A permission dialog over the app would break the UI tests.
+        UiPrefs(SharedPrefsKv(this)).askedNotificationPermission = true
         intent.getStringExtra(EXTRA_TEST_LAYOUT)?.let(RemoteLayout::parse)?.let { LayoutStore.shared(this).useForThisLaunch(it) }
         ViewModelProvider(this)[AppModel::class.java].useTestHub(host, intent.getIntExtra(EXTRA_TEST_PORT, 8765), token)
     }
@@ -134,6 +144,23 @@ fun Root(vm: AppModel = viewModel()) {
     val view = LocalView.current
     val haptics = remember(view) { Haptics(view) { vm.ui.haptics.value } }
     val snackbar = remember { SnackbarHostState() }
+    // Ask for Android 13's notification permission once, the first time the playback notification would appear.
+    val link by vm.link.collectAsState()
+    val playback by vm.playback.collectAsState()
+    val mediaNotification by vm.ui.mediaNotification.collectAsState()
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val context = LocalContext.current
+    LaunchedEffect(shouldShowMediaNotification(mediaNotification, link, playback)) {
+        val needed =
+            shouldShowMediaNotification(mediaNotification, link, playback) &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !vm.ui.askedNotificationPermission &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needed) {
+            vm.ui.askedNotificationPermission = true
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     LaunchedEffect(notice) {
         notice?.let {
             snackbar.showSnackbar(it)

@@ -74,6 +74,7 @@ class UiPrefs(private val kv: KeyValue) {
     private val _naturalScroll = MutableStateFlow(kv.getBoolean("naturalScroll", true))
     private val _haptics = MutableStateFlow(kv.getBoolean("haptics", true))
     private val _hardwareVolume = MutableStateFlow(kv.getBoolean("hardwareVolume", true))
+    private val _mediaNotification = MutableStateFlow(kv.getBoolean("mediaNotification", true))
     private val _dpadMode = MutableStateFlow(kv.getString("dpadMode") ?: "buttons")
     private val _surfaceMode = MutableStateFlow(kv.getString("surfaceMode") ?: "dpad")
     private val _keyboardMode = MutableStateFlow(kv.getString("keyboardMode") ?: "live")
@@ -85,6 +86,14 @@ class UiPrefs(private val kv: KeyValue) {
 
     /** While the app is open and connected, the phone's volume keys change the TV's volume (FR-CTRL-02). */
     val hardwareVolume: StateFlow<Boolean> = _hardwareVolume
+
+    /** An ongoing notification with play/pause and ±10 s while something plays on the TV (FR-APP-09). */
+    val mediaNotification: StateFlow<Boolean> = _mediaNotification
+
+    /** Android's notification permission is asked for once, when the notification would first appear. */
+    var askedNotificationPermission: Boolean
+        get() = kv.getBoolean("askedNotificationPermission", false)
+        set(v) = kv.putBoolean("askedNotificationPermission", v)
 
     /** "buttons" or "swipe": the D-pad style outside One remote. */
     val dpadMode: StateFlow<String> = _dpadMode
@@ -104,6 +113,8 @@ class UiPrefs(private val kv: KeyValue) {
     fun setHaptics(v: Boolean) = set(_haptics, "haptics", v) { kv.putBoolean(it, v) }
 
     fun setHardwareVolume(v: Boolean) = set(_hardwareVolume, "hardwareVolume", v) { kv.putBoolean(it, v) }
+
+    fun setMediaNotification(v: Boolean) = set(_mediaNotification, "mediaNotification", v) { kv.putBoolean(it, v) }
 
     fun setDpadMode(v: String) = set(_dpadMode, "dpadMode", v) { kv.putString(it, v) }
 

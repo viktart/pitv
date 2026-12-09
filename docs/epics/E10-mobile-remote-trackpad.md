@@ -1,6 +1,6 @@
 # E10 — Mobile remote, now playing, trackpad & keyboard
 
-**Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** In progress (iOS and Android both have the three-layout trial; awaiting verification on the owner's phones)
+**Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** Awaiting verification (iOS and Android both have the three-layout trial; Android's fake-hub criteria are checked on an emulator; phone checks and the open items under *Android: open items and owner steps* remain)
 **Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01…06, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
 
 ## Goal
@@ -13,7 +13,7 @@ Platform tracking works as in E09: unmarked criteria apply to both apps, **[iOS]
 
 ### E10-S01 — Remote screen
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☐ _(Android: built, phone checks pending)_
 
 Acceptance criteria:
 
@@ -34,7 +34,7 @@ Acceptance criteria:
 
 ### E10-S02 — Now Playing card
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☑ _(fake-hub checks on an emulator: title, scrubber seek, queue count, queue remove, Stop; the live badge is not exercised because the fake hub has no live stream)_
 
 Acceptance criteria:
 
@@ -44,7 +44,7 @@ Acceptance criteria:
 
 ### E10-S03 — Trackpad surface
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☐ _(Android: real multi-touch gestures pass in emulator tests; phone checks pending)_
 
 Acceptance criteria:
 
@@ -61,7 +61,7 @@ Acceptance criteria:
 
 ### E10-S04 — Keyboard
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☐ _(Android: Live and Compose verified against a hub that logs input; the device check on Brave is pending)_
 
 Acceptance criteria:
 
@@ -74,7 +74,7 @@ Acceptance criteria:
 
 ### E10-S05 — Apps screen
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☑ _(emulator: tiles from `/apps`, tap launches, the running indicator follows, long-press offers Close; the hub's `apps_changed` only fires when apps.yaml changes, so the list is also refreshed after launch/close and on focus changes)_
 
 Acceptance criteria:
 
@@ -83,7 +83,7 @@ Acceptance criteria:
 
 ### E10-S06 — Actions screen
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☐ _(Android: confirm dialog and toast verified on an emulator; the spinner, grouping by `group` and the monospace output sheet are not covered yet)_
 
 Acceptance criteria:
 
@@ -92,7 +92,7 @@ Acceptance criteria:
 
 ### E10-S07 — Settings
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☐ _(Android: hub info, devices with revoke, layout, input, share default, TV/audio, System verified; missing on both platforms: local rename, a keep-awake switch, the SponsorBlock default)_
 
 Acceptance criteria:
 
@@ -104,7 +104,7 @@ Acceptance criteria:
 
 ### E10-S08 — Android hardware volume buttons
 
-Platform status: Android ☐
+Platform status: Android ☐ _(built; the keys step the TV volume on an emulator, the phone check is pending)_
 
 Acceptance criteria:
 
@@ -112,7 +112,7 @@ Acceptance criteria:
 
 ### E10-S09 — Accessibility and polish
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☐ _(Android: 18 emulator UI tests cover Remote, Trackpad, Apps, Actions, Settings, offline; TalkBack and large text are pending)_
 
 Acceptance criteria:
 
@@ -121,12 +121,28 @@ Acceptance criteria:
 
 ### E10-S10 — Could: Android media notification, iOS Shortcuts actions
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☐ · Android ☐ _(Android: built; the notification and its buttons verified on an emulator; the phone check is pending)_
 
 Acceptance criteria:
 
 - [ ] **[Android]** While connected and something is playing, an ongoing media-style notification offers play/pause and ±10 s (FR-APP-09). `[phone]`
 - [ ] **[iOS]** App Intents "Send URL to Pi TV", "Play/Pause Pi TV" and "Pi TV Home", usable from Shortcuts/Siri (FR-APP-10). `[phone]`
+
+## Android: open items and owner steps
+
+Android is built for every story here; what is left needs the owner's phone or is a gap shared with iOS.
+
+**Phone checks (install with `cd android && ./gradlew installDebug` while the phone is the only device, or from Android Studio):**
+
+1. **S01/S03 feel:** in One remote, D-pad mode: press the arrows, OK, Back, Home, Play/Pause; check haptics. Switch to Trackpad: one finger moves, tap clicks, two-finger tap right-clicks, two fingers scroll, hold then drag selects text. Move the pointer continuously for 2 minutes and look for stutter on the TV (NFR-PERF-02).
+2. **S04:** open the keyboard (Live) and type `zażółć gęślą jaźń` and an emoji into Brave on the TV; they must appear exactly.
+3. **S08:** with the app open and connected press the phone's volume keys: the TV volume steps by 5 and the phone's volume panel does not appear. Turn the switch off in Settings and check the phone volume changes.
+4. **S10:** on Android 13+ start a video, accept the notification prompt, lock the phone: the lock screen shows back 10 s / play / forward 10 s and they work. Leave the app: it stays. Swipe it away: it goes until the next video.
+5. **S09:** TalkBack: every control speaks a label; the power buttons offer a "Confirm" action. Large text (Settings → Display → Font size → largest) on Remote, Home and Settings.
+6. Home-screen: long-press the icon, switch layouts; Settings → pin Play/Pause and Home; check them from the home screen.
+7. NFR-PERF-01: button → key latency on 5 GHz Wi-Fi with `tools/perf/latency.py`.
+
+**Gaps, same on iOS and Android (decide whether to build them):** rename a hub locally; a keep-awake switch in Settings (Android keeps the screen on in Control center's Trackpad tab only; iOS in the trackpad); SponsorBlock default (the protocol field exists); actions grouped by `group`; queue reorder (`move`); the Quick Settings tile idea (not in the requirements).
 
 ## Implementation notes
 
@@ -172,7 +188,13 @@ _(append here)_
   - **Headless actions (Android counterpart of the Siri Shortcuts, FR-APP-10):** `ActionActivity` handles `tv.pitv.app.action.PLAY_PAUSE` (falls back to the `playpause` key when nothing is loaded), `HOME`, `SEND_URL` (extras `URL`, `MODE`) and `SET_LAYOUT`. It uses the new `:core` `oneShot()` (connect, hello, command, ack, close; typed `OneShotException` with the same messages as iOS) and shows the result as a toast. Exported so Tasker, Assistant routines and `adb` can start it; it only runs commands the paired token already allows.
   - **E10-S08 Android volume keys:** while the app is open and connected the phone's volume keys send `volume step ±5` and the system volume panel stays hidden; offline or with the new Settings switch off they behave normally. Verified on the emulator: Up +5, Down x2 -10, no change with the switch off.
   - **Bugs found while building (fixed):** `AppModel.key()` sent `{"name": ...}` but the hub wants `{"key": ...}` or `{"combo": ...}` (so the first-pass Android D-pad and key buttons could not have worked against a real hub; the fake hub's input log now shows the right keys); `HubClient` flushed pointer moves with a free-running 8 ms timer on the main thread, which kept the UI permanently "busy" for Compose tests and burned battery. It now wakes only when a move is queued (`pointerMovesAreCoalesced` still passes).
-  - **Tests:** 34 app unit tests, 22 `:core` unit tests (5 new for `oneShot`), 12 instrumented tests on a Gradle Managed Device (`atd36`: Pixel 6, API 36, AOSP ATD image; `./gradlew atd36DebugAndroidTest`): 6 layout flows, 2 mirroring, 4 real multi-touch trackpad gestures. ktlint clean, Android Lint 0 errors. Screenshots of each layout are written to `android/app/build/outputs/managed_device_android_test_additional_output/`.
+  - **Tests:** 43 app unit tests, 22 `:core` unit tests (5 new for `oneShot`), 18 instrumented tests on a Gradle Managed Device (`atd36`: Pixel 6, API 36, AOSP ATD image; `./gradlew atd36DebugAndroidTest`): 6 layout flows, 2 mirroring, 4 real multi-touch trackpad gestures, 4 feature flows (now playing and queue, apps launch/close, actions, settings) and 2 for the notification. ktlint clean, Android Lint 0 errors. Screenshots of each layout are written to `android/app/build/outputs/managed_device_android_test_additional_output/`.
   - **End-to-end on the emulator against a fake hub that logs injected input:** D-pad taps arrive as `KEY_ENTER/UP/ESC`; trackpad tap = left click, swipe = pointer moves, hold-and-drag = button down, moves, button up; typing "hello" arrives character by character, Backspace and Enter as keys; the four `ActionActivity` actions change hub playback as expected (pause, resume, queue); both shortcut intents persist the layout and the running app switches; the system lists the three dynamic shortcuts.
-  - **Not verified (needs the owner's phone):** haptics, TalkBack, how the launcher renders the shortcut menu on the owner's launcher, Assistant/Tasker routines, one-handed reach, Adaptive against a real hub's `foreground` events, hardware volume keys on the real device (different OEMs treat them differently). Not built: Quick Settings tiles and the E10-S10 media notification (both need a background service; left as a design question about battery and a persistent connection).
+  - **Not verified (needs the owner's phone):** haptics, TalkBack, how the launcher renders the shortcut menu on the owner's launcher, Assistant/Tasker routines, one-handed reach, Adaptive against a real hub's `foreground` events, hardware volume keys on the real device (different OEMs treat them differently). Not built: Quick Settings tiles (not in the requirements).
   - **Surprises:** `./gradlew` needs a JDK (use Android Studio's bundled JBR, see `docs/dev-workflow.md`). The `adb devices` list can contain the owner's real phone: tests must be pinned to an emulator (`ANDROID_SERIAL` or the managed device) or `connected*AndroidTest` would install onto the phone. The emulator image `Medium_Phone_API_37.0` stays `offline` on this Mac (see `docs/owner-todo.md`), which is why the tests use the managed ATD image. A headless emulator returns a black system screenshot, so tests capture Compose output with `captureToImage()`.
+
+- **2026-12-09 · E10-S10 Android playback notification (FR-APP-09), and a running-indicator fix found while testing.** See ADR-014. `MediaControlService` (foreground service, type `mediaPlayback`) shows an ongoing media-style notification with back 10 s, play/pause and forward 10 s while the phone is connected and something is loaded; it also publishes a `MediaSession` (lock screen, headset buttons, scrubbing). Pure logic is in `app/.../media/NowPlaying.kt` (9 JVM tests); a Settings switch and a one-time Android 13 permission prompt control it.
+  - **Verified on the emulator against the fake hub (`MediaNotificationTest`):** the notification appears with the hub's title and "On <hub>", has three actions, uses `MediaStyle`; pressing the actions through their `PendingIntent`s pauses and resumes the hub, forward moves its position by 10 s, ending playback removes the notification, and swiping it away stops the service. The foreground service runs as type `mediaPlayback`.
+  - **Found by the new feature tests, fixed on both platforms:** the hub sends `apps_changed` only when `apps.yaml` changes, so the "Running" indicator and the long-press Close never appeared after launching an app until a reconnect. Both apps now refresh the list after `launch`/`close_app` and on `foreground` events. iOS: 28 unit tests pass; the change is not covered by an iOS UI test yet.
+  - **Limits:** Android 12+ refuses to start a foreground service from the background, so the notification appears once the app has been opened while something plays, not when a video is sent from another app while Pi TV is closed. The headless emulator image has no notification shade, so the on-screen look of the notification (layout, icons, artwork) is not seen; the phone check in the owner steps covers it.
+

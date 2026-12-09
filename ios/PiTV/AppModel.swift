@@ -180,7 +180,10 @@ final class AppModel {
         switch e {
         case .playback(let p): s.playback = p
         case .volume(let v): s.volume = v
-        case .foreground(let f): s.foreground = f
+        case .foreground(let f):
+            s.foreground = f
+            // The hub only sends apps_changed when apps.yaml changes, so running indicators follow focus changes instead.
+            Task { await refreshLists() }
         case .tv(let t): s.tv = t
         case .mirroring(let m): s.mirroring = m
         case .appsChanged: Task { await refreshLists() }
@@ -248,8 +251,8 @@ final class AppModel {
         if let value { args["value"] = .number(Double(value)) }
         Task { _ = await send("volume", .object(args)) }
     }
-    func launch(_ id: String) { Task { _ = await send("launch", .object(["app": .string(id)])) } }
-    func closeApp(_ id: String) { Task { _ = await send("close_app", .object(["app": .string(id)])) } }
+    func launch(_ id: String) { Task { _ = await send("launch", .object(["app": .string(id)])); await refreshLists() } }
+    func closeApp(_ id: String) { Task { _ = await send("close_app", .object(["app": .string(id)])); await refreshLists() } }
     func typeText(_ text: String) { Task { _ = await send("text", .object(["text": .string(text)])) } }
 
     /// Live typing: Backspaces then text, strictly in order (each step waits for the previous ack) and paced

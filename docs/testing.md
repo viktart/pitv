@@ -16,6 +16,8 @@
 
 **Android UI-test launch extras.** `MainActivity` honours `uitest_host`, `uitest_port`, `uitest_token` (start paired with a fake hub, preferences reset) and `uitest_layout` (`a|b|c|classic`, this launch only) **only in debuggable builds**. `LayoutsUiTest` (each layout, the picker, the offline banner) needs `-Pandroid.testInstrumentationRunnerArguments.pitvHost=10.0.2.2:<port>` and `...pitvToken=<token of a paired test device>` (10.0.2.2 is the emulator's alias for the Mac's localhost) and skips without them; `TrackpadUiTest` (real multi-touch against a recording sink) needs nothing. Run on the emulator only (`ANDROID_SERIAL=emulator-5554`), see dev-workflow.md. The gesture state machine itself (`TrackpadGestureMachine`) and the layout logic are plain JVM tests.
 
+**Android feature tests against the fake hub.** `FeaturesUiTest` (now playing, queue, apps launch/close, actions, settings), `MediaNotificationTest` (the playback notification and its buttons, through the same `PendingIntent`s the system fires) and `HubFixture` (drives the hub from outside the app) run with the same `pitvHost` / `pitvToken` arguments as `LayoutsUiTest`; they are skipped without them. Use the managed device: `./gradlew atd36DebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.pitvHost=10.0.2.2:<port> -Pandroid.testInstrumentationRunnerArguments.pitvToken=<token>`. Note that a fake hub does not move `foreground` on `launch`; the app list's `running` flag is what changes.
+
 ## 2. Verification tags used in stories
 
 | Tag | Meaning |

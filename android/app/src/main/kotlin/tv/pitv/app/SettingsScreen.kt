@@ -1,6 +1,13 @@
 package tv.pitv.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +65,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import tv.pitv.app.layout.LayoutShortcuts
 import tv.pitv.app.layout.RemoteLayout
@@ -146,6 +155,37 @@ private fun SwitchRow(
     }
 }
 
+/**
+ * The playback notification needs Android 13's notification permission. Shown only while it is missing: the first tap asks,
+ * later taps open the system settings, because Android stops showing its own dialog after a refusal.
+ */
+@Composable
+private fun NotificationPermissionButton(prefs: UiPrefs) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(allowed()) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    LifecycleResumeEffect(Unit) {
+        granted = allowed()
+        onPauseOrDispose { }
+    }
+    if (granted) return
+    TextButton(
+        {
+            if (prefs.askedNotificationPermission) {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            } else {
+                prefs.askedNotificationPermission = true
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        Modifier.testTag("allow-notifications"),
+    ) { Text("Allow notifications for the playback controls") }
+}
+
 @Composable
 private fun NavRow(
     title: String,
@@ -189,6 +229,7 @@ private fun MainSettings(
     val dpad by vm.ui.dpadMode.collectAsState()
     val haptics by vm.ui.haptics.collectAsState()
     val hardwareVolume by vm.ui.hardwareVolume.collectAsState()
+    val mediaNotification by vm.ui.mediaNotification.collectAsState()
     val sensitivity by vm.ui.sensitivity.collectAsState()
     val scrollSpeed by vm.ui.scrollSpeed.collectAsState()
     val natural by vm.ui.naturalScroll.collectAsState()
@@ -238,6 +279,8 @@ private fun MainSettings(
         }
         SwitchRow("Haptic feedback", haptics, "haptics-switch") { vm.ui.setHaptics(it) }
         SwitchRow("Phone volume keys control the TV", hardwareVolume, "hardware-volume-switch") { vm.ui.setHardwareVolume(it) }
+        SwitchRow("Playback notification", mediaNotification, "media-notification-switch") { vm.ui.setMediaNotification(it) }
+        if (mediaNotification) NotificationPermissionButton(vm.ui)
     }
 
     Group("Trackpad", "Natural scrolling: two fingers moving up move the page up, like on a phone.") {

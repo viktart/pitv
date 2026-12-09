@@ -281,3 +281,20 @@ So Brave has no usable Widevine on this Pi (the Bitmovin DRM demo also reports "
 
 **Consequences.** Both apps carry all four layouts until the owner chooses; then the others are deleted from both. The extra layouts cost no protocol change. `ActionActivity` is exported so automations can call it: it can only drive the TV the phone is already paired with, as the exported share target already can.
 
+## ADR-014 — Android playback notification: a foreground service with its own connection
+
+**Status:** Accepted (2026-12-09), E10-S10 / FR-APP-09.
+
+**Context.** The notification's value is the lock screen and shade controls while the phone is locked or the app is closed. Android freezes a backgrounded app's network connection within minutes, and the app's own `HubClient` lives in an activity-scoped `ViewModel` that dies when the activity does.
+
+**Decision.**
+
+- `MediaControlService` is a foreground service of type `mediaPlayback` (the type Google's own Cast remote notification uses; permissions `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, plus `POST_NOTIFICATIONS` on Android 13+, asked once).
+- It opens **its own** `HubClient` (a hello and one small `playback` event per second) rather than sharing the activity's, so it survives the activity and a swipe from Recents. A second connection costs the hub nothing it does not already handle for several phones.
+- `AppModel` starts it when connected and something is loaded (`shouldShowMediaNotification`); the service stops itself when playback ends, the pairing is revoked, the hub has been unreachable for 60 s, or the notification is swiped away. A Settings switch turns the feature off.
+- Buttons (back 10 s, play/pause, forward 10 s) are `PendingIntent`s to the service, so a tap works even if the process was killed. The same actions are exposed to the system through a `MediaSession` (headset buttons, Android 13+ media controls, scrubbing for seekable media).
+- Position ticks only update the media session; the notification is reposted only when the title, play state or artwork changes.
+- Starting a foreground service from the background is refused by Android 12+, so the notification appears when the app is opened (or already open) while something plays, not when playback starts from another app while Pi TV is closed.
+
+**Consequences.** One more permission prompt on Android 13+. While something plays the app shows a persistent notification, which is the point. Quick Settings tiles are still not built.
+

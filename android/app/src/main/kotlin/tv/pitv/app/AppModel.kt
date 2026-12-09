@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -25,6 +27,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import tv.pitv.app.layout.LayoutStore
 import tv.pitv.app.layout.LiveTyping
+import tv.pitv.app.media.MediaControlService
+import tv.pitv.app.media.shouldShowMediaNotification
 import tv.pitv.core.ActionFinished
 import tv.pitv.core.ButtonAction
 import tv.pitv.core.ConnectionState
@@ -94,6 +98,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     var playbackStampMs: Long = System.currentTimeMillis()
         private set
+
+    init {
+        // The playback notification lives exactly while connected with something loaded (FR-APP-09). The service ends itself
+        // when playback ends; here it is started when that becomes true and stopped when the user switches it off.
+        viewModelScope.launch {
+            combine(link, playback, ui.mediaNotification) { l, p, enabled -> shouldShowMediaNotification(enabled, l, p) to enabled }
+                .distinctUntilChanged()
+                .collect { (show, enabled) ->
+                    val context = getApplication<Application>()
+                    if (show) MediaControlService.start(context) else if (!enabled) MediaControlService.stop(context)
+                }
+        }
+    }
 
     fun seekTo(seconds: Double) {
         cmd("playback", buildJsonObject { put("op", "seek_to"); put("value", seconds) })
@@ -195,12 +212,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // ---- apps, actions, navigation
 
+    // The hub only sends apps_changed when apps.yaml changes, so the running indicators are refreshed after each launch or
+    // close and whenever focus changes (see applyEvent).
     fun launch(id: String) {
-        cmd("launch", buildJsonObject { put("app", id) })
+        cmd("launch", buildJsonObject { put("app", id) }) { refreshLists() }
     }
 
     fun closeApp(id: String) {
-        cmd("close_app", buildJsonObject { put("app", id) })
+        cmd("close_app", buildJsonObject { put("app", id) }) { refreshLists() }
     }
 
     fun runAction(a: tv.pitv.core.QuickAction) {
@@ -373,6 +392,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun select(h: SavedHub) {
         if (h.id == hub.value?.id) return
         val token = store.token(h.id) ?: return
+        MediaControlService.stop(getApplication())
         store.saveHub(h)
         hub.value = h
         hubState.value = null
@@ -421,7 +441,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 hubState.value = s?.copy(playback = e.state)
             }
             is HubEvent.Volume -> hubState.value = s?.copy(volume = e.state)
-            is HubEvent.ForegroundChanged -> hubState.value = s?.copy(foreground = e.state)
+            is HubEvent.ForegroundChanged -> {
+                hubState.value = s?.copy(foreground = e.state)
+                refreshLists()
+            }
             is HubEvent.Tv -> hubState.value = s?.copy(tv = e.state)
             is HubEvent.Mirroring -> hubState.value = s?.copy(mirroring = e.state)
             is HubEvent.AppsChanged, is HubEvent.ActionsChanged -> refreshLists()
@@ -509,6 +532,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun forget() {
+        MediaControlService.stop(getApplication())
         client?.stop()
         store.forget()
         hub.value = null
