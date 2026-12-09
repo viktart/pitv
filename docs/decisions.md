@@ -277,5 +277,7 @@ So Brave has no usable Widevine on this Pi (the Bitmovin DRM demo also reports "
 - Adaptive follows `state.foreground` from the hub (`launcher`, `mpv`, `desktop`, `mirroring`, `unknown`, an `apps.yaml` id or a browser name) and can be overridden from its header menu.
 - Siri Shortcuts (FR-APP-10) use App Intents in the app target and a short-lived hub connection (`PiTVKit.OneShot`), so they work without the UI running.
 
-**Consequences.** Android parity is deferred until a layout wins; then only the winner is ported. The extra layouts cost no protocol change.
+- Android has the same four layouts (`android/app/.../OneRemoteShell.kt`, `AdaptiveShell.kt`, `ControlCenterShell.kt`, and `ClassicShell.kt` for the original tabs) built from shared Compose components, with the same palette and behavior. Switching: Settings → Layout, launcher shortcuts (long-press the icon; the current layout is marked "(current)"), and `uitest_layout` for tests, which only debuggable builds honour. The Siri Shortcuts counterpart is `ActionActivity`: headless intent actions (`tv.pitv.app.action.PLAY_PAUSE`, `HOME`, `SEND_URL`, `SET_LAYOUT`) that talk to the hub over `tv.pitv.core.oneShot`, which Settings can pin to the home screen and automation apps or Assistant routines can call.
+
+**Consequences.** Both apps carry all four layouts until the owner chooses; then the others are deleted from both. The extra layouts cost no protocol change. `ActionActivity` is exported so automations can call it: it can only drive the TV the phone is already paired with, as the exported share target already can.
 

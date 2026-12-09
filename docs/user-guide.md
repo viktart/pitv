@@ -15,6 +15,8 @@
 - **Trackpad and keyboard:** one finger moves the pointer, tap clicks, two fingers scroll, tap with two fingers to right-click, hold then move to drag. The keyboard types to the TV as you type (Live) or sends what you wrote (Compose), with Esc, Tab, arrows, Ctrl+L and friends one tap away.
 - **Layouts:** the app has three layouts to try (One remote, Adaptive, Control center) plus the original tabs. Switch in Settings → Layout, or long-press the app icon on the Home Screen and pick one.
 - **Siri and Shortcuts (iPhone):** "Play or pause Pi TV", "Pi TV home", "Send a link to Pi TV" and "Change Pi TV layout" are available in the Shortcuts app and to Siri.
+- **Shortcuts on Android:** Settings → Home screen shortcuts pins a one-tap Play/Pause or Pi TV home icon. Automation apps and Assistant routines can call the same actions (`tv.pitv.app.action.PLAY_PAUSE`, `HOME`, `SEND_URL`, `SET_LAYOUT`).
+- **Volume keys on Android:** while the app is open and connected, the phone's volume buttons change the TV's volume in steps of 5. Turn this off in Settings → Remote → *Phone volume keys control the TV*.
 - **Home / Desktop:** Home returns to the launcher; Desktop shows the normal Linux desktop (the Pi is a full computer).
 - **Apps and Actions:** tiles launch apps; quick actions (restart a browser, update yt-dlp, …) are defined in `~/.config/pitv/actions.yaml`.
 - **Mirroring:** iPhone: Control Center → Screen Mirroring → *Pi TV*. Android: Mirror this phone in the app (needs Android 11+ and Wireless debugging). *(unverified)*

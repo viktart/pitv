@@ -1,0 +1,379 @@
+package tv.pitv.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import tv.pitv.app.layout.LayoutShortcuts
+import tv.pitv.app.layout.RemoteLayout
+
+enum class SettingsPage(val title: String) {
+    Main("Settings"),
+    TvAudio("TV, audio & mirroring"),
+    System("System & updates"),
+}
+
+/** Settings as a full screen over any layout (the Classic layout shows [SettingsContent] in its own tab instead). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    vm: AppModel,
+    onClose: () -> Unit,
+) {
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
+    BackHandler { if (page != SettingsPage.Main) page = SettingsPage.Main else onClose() }
+    Scaffold(
+        containerColor = Pt.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(page.title) },
+                navigationIcon = {
+                    IconButton({ if (page != SettingsPage.Main) page = SettingsPage.Main else onClose() }, Modifier.testTag("settings-back")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                    }
+                },
+            )
+        },
+    ) { pad -> SettingsContent(vm, page, { page = it }, Modifier.padding(pad), onClose) }
+}
+
+@Composable
+fun SettingsContent(
+    vm: AppModel,
+    page: SettingsPage,
+    setPage: (SettingsPage) -> Unit,
+    modifier: Modifier = Modifier,
+    onClose: () -> Unit = {},
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        when (page) {
+            SettingsPage.Main -> MainSettings(vm, setPage, onClose)
+            SettingsPage.TvAudio -> TvAudioSettings(vm)
+            SettingsPage.System -> SystemSettings(vm)
+        }
+    }
+}
+
+@Composable
+private fun Group(
+    title: String,
+    footer: String? = null,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(title)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pt.surface).padding(horizontal = 16.dp, vertical = 8.dp)) { content() }
+        footer?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Pt.textTertiary, modifier = Modifier.padding(horizontal = 4.dp)) }
+    }
+}
+
+@Composable
+private fun Row2(
+    label: String,
+    value: String,
+) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label)
+        Text(value, color = Pt.textSecondary)
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    tag: String,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked, onChange, Modifier.testTag(tag))
+    }
+}
+
+@Composable
+private fun NavRow(
+    title: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        Icon(Icons.Filled.ChevronRight, null, tint = Pt.textTertiary)
+    }
+}
+
+@Composable
+fun LabeledSlider(
+    title: String,
+    value: Float,
+    tag: String,
+    onChange: (Float) -> Unit,
+) {
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title)
+            Text("%.1f×".format(value), color = Pt.textSecondary)
+        }
+        Slider(value, onChange, valueRange = 0.3f..3f, modifier = Modifier.testTag(tag))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Slow", style = MaterialTheme.typography.bodySmall, color = Pt.textTertiary)
+            Text("Fast", style = MaterialTheme.typography.bodySmall, color = Pt.textTertiary)
+        }
+    }
+}
+
+@Composable
+private fun MainSettings(
+    vm: AppModel,
+    setPage: (SettingsPage) -> Unit,
+    onClose: () -> Unit,
+) {
+    val hub by vm.hub.collectAsState()
+    val devices by vm.devices.collectAsState()
+    val dpad by vm.ui.dpadMode.collectAsState()
+    val haptics by vm.ui.haptics.collectAsState()
+    val hardwareVolume by vm.ui.hardwareVolume.collectAsState()
+    val sensitivity by vm.ui.sensitivity.collectAsState()
+    val scrollSpeed by vm.ui.scrollSpeed.collectAsState()
+    val natural by vm.ui.naturalScroll.collectAsState()
+    val shareMode by vm.shareMode.collectAsState()
+    val context = LocalContext.current
+    var forgetting by remember { mutableStateOf(false) }
+    var shareOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadSettings() }
+
+    Group("TV") {
+        hub?.let {
+            Row2("Name", it.name)
+            Row2("Address", "${it.host}:${it.port}")
+        }
+        devices.forEach { d ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(d.name + if (d.isSelf) " (this phone)" else "")
+                    Text(d.platform, style = MaterialTheme.typography.bodySmall, color = Pt.textSecondary)
+                }
+                if (!d.isSelf) TextButton({ vm.revoke(d.id) }) { Text("Revoke", color = Pt.dangerText) }
+            }
+        }
+        TextButton(
+            {
+                vm.addingHub.value = true
+                onClose()
+            },
+            Modifier.heightIn(min = 48.dp).testTag("add-hub"),
+        ) {
+            Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+            Text("  Add another Pi TV")
+        }
+        TextButton({ forgetting = true }, Modifier.heightIn(min = 48.dp).testTag("forget-hub")) { Text("Forget this hub", color = Pt.dangerText) }
+    }
+
+    Group("Layout", "Try them in turn. Long-press the app icon on the home screen to switch without opening Settings.") { LayoutPicker(vm) }
+
+    Group("Remote", "One remote has its own D-pad / Touch / Trackpad switch at the top of the screen.") {
+        Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("D-pad style")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("dpad-style")) {
+                listOf("buttons" to "Buttons", "swipe" to "Touch surface").forEachIndexed { i, (id, label) ->
+                    SegmentedButton(dpad == id, { vm.ui.setDpadMode(id) }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                }
+            }
+        }
+        SwitchRow("Haptic feedback", haptics, "haptics-switch") { vm.ui.setHaptics(it) }
+        SwitchRow("Phone volume keys control the TV", hardwareVolume, "hardware-volume-switch") { vm.ui.setHardwareVolume(it) }
+    }
+
+    Group("Trackpad", "Natural scrolling: two fingers moving up move the page up, like on a phone.") {
+        LabeledSlider("Pointer speed", sensitivity, "sensitivity-slider") { vm.ui.setSensitivity(it) }
+        LabeledSlider("Scroll speed", scrollSpeed, "scroll-speed-slider") { vm.ui.setScrollSpeed(it) }
+        SwitchRow("Natural scrolling", natural, "natural-switch") { vm.ui.setNaturalScroll(it) }
+    }
+
+    Group("When you share a link") {
+        Box {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { shareOpen = true }.testTag("share-default"), verticalAlignment = Alignment.CenterVertically) {
+                Text("Default", Modifier.weight(1f))
+                Text(shareLabel(shareMode), color = Pt.accentText)
+            }
+            DropdownMenu(shareOpen, { shareOpen = false }) {
+                listOf<String?>(null, "now", "queue", "browser").forEach { mode ->
+                    DropdownMenuItem(text = { Text(shareLabel(mode)) }, onClick = { shareOpen = false; vm.setShareMode(mode) })
+                }
+            }
+        }
+    }
+
+    Group("Home screen shortcuts", "Pins a one-tap icon that works without opening the app.") {
+        TextButton(
+            { if (!LayoutShortcuts.requestPin(context, ActionActivity.ACTION_PLAY_PAUSE)) vm.notice.value = "Your launcher can't pin shortcuts" },
+            Modifier.heightIn(min = 48.dp).testTag("pin-playpause"),
+        ) { Text("Add Play/Pause to the home screen") }
+        TextButton(
+            { if (!LayoutShortcuts.requestPin(context, ActionActivity.ACTION_HOME)) vm.notice.value = "Your launcher can't pin shortcuts" },
+            Modifier.heightIn(min = 48.dp).testTag("pin-home"),
+        ) { Text("Add Pi TV home to the home screen") }
+    }
+
+    Group("More") {
+        NavRow("TV, audio & mirroring", "nav-tv-audio") { setPage(SettingsPage.TvAudio) }
+        NavRow("System & updates", "nav-system") { setPage(SettingsPage.System) }
+    }
+
+    if (forgetting) {
+        AlertDialog(
+            onDismissRequest = { forgetting = false },
+            title = { Text("Forget this TV?") },
+            text = { Text("You will need to pair this phone again.") },
+            confirmButton = {
+                TextButton({
+                    forgetting = false
+                    vm.forget()
+                    onClose()
+                }) { Text("Forget", color = Pt.dangerText) }
+            },
+            dismissButton = { TextButton({ forgetting = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun shareLabel(mode: String?) =
+    when (mode) {
+        "now" -> "Play now"
+        "queue" -> "Add to queue"
+        "browser" -> "Open in browser"
+        else -> "Ask every time"
+    }
+
+/** The four layouts as radio cards, each with the same little icon its launcher shortcut uses. */
+@Composable
+fun LayoutPicker(vm: AppModel) {
+    val current by vm.layouts.layout.collectAsState()
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        RemoteLayout.entries.forEach { layout ->
+            val selected = layout == current
+            val shape = RoundedCornerShape(16.dp)
+            Row(
+                Modifier.fillMaxWidth().clip(shape)
+                    .background(if (selected) Pt.accentFill.copy(alpha = 0.5f) else Pt.surface)
+                    .border(if (selected) 2.dp else 1.dp, if (selected) Pt.accent else Pt.border, shape)
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = { vm.layouts.set(layout) })
+                    .padding(12.dp)
+                    .testTag("layout-${layout.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (layout == RemoteLayout.Classic) {
+                    Icon(Icons.Filled.ViewModule, null, Modifier.size(40.dp), tint = Pt.textSecondary)
+                } else {
+                    Image(painterResource(LayoutShortcuts.iconFor(layout)), null, Modifier.size(40.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(layout.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(layout.summary, style = MaterialTheme.typography.bodySmall, color = Pt.textSecondary)
+                }
+                RadioButton(selected, null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvAudioSettings(vm: AppModel) {
+    var sinks by remember { mutableStateOf<List<AudioSink>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+    val link by vm.link.collectAsState()
+    LaunchedEffect(link) { if (link == Link.Connected) sinks = vm.loadSinks() }
+    Group("Audio output") {
+        if (sinks.isEmpty()) Row2("No outputs found", "")
+        sinks.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable {
+                    scope.launch {
+                        vm.setSink(s.id)
+                        sinks = vm.loadSinks()
+                    }
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(s.name, Modifier.weight(1f))
+                if (s.isDefault) Text("✓", color = Pt.accentText)
+            }
+        }
+    }
+    Group("TV") {
+        TextButton({ vm.tv("wake") }, Modifier.heightIn(min = 48.dp)) { Text("TV on") }
+        TextButton({ vm.tv("standby") }, Modifier.heightIn(min = 48.dp)) { Text("TV standby") }
+        TextButton({ vm.tv("activate_input") }, Modifier.heightIn(min = 48.dp)) { Text("Switch TV to Pi") }
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pt.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MirroringSection(vm)
+    }
+}
+
+@Composable
+private fun SystemSettings(vm: AppModel) {
+    Group("Hub") { SystemStatusRows(vm) }
+    Group("Power", "These restart or turn off the Pi, so they need a press and hold.") {
+        Column(Modifier.padding(vertical = 8.dp)) { PowerSection(vm) }
+    }
+    val context = LocalContext.current
+    val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+    Group("App") { Row2("App version", version) }
+}

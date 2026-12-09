@@ -84,6 +84,7 @@ class HubClient(
     private var sdx = 0.0
     private var sdy = 0.0
     private val lock = Any()
+    private val pointerSignal = Channel<Unit>(Channel.CONFLATED)
 
     @Volatile var pointerFramesSent = 0
         private set
@@ -190,19 +191,25 @@ class HubClient(
     fun movePointer(
         dx: Double,
         dy: Double,
-    ) = synchronized(lock) {
-        pdx += dx
-        pdy += dy
-        pointerEventsReceived++
+    ) {
+        synchronized(lock) {
+            pdx += dx
+            pdy += dy
+            pointerEventsReceived++
+        }
+        pointerSignal.trySend(Unit)
     }
 
     fun scrollPointer(
         dx: Double,
         dy: Double,
-    ) = synchronized(lock) {
-        sdx += dx
-        sdy += dy
-        pointerEventsReceived++
+    ) {
+        synchronized(lock) {
+            sdx += dx
+            sdy += dy
+            pointerEventsReceived++
+        }
+        pointerSignal.trySend(Unit)
     }
 
     fun button(
@@ -234,10 +241,15 @@ class HubClient(
         }
     }
 
+    /**
+     * Event-driven: wakes on the first pending movement, waits one flush interval so more can pile up, then sends one frame.
+     * While nothing moves it does nothing (a free-running 8 ms timer kept the main thread and the battery busy all the time).
+     */
     private fun startPointer(c: HubConnection) {
         jobs +=
             scope.launch {
                 while (isActive) {
+                    pointerSignal.receive()
                     delay(timing.pointerFlushMs)
                     if (conn === c) flushPointer()
                 }

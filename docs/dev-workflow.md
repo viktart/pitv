@@ -77,6 +77,10 @@ All code is written on the Mac. Pi-side code is deployed over SSH. The native iO
 
 Both need the iPhone in Developer Mode and the developer profile trusted under Settings → General → VPN & Device Management.
 
+> **No `java` on the PATH?** On a Mac with only Android Studio, Gradle fails with "Unable to locate a Java Runtime". Point it at Studio's bundled JDK: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME="$HOME/Library/Android/sdk"`.
+>
+> **`connected*AndroidTest` runs on every attached device**, including your own phone. Set `ANDROID_SERIAL=emulator-5554` (or install and run `adb -s <serial> shell am instrument ...` yourself) so tests never touch a real device.
+
 ## 6. Android install
 
 - Debug: `cd android && ./gradlew installDebug` with the phone connected (USB or Wireless debugging).
