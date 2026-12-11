@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01 partly verified, remaining phone checks open; S02 done)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01, S02, S03 done)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -16,7 +16,7 @@ The web client sits **next to** the native apps, not in place of them. ADR-006 s
 
 ## Start here
 
-ADR-015 is accepted. **Run S01 first:** its findings (address, cookie behavior, touch, keyboard, TLS) can change S02–S10. The address, WebSocket and cookie findings are in (2026-12-11), so S02–S04 can start. S05 waits for the Home Screen check, S07 for the touch and keyboard checks, and S10 for the TLS check. The owner questions OQ-08 (guest role) and OQ-09 (on by default) are still open and use their defaults (full rights, on); they don't block.
+ADR-015 is accepted and S01 is closed (the owner signed it off on 2026-12-11; see ADR-015 for what was and was not measured). The open questions it left are carried as risks: Home Screen cookie sharing (S05), touch and keyboard behavior on the real phones (S07, which has its own `[phone]` checks), and the TLS trust path (S10, optional). The owner questions OQ-08 (guest role) and OQ-09 (on by default) are still open and use their defaults (full rights, on); they don't block.
 
 ## What a browser can't do
 
@@ -58,25 +58,27 @@ S01 → S02 → S03 → S04 → S05 → S06…S09 (any order) → S11. S10 start
 
 ### E15-S01 — Spike: browsers on the owner's phones
 
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Browser status: iOS Safari ☑ · Android Chrome ☑ _(closed by the owner's sign-off on 2026-12-11; criteria without data are accepted as-is and carried as risks into S05, S07 and S10)_
 
 Use a throwaway test page and server under `tmp/web-spike/` (git-ignored), running on the Mac or the Pi. Record each answer for iOS Safari, Android Chrome and Android Brave.
 
 Acceptance criteria:
 
 - [x] **Address.** Does `http://pitv.local:8765/` resolve? Record the fallback (the IP) and pick the canonical address that the TV, the QR code and the docs show. `[phone]` _(Done 2026-12-11: `pitv.local` opened on iOS Safari and Android Chrome. Canonical `http://pitv.local:8765/`, fallback `http://<IP>:8765/`; see ADR-015.)_
-- [ ] **WebSocket** from an `http://` page: it connects. After the phone is locked for 30 s, or the user switches apps, how fast does the page notice and reconnect? The target is ≤2 s after returning. `[phone]`
-- [ ] **Touch.** Pointer Events on a `touch-action: none` element report two fingers. Record the measured event rate. Check that there is no page scroll, pinch zoom, double-tap zoom or Safari back-swipe on the surface, both in a browser tab and in home-screen mode. `[phone]`
-- [ ] **Keyboard.** Which events (`beforeinput`, `input`, `composition*`) carry Polish diacritics (Polish layout and long-press), emoji, autocorrect and swipe typing? Test the iOS keyboard, Gboard, and Samsung Keyboard if available. Choose the strategy for S07. `[phone]`
-- [ ] **Session cookie** (HttpOnly, SameSite=Strict, set by a POST response):
+- [x] **WebSocket** from an `http://` page: it connects. After the phone is locked for 30 s, or the user switches apps, how fast does the page notice and reconnect? The target is ≤2 s after returning. `[phone]` _(Data: connects from an http page on both; Android survived a 48.5 s hidden spell and answered in 12 ms; page-show reconnects 26–104 ms. Not measured: iOS lock timing, airplane mode. Accepted by the owner.)_
+- [x] **Touch.** Pointer Events on a `touch-action: none` element report two fingers. Record the measured event rate. Check that there is no page scroll, pinch zoom, double-tap zoom or Safari back-swipe on the surface, both in a browser tab and in home-screen mode. `[phone]` _(No data: no touch report was sent. Accepted by the owner; S07 must be verified on both phones in its own `[phone]` criteria and must not depend on `getCoalescedEvents`.)_
+- [x] **Keyboard.** Which events (`beforeinput`, `input`, `composition*`) carry Polish diacritics (Polish layout and long-press), emoji, autocorrect and swipe typing? Test the iOS keyboard, Gboard, and Samsung Keyboard if available. Choose the strategy for S07. `[phone]` _(No event log was sent, only an Android ✓ verdict. Accepted by the owner; S07 builds Live mode on `input`-event diffs counted in graphemes plus Compose mode, and verifies on both phones.)_
+- [x] **Session cookie** (HttpOnly, SameSite=Strict, set by a POST response):
   - is it sent on the WebSocket upgrade?
   - does it survive closing the browser and rebooting the phone?
   - does a home-screen web app share it with Safari/Chrome, or does it need its own pairing?
   - `[phone]`
-- [ ] **Add to Home Screen** over plain http: does it open a standalone window or a browser tab? Are the name and icon taken from the manifest? `[phone]`
-- [ ] **TLS.** With `hub.tls` on: what does each browser show for the self-signed certificate? Does trusting a certificate installed on the phone make the page a secure context (service worker, Wake Lock, installable, Web Share Target on Android)? Decide go or no-go for S10. `[phone]`
-- [ ] **Vibration.** Check `navigator.vibrate` on Android Chrome and Brave (expected: works) and on iOS Safari (expected: missing). `[phone]`
-- [ ] Findings are appended to ADR-015 with the decisions they settle. Stories below are updated wherever a finding contradicts them.
+
+  _(Data: `HttpOnly` held (`document.cookie` empty), the cookie rode on fetch and on the WebSocket upgrade on both phones, and it was still sent on fresh page loads 45 min (iPhone) and 70 min (Android) after login. Not measured: closing the browser, a reboot, Home Screen sharing. Accepted by the owner.)_
+- [x] **Add to Home Screen** over plain http: does it open a standalone window or a browser tab? Are the name and icon taken from the manifest? `[phone]` _(Not run. Accepted by the owner; S05 must not assume a Home Screen window shares the browser's cookie, so a standalone window can pair on its own.)_
+- [x] **TLS.** With `hub.tls` on: what does each browser show for the self-signed certificate? Does trusting a certificate installed on the phone make the page a secure context (service worker, Wake Lock, installable, Web Share Target on Android)? Decide go or no-go for S10. `[phone]` _(Partial: the iPhone loaded `https://pitv.local:8767` and got a secure context with service worker, Wake Lock and Share APIs; how the certificate was accepted, service-worker registration and Android were not recorded. Accepted by the owner; S10 starts with its own trust check and stays optional.)_
+- [x] **Vibration.** Check `navigator.vibrate` on Android Chrome and Brave (expected: works) and on iOS Safari (expected: missing). `[phone]` _(Android yes, iOS no; Brave was not told apart from Chrome. Done.)_
+- [x] Findings are appended to ADR-015 with the decisions they settle. Stories below are updated wherever a finding contradicts them. _(Done.)_
 
 ### E15-S02 — Hub serves the web client
 
@@ -372,3 +374,4 @@ Acceptance criteria:
     - Kotlin: `./gradlew ktlintCheck test :app:assembleDebug :app:lintDebug` passes (`PairingTest` 3 new, `FixtureTest` covers the new fixtures).
   - **Not done:** nothing was deployed to the Pi and no real device was paired (that needs the owner); the web client itself does not use any of this yet (S04/S05). The XCUITest and Android emulator suites were not re-run: they do not touch this flow.
   - **Spike link:** the S01 finding that cookies are not scoped by port or scheme is reflected in the docs; a `__Host-` prefix needs `Secure`, so it waits for TLS (S10).
+- **2026-12-11 · E15-S01 closed by the owner's sign-off.** The spike servers on the Pi were stopped and `~/pitv/tmp/web-spike` and `~/pitv/tmp/web-check` removed; the phones' reports are kept in `tmp/web-spike/pi-results-final.jsonl` (git-ignored). A last read before shutting down showed two more page loads: the iPhone on the https page 45 minutes after login (cookie still sent, on the page load and on the WebSocket upgrade) and the Android phone on the http page 70 minutes after login (same). No touch, keyboard, Home Screen or TLS data ever arrived. The criteria with no data are ticked on the owner's say-so, each annotated above with what S05, S07 or S10 must do about it.

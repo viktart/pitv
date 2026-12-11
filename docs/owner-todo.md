@@ -14,7 +14,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [ ] OQ-08 (full rights or a guest role for web sessions) and OQ-09 (web client on by default): defaults (full rights, on) are used until you answer.
-- [ ] **E15-S01, remaining phone checks** (page `http://pitv.local:8766/`, still running on the Pi): (1) Touch section on both phones, then tap Send on its verdict (that is what uploads the counters); (2) Keyboard: type the Polish line and an emoji, tap *Send log + value* (iPhone too); (3) Add to Home Screen, open from the icon, repeat Cookie (does it still say logged in?) and Touch there; (4) iPhone: Connect, lock 30 s, unlock; airplane mode 10 s on both; (5) close the browser fully and reopen the page, then reboot the phone and reopen: is the cookie still there? (6) optional TLS: how did the iPhone open the https page, and on Android open `https://pitv.local:8767/` and tap Register service worker and Request wake lock.
+- [x] E15-S01 closed by your sign-off on 2026-12-11. Touch, keyboard, Home Screen and TLS were never measured; they come back as `[phone]` checks in E15-S07 and S10.
 
 ## Housekeeping notices
 
