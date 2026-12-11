@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01, S02, S03 done)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 done, S04 awaiting one phone check)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -144,17 +144,17 @@ Acceptance criteria:
 
 ### E15-S04 — Client core: protocol, connection and state
 
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Browser status: iOS Safari ☐ · Android Chrome ☐ _(Awaiting verification: one `[phone]` check, after S05 gives the page a pairing screen)_
 
 Acceptance criteria:
 
-- [ ] `web/app/core/` holds:
+- [x] `web/app/core/` holds:
   - JSDoc protocol types that mirror `api-protocol.md`
   - `HubClient`
   - HTTP helpers using same-origin credentials
   - a small observable store for the `hello` snapshot plus events
   - `[fake]`
-- [ ] `HubClient` behaves like the native clients (E09-S04):
+- [x] `HubClient` behaves like the native clients (E09-S04):
   - handles `hello` and exposes typed events
   - `send(cmd)` resolves with the ack or fails after 3 s
   - pings every 5 s
@@ -162,19 +162,19 @@ Acceptance criteria:
   - reconnects with backoff from 250 ms up to 2 s
   - fails pending commands with "disconnected" and never replays them (NFR-REL-02)
   - `[fake]`
-- [ ] Reconnects at once on `visibilitychange` (visible), `pageshow` and `online`. It is connected again ≤2 s after the phone is unlocked or the network returns. `[fake]`, `[phone]`
-- [ ] Version checks:
+- [ ] Reconnects at once on `visibilitychange` (visible), `pageshow` and `online`. It is connected again ≤2 s after the phone is unlocked or the network returns. `[fake]`, `[phone]` _(`[fake]` part done: resume pings a live socket and replaces it after 1.5 s of silence, a stuck attempt or a backoff wait reconnects at once. The `[phone]` part needs a paired phone, so it waits for S05: lock the phone for 30 s, unlock, and the page must be connected again within 2 s; same after airplane mode.)_
+- [x] Version checks:
   - `/info` `api` and `min_client_api` incompatible → "Update the hub" screen
   - `hello.hub.version` differs from the version the page loaded with (the hub was updated) → a banner offers Reload
   - `[fake]`
-- [ ] `deno test` decodes every file in `protocol/fixtures/` through the client's parsers, reading them from the repo folder, never from copies. Unknown fields and events are ignored. `[fake]`
-- [ ] Contract test `tools/test-web-contract.sh`:
+- [x] `deno test` decodes every file in `protocol/fixtures/` through the client's parsers, reading them from the repo folder, never from copies. Unknown fields and events are ignored. `[fake]`
+- [x] Contract test `tools/test-web-contract.sh`:
   - starts the fake hub
   - pairs with a cookie session (code from `pitvctl pair`)
   - connects `HubClient` through a Deno transport that sends the cookie and the Origin
   - sends `play` and receives `evt playback`
   - `[fake]`
-- [ ] The client never sends `?token=` and has no code path that reads or stores a token. `[fake]`
+- [x] The client never sends `?token=` and has no code path that reads or stores a token. `[fake]`
 
 ### E15-S05 — Shell, pairing and connection UX
 
@@ -375,3 +375,10 @@ Acceptance criteria:
   - **Not done:** nothing was deployed to the Pi and no real device was paired (that needs the owner); the web client itself does not use any of this yet (S04/S05). The XCUITest and Android emulator suites were not re-run: they do not touch this flow.
   - **Spike link:** the S01 finding that cookies are not scoped by port or scheme is reflected in the docs; a `__Host-` prefix needs `Secure`, so it waits for TLS (S10).
 - **2026-12-11 · E15-S01 closed by the owner's sign-off.** The spike servers on the Pi were stopped and `~/pitv/tmp/web-spike` and `~/pitv/tmp/web-check` removed; the phones' reports are kept in `tmp/web-spike/pi-results-final.jsonl` (git-ignored). A last read before shutting down showed two more page loads: the iPhone on the https page 45 minutes after login (cookie still sent, on the page load and on the WebSocket upgrade) and the Android phone on the http page 70 minutes after login (same). No touch, keyboard, Home Screen or TLS data ever arrived. The criteria with no data are ticked on the owner's say-so, each annotated above with what S05, S07 or S10 must do about it.
+- **2026-12-11 · E15-S04 built; one `[phone]` check left.** The web client library in `web/app/core/`.
+  - **Modules:** `protocol.js` (typedefs, tolerant parsers for every message, builders for outgoing frames and request bodies; the confirm parser drops `token`), `http.js` (`HubHttp`, `HubError`: same-origin `fetch`, no Authorization header, no token anywhere), `store.js` (observable store, `applyHello`/`applyEvent`, `bindStore`), `client.js` (`HubClient`, `attachLifecycle`, `hubSocketUrl`). `main.js` now shows the hub, compatibility ("Update the hub" / "reload this page"), the connection state and a reload banner when the hub version changes under an open page.
+  - **Client behavior** (mirrors PiTVKit and `:core`): `connected` only on hello; `send()` with a 3 s ack timeout and `disconnected`/`timeout` errors, never queued offline; ping every 5 s and a socket that does not answer within 3 s is replaced; reconnect 250 → 500 → 1000 → 2000 ms, reset by a hello; pending commands fail and are never replayed; pointer messages coalesced at 9 ms (≤111/s) with buttons flushing motion first and input dropped while offline; 4401 and `device_revoked` for this device mean `revoked` and stop.
+  - **Browser-specific:** a browser WebSocket cannot read the status of a refused upgrade, so after a connection that never opened the client asks an injected probe (`GET /api/v1/state`): 401 → `unauthorized`, 403 → `forbidden` (both stop), anything else retries. `resume()` (visible, pageshow, online) pings at once and replaces a socket that is silent for 1.5 s, replaces a stuck connection attempt, or ends a backoff wait.
+  - **Found by the tests:** the pong deadline was armed after the ping was sent, so an answer arriving synchronously (a fake socket) never cancelled it; it is armed first now.
+  - **Verification:** `deno task check` (type check with `@ts-check`, lint, fmt) and `deno task test` (52 passed, 1 gated) on the Pi with Deno 2.9.8; the tests cover every fixture (all 51 decode or are named native-only requests), the client against a fake clock and fake sockets (timeouts, ping, dead socket, backoff, no replay, pointer rate and order, 4401, resume cases, probe verdicts, version banner, stop, unknown/garbage frames), HTTP (no Authorization header or token in any request, error mapping), and the store. `tools/test-web-contract.sh` ran on the Pi against a fake hub and passed: cookie pairing, WebSocket with the cookie and the page's Origin, `play`, `evt playback`, logout with revoke. Hub: 499 tests pass including a new scan that the shipped JS never mentions a token, `localStorage`, `document.cookie` or an Authorization header in code, and a corrected import crawler for the size budget (first load is 14.6 KB compressed, budget 150 KB). The page was loaded in the built-in browser against the real hub: it shows "Not paired yet" and the WebSocket and probe 401s appear in the console, as expected for an unpaired browser.
+  - **Follow-ups:** S05 should start the client only after a probe says the browser is paired, so an unpaired page does not log failed upgrades. The `[phone]` reconnect check needs S05's pairing screen. Deno is not on the Mac: the checks and the contract script ran on the Pi after deploying (`tools/deploy.sh`, which restarts the real hub; nothing was paired on it).

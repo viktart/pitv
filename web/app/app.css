@@ -43,3 +43,10 @@ h1 {
 .bad {
   color: var(--bad);
 }
+
+.notice {
+  background: var(--card);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}

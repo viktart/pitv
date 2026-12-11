@@ -293,7 +293,9 @@ async def test_doctor_skips_when_disabled_or_without_a_hub(dirs: Any, clock: Any
 # ------------------------------------------------------- what we ship (FR-WCL-01, FR-WCL-10)
 
 _REF = re.compile(r"""(?:src|href)=["'](/app/[^"'#?]+)["']""")
-_IMPORT = re.compile(r"""(?:^|\n)\s*(?:import|export)\b[^'"\n;]*?(?:from\s*)?["']([^"']+)["']""")
+_IMPORT = re.compile(
+    r"""(?:^|\n)[ \t]*(?:import\s*(?:[\w*{}\s,$]+?\s*from\s*)?|export\s*(?:\*|\{[^}]*\})\s*from\s*)["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)"""
+)
 
 
 def _first_load_files() -> set[Path]:
@@ -309,7 +311,8 @@ def _first_load_files() -> set[Path]:
         if path.suffix == ".html":
             todo += [WEB / ref.removeprefix("/app/") for ref in _REF.findall(text)]
         elif path.suffix in (".js", ".mjs"):
-            for spec in _IMPORT.findall(text):
+            for static, dynamic in _IMPORT.findall(text):
+                spec = static or dynamic
                 assert spec.startswith("."), f"{path.name} imports {spec!r}: only relative imports are allowed (no npm, no URLs)"
                 todo.append((path.parent / spec).resolve())
     return seen
@@ -340,3 +343,18 @@ def test_web_has_no_node_tooling_or_third_party_code() -> None:
     present = {p.name for p in web.rglob("*") if p.name in banned}
     assert not present, f"web/ must stay build-free and dependency-free: {sorted(present)}"
     assert (web / "deno.json").is_file() and '"check"' in (web / "deno.json").read_text() and '"test"' in (web / "deno.json").read_text()
+
+
+def test_the_client_has_no_code_path_that_reads_or_stores_a_token() -> None:
+    """FR-WCL-03: the session lives in an HttpOnly cookie; page scripts never see a token (comments may say so)."""
+    forbidden = re.compile(
+        r"\btoken\b|[?&]token=|\bauthorization\b|\bbearer\b|\blocalStorage\b|\bsessionStorage\b|document\.cookie|\bindexedDB\b",
+        re.IGNORECASE,
+    )
+    checked = 0
+    for path in WEB.rglob("*.js"):
+        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
+        hit = forbidden.search(code)
+        assert hit is None, f"{path.relative_to(REPO)}: {hit and hit.group(0)!r} in code"
+        checked += 1
+    assert checked >= 6, "expected the core modules to be checked"

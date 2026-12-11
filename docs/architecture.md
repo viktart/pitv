@@ -445,7 +445,12 @@ web/
 
 - Plain ES2022 modules with JSDoc types (`// @ts-check`), no framework, no runtime dependency, no inline script or style. Dev loop: edit a file under `web/app/`, reload the page (the hub re-reads changed files; `tools/run-fake-hub.sh` prints the URL).
 - First load stays ≤150 KB compressed (FR-WCL-10), checked by `hub/tests/test_web_client.py`.
-- Auth, the WebSocket client and the screens arrive in E15-S03…S09. Until then the page only shows the hub's name and version from `/api/v1/info`.
+- `app/core/` is the client library (E15-S04), no DOM:
+  - `protocol.js`: types and tolerant parsers for every message in `api-protocol.md`, plus the builders for outgoing frames and request bodies. The parsers drop the confirm response's `token`.
+  - `http.js`: `HubHttp` (same-origin `fetch`, cookie credentials, `HubError`) and nothing that touches a token.
+  - `client.js`: `HubClient` (hello, acks with a 3 s timeout, ping every 5 s, a pointer channel coalesced to ≤120 Hz, reconnect with 250 ms → 2 s backoff, `resume()` on visible, pageshow and online). A browser WebSocket cannot see the HTTP status of a refused upgrade, so a connection that never opened is followed by an HTTP probe that tells "not paired" or "forbidden" (stop) from "hub down" (retry).
+  - `store.js`: a small observable store plus the reducers for `hello` and events.
+- Pairing and the screens arrive in E15-S05…S09. Until then the page shows the hub's name and version from `/api/v1/info`, the connection state, and the "update the hub" and "reload" messages.
 - Deno runs the checks: `cd web && deno task check && deno task test` (`brew install deno` on the Mac; the Pi already has it in `~/.deno/bin`).
 
 ## 10. Observability
