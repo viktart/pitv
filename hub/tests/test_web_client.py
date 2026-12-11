@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -307,7 +308,7 @@ def _first_load_files() -> set[Path]:
         if path in seen:
             continue
         seen.add(path)
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8") if path.suffix in (".html", ".js", ".mjs") else ""  # icons are binary
         if path.suffix == ".html":
             todo += [WEB / ref.removeprefix("/app/") for ref in _REF.findall(text)]
         elif path.suffix in (".js", ".mjs"):
@@ -335,6 +336,17 @@ def test_pages_have_no_inline_code_and_no_outside_references() -> None:
             assert not re.search(r"\son[a-z]+\s*=", text), f"{path.name}: inline event handler"
         if path.suffix in (".js", ".mjs"):
             assert "eval(" not in text and "new Function(" not in text, f"{path.name}: eval"
+            # hub and user text must only ever enter the page as text nodes; the CSP also blocks inline styles
+            code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.DOTALL)
+            for bad in (
+                r"\.innerHTML\b",
+                r"\.outerHTML\b",
+                r"insertAdjacentHTML",
+                r"document\.write",
+                r"setAttribute\(\s*['\"]style",
+                r"\.cssText\b",
+            ):
+                assert not re.search(bad, code), f"{path.name}: {bad}"
 
 
 def test_web_has_no_node_tooling_or_third_party_code() -> None:
@@ -358,3 +370,52 @@ def test_the_client_has_no_code_path_that_reads_or_stores_a_token() -> None:
         assert hit is None, f"{path.relative_to(REPO)}: {hit and hit.group(0)!r} in code"
         checked += 1
     assert checked >= 6, "expected the core modules to be checked"
+
+
+def test_manifest_icons_and_head_links() -> None:
+    manifest = json.loads((WEB / "manifest.webmanifest").read_text(encoding="utf-8"))
+    assert manifest["name"] == "Pi TV" and manifest["display"] == "standalone"
+    assert manifest["start_url"] == "/" and manifest["scope"] == "/"
+    assert manifest["theme_color"] == manifest["background_color"] == "#101216"
+    sizes = {i["sizes"] for i in manifest["icons"]}
+    assert {"any", "192x192", "512x512"} <= sizes
+    for icon in manifest["icons"]:
+        assert (WEB / icon["src"].removeprefix("/app/")).is_file(), icon["src"]
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    for rel, href in (
+        ("manifest", "/app/manifest.webmanifest"),
+        ("icon", "/app/icons/icon.svg"),
+        ("apple-touch-icon", "/app/icons/apple-touch-icon.png"),
+    ):
+        assert re.search(rf'<link[^>]*rel="{rel}"[^>]*href="{re.escape(href)}"', html), rel
+        assert (WEB / href.removeprefix("/app/")).is_file()
+    assert 'name="theme-color"' in html and 'name="viewport"' in html and "viewport-fit=cover" in html
+    assert 'name="apple-mobile-web-app-title"' in html
+
+
+def _png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def test_png_icons_have_the_advertised_sizes_and_are_opaque() -> None:
+    assert _png_size(WEB / "icons" / "apple-touch-icon.png") == (180, 180)
+    assert _png_size(WEB / "icons" / "icon-192.png") == (192, 192)
+    assert _png_size(WEB / "icons" / "icon-512.png") == (512, 512)
+    for name in ("apple-touch-icon.png", "icon-192.png", "icon-512.png"):
+        assert (WEB / "icons" / name).read_bytes()[25] == 2, f"{name} must be RGB (no alpha): iOS paints transparency black"
+
+
+def test_stylesheet_rules_for_phones() -> None:
+    css = (WEB / "app.css").read_text(encoding="utf-8")
+    root = css[css.index(":root") : css.index("}", css.index(":root"))]
+    for token in ("--bg", "--fg", "--accent", "--surface", "--line", "--tap: 3rem"):
+        assert token in root, token  # dark theme tokens live in one place
+    assert "touch-action: manipulation" in css
+    assert "prefers-reduced-motion: reduce" in css
+    for side in ("top", "right", "bottom", "left"):
+        assert f"env(safe-area-inset-{side})" in css, side
+    assert not re.search(r"font-size:\s*[\d.]+px", css), "font sizes are in rem so browser text zoom works"
+    assert re.search(r"\.btn\s*\{[^}]*min-height:\s*var\(--tap\)", css), "buttons are at least 3rem tall"
+    assert re.search(r"max-width:\s*var\(--column\)", css), "a centered column keeps wide screens usable"

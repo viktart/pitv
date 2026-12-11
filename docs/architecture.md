@@ -450,7 +450,10 @@ web/
   - `http.js`: `HubHttp` (same-origin `fetch`, cookie credentials, `HubError`) and nothing that touches a token.
   - `client.js`: `HubClient` (hello, acks with a 3 s timeout, ping every 5 s, a pointer channel coalesced to ≤120 Hz, reconnect with 250 ms → 2 s backoff, `resume()` on visible, pageshow and online). A browser WebSocket cannot see the HTTP status of a refused upgrade, so a connection that never opened is followed by an HTTP probe that tells "not paired" or "forbidden" (stop) from "hub down" (retry).
   - `store.js`: a small observable store plus the reducers for `hello` and events.
-- Pairing and the screens arrive in E15-S05…S09. Until then the page shows the hub's name and version from `/api/v1/info`, the connection state, and the "update the hub" and "reload" messages.
+- `app/ui/` is the DOM layer (E15-S05), kept thin: `dom.js` (an element builder; no `innerHTML` anywhere, so hub and user text can never become markup), `pairing-view.js` (draws a `PairingFlow`), `shell.js` (the One-remote frame: status pill, Settings, "On the TV", slots for the control surface / Back-Home-Play-Keyboard row / volume, and the Apps / Actions / TV & audio dock that opens `<dialog>` sheets), and `app.js` (the controller).
+- Pure logic with no DOM lives in `app/core/` so it is tested with Deno: `boot.js` (blocked, pairing or remote, from `/info` and one authenticated probe), `pairing.js` (the pairing state machine: name → code → done, wrong codes with attempts left, expiry, lockout countdown), `device-name.js` (the default name, e.g. "iPhone · Safari"), `view-model.js` (labels and countdown text).
+- The client starts only for a paired browser. A browser that gets 401 on the first probe, or whose session ends (4401, `device_revoked`, 401), is sent to the pairing screen; the pairing screen never assumes an earlier cookie, so a Home Screen window pairs by itself.
+- Screens for the controls arrive in E15-S06…S09. They plug into the shell's `slots` and `registerSheet()`.
 - Deno runs the checks: `cd web && deno task check && deno task test` (`brew install deno` on the Mac; the Pi already has it in `~/.deno/bin`).
 
 ## 10. Observability

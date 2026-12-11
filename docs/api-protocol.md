@@ -53,7 +53,7 @@ HTTP errors and WebSocket acks use the same error object:
 | `timeout` | 504 | Backend did not complete in time |
 | `invalid_code` | 400 | Wrong pairing code |
 | `expired` | 410 | Pairing session expired |
-| `locked` | 429 | Too many attempts / rate limited |
+| `locked` | 429 | Too many attempts / rate limited. `details.retry_after_s` says how long to wait |
 | `incompatible_api` | 426 | Client API outside the supported range |
 | `not_implemented` | 501 | Command exists in the catalog but is not available in this hub version |
 | `unavailable` | 503 | The hardware or helper behind the command is missing right now (e.g. no HDMI-CEC device) |

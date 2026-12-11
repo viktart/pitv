@@ -1,38 +1,64 @@
+/* Pi TV web client. One file: tokens first, then base, components and screens. Sizes are in rem so browser text zoom works. */
+
 :root {
   color-scheme: dark;
+
+  /* colors */
   --bg: #101216;
-  --card: #1a1d23;
+  --surface: #1a1d23;
+  --surface-2: #242932;
   --line: #2a2f38;
   --fg: #e8eaed;
   --dim: #9aa0a6;
   --accent: #4da3ff;
+  --accent-ink: #06121f;
+  --ok: #3fb950;
+  --wait: #d29922;
   --bad: #f85149;
+
+  /* spacing, radius, type */
+  --gap: 0.75rem;
+  --pad: 1rem;
+  --radius: 0.75rem;
+  --tap: 3rem; /* 48 CSS px: the minimum size of anything you press */
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --column: 32rem;
 }
 
 * {
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font: 16px/1.4 system-ui, -apple-system, sans-serif;
-  padding: 16px;
-  padding-top: max(16px, env(safe-area-inset-top));
-  padding-right: max(16px, env(safe-area-inset-right));
-  padding-bottom: max(16px, env(safe-area-inset-bottom));
-  padding-left: max(16px, env(safe-area-inset-left));
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
-main {
-  max-width: 32rem;
-  margin: 0 auto;
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  font: 1rem/1.4 var(--font);
+  /* keep clear of the notch and the home indicator, e.g. in a Home Screen window */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 h1 {
   font-size: 1.5rem;
-  margin: 0.5rem 0;
+  margin: 0 0 var(--gap);
+}
+
+h2 {
+  font-size: 1rem;
+  margin: 0 0 0.25rem;
+  color: var(--dim);
+  font-weight: 600;
+}
+
+p {
+  margin: 0 0 var(--gap);
 }
 
 .dim {
@@ -44,9 +70,296 @@ h1 {
   color: var(--bad);
 }
 
+/* ------------------------------------------------------------------ layout: a centered column on every width */
+
+#app {
+  display: block;
+  max-width: var(--column);
+  margin: 0 auto;
+  padding: var(--pad);
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+/* --------------------------------------------------------------------------------------------------- controls */
+
+.btn {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation; /* no double-tap zoom, no 300 ms delay */
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn.quiet {
+  background: transparent;
+}
+
+.btn.link {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+  padding: 0 0.5rem;
+}
+
+.btn:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.field {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit; /* at least 1rem: iOS zooms into smaller fields */
+}
+
+label {
+  color: var(--dim);
+  font-size: 0.875rem;
+}
+
+/* ----------------------------------------------------------------------------------------------- pairing screen */
+
+.message {
+  min-height: 1.4em;
+  color: var(--dim);
+}
+
+.message.bad {
+  color: var(--bad);
+}
+
+.code-input {
+  font-size: 2rem;
+  letter-spacing: 0.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.message-screen {
+  padding-top: 20vh;
+}
+
+/* ----------------------------------------------------------------------------------------------------- shell */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--tap);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+.dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--dim);
+}
+
+.pill[data-tone='ok'] .dot {
+  background: var(--ok);
+}
+
+.pill[data-tone='wait'] .dot {
+  background: var(--wait);
+}
+
+.pill[data-tone='off'] .dot {
+  background: var(--bad);
+}
+
+.banner,
 .notice {
-  background: var(--card);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--dim);
+}
+
+.notice {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.banner[hidden],
+.notice[hidden] {
+  display: none;
+}
+
+.card {
+  padding: var(--pad);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.card p {
+  margin: 0;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.slot {
+  min-height: 5rem;
+  padding: var(--pad);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.slot[data-slot='surface'] {
+  min-height: 12rem;
+}
+
+.slot p {
+  margin: 0;
+}
+
+.shell[data-connection='reconnecting'] .controls,
+.shell[data-connection='connecting'] .controls,
+.shell[data-connection='offline'] .controls {
+  opacity: 0.5; /* the controls are dimmed while the TV cannot be reached */
+}
+
+.dock {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--gap);
+  position: sticky;
+  bottom: 0;
+  padding: var(--gap) 0;
+  background: var(--bg);
+}
+
+.dock .btn {
+  width: 100%;
+  padding: 0 0.5rem;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------------------------------------------- sheets */
+
+.sheet {
+  width: min(var(--column), 100%);
+  max-height: 85vh;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 1rem 1rem 0 0;
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--gap) var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-head h2 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 1.125rem;
+}
+
+.sheet-body {
+  padding: var(--pad);
+  padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--dim);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------------------------------------- user settings */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* wider screens (tablet, desktop): the same column, with some room around it */
+@media (min-width: 40rem) {
+  #app {
+    padding-top: 2rem;
+  }
 }

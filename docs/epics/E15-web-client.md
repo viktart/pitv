@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 done, S04 awaiting one phone check)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 done, S04 and S05 each awaiting one phone check)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -178,11 +178,11 @@ Acceptance criteria:
 
 ### E15-S05 — Shell, pairing and connection UX
 
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Browser status: iOS Safari ☐ · Android Chrome ☐ _(Awaiting verification: the Home Screen check above)_
 
 Acceptance criteria:
 
-- [ ] First-run flow:
+- [x] First-run flow:
   1. the hub name from `/info`
   2. a device name: the default comes from the browser (e.g. "iPhone · Safari") and is editable
   3. `pair/start`
@@ -190,15 +190,15 @@ Acceptance criteria:
   5. `pair/confirm` with a cookie session
 
   An invalid code shows the attempts left, an expired one offers Restart, and a lockout shows a countdown. `[fake]`
-- [ ] After pairing, the Remote opens. A status pill shows Connected, Reconnecting… or Offline. A revoked session (`4401`, `device_revoked` or `401`) goes back to pairing with an explanation. `[fake]`
-- [ ] One layout only, with no layout switcher on the web: the one the owner picks in the ADR-013 trial, and One remote until then. It is built from the same components as ADR-013 (D-pad, mini player, volume, trackpad, keyboard, apps, actions, power). `[fake]`
-- [ ] Look and layout:
+- [x] After pairing, the Remote opens. A status pill shows Connected, Reconnecting… or Offline. A revoked session (`4401`, `device_revoked` or `401`) goes back to pairing with an explanation. `[fake]`
+- [x] One layout only, with no layout switcher on the web: the one the owner picks in the ADR-013 trial, and One remote until then. It is built from the same components as ADR-013 (D-pad, mini player, volume, trackpad, keyboard, apps, actions, power). `[fake]`
+- [x] Look and layout:
   - dark theme tokens in one CSS file; system fonts
   - sizes in rem, so browser text zoom works; safe-area insets in home-screen mode; `prefers-reduced-motion` respected
   - buttons ≥48×48 CSS px with `touch-action: manipulation` (no double-tap zoom)
   - portrait phone first; landscape, tablet and desktop widths stay usable (centered column)
   - `[fake]`
-- [ ] `manifest.webmanifest` (name "Pi TV", dark theme color, `display: standalone`), an `apple-touch-icon` and a favicon. `[fake]`, `[phone]`
+- [ ] `manifest.webmanifest` (name "Pi TV", dark theme color, `display: standalone`), an `apple-touch-icon` and a favicon. `[fake]`, `[phone]` _(`[fake]` part done: manifest, SVG favicon and PNG icons 180/192/512 exist and are served and tested. The `[phone]` part is open: Add to Home Screen on both phones must show the name "Pi TV" and the blue TV icon, and the window must open standalone. Per the S01 carry-over, also check that the Home Screen window asks for pairing if it does not share the browser's cookie.)_
 
 ### E15-S06 — Remote and Now Playing
 
@@ -382,3 +382,12 @@ Acceptance criteria:
   - **Found by the tests:** the pong deadline was armed after the ping was sent, so an answer arriving synchronously (a fake socket) never cancelled it; it is armed first now.
   - **Verification:** `deno task check` (type check with `@ts-check`, lint, fmt) and `deno task test` (52 passed, 1 gated) on the Pi with Deno 2.9.8; the tests cover every fixture (all 51 decode or are named native-only requests), the client against a fake clock and fake sockets (timeouts, ping, dead socket, backoff, no replay, pointer rate and order, 4401, resume cases, probe verdicts, version banner, stop, unknown/garbage frames), HTTP (no Authorization header or token in any request, error mapping), and the store. `tools/test-web-contract.sh` ran on the Pi against a fake hub and passed: cookie pairing, WebSocket with the cookie and the page's Origin, `play`, `evt playback`, logout with revoke. Hub: 499 tests pass including a new scan that the shipped JS never mentions a token, `localStorage`, `document.cookie` or an Authorization header in code, and a corrected import crawler for the size budget (first load is 14.6 KB compressed, budget 150 KB). The page was loaded in the built-in browser against the real hub: it shows "Not paired yet" and the WebSocket and probe 401s appear in the console, as expected for an unpaired browser.
   - **Follow-ups:** S05 should start the client only after a probe says the browser is paired, so an unpaired page does not log failed upgrades. The `[phone]` reconnect check needs S05's pairing screen. Deno is not on the Mac: the checks and the contract script ran on the Pi after deploying (`tools/deploy.sh`, which restarts the real hub; nothing was paired on it).
+- **2026-12-11 · E15-S05 built; one `[phone]` check left (Add to Home Screen).** Shell, pairing and connection UX.
+  - **Pairing:** `core/pairing.js` is a DOM-free state machine (name → `pair/start` → code → `pair/confirm` as a cookie session). A wrong code keeps the pairing and says "Wrong code. N attempts left."; an expired code (by clock or by the hub) offers Start again; a lockout shows "Try again in m:ss" and returns to the name step when it ends (it reads the hub's `details.retry_after_s`). The code field is `inputmode="numeric"`, `autocomplete="one-time-code"`, strips everything but digits, cuts to the code length and submits by itself on the last digit. Pasting "482 913" works because the length is cut in the handler: a `maxlength` attribute dropped digits before the filter ran (found in the browser).
+  - **Boot and session:** `core/boot.js` decides blocked / pairing / remote from `/info` and one probe, so the hub client only starts for a paired browser; a 401, `4401` or `device_revoked` sends the user back to pairing ("This browser was removed from the TV. Pair it again." for a revoked one). The pairing screen never assumes an earlier cookie, so a Home Screen window can pair on its own (S01 carry-over). The default device name comes from `core/device-name.js` ("iPhone · Safari").
+  - **Shell (ADR-013 layout A, the only layout):** status pill (Connected / Connecting… / Reconnecting… / Offline), Settings, "On the TV" (live from the hub snapshot), dimmed controls and a banner while the TV cannot be reached, slots for the control surface, the Back/Home/Play/Keyboard row and volume (filled in S06 and S07), and a dock of `<dialog>` sheets (Apps, Actions, TV & audio, plus Settings with About facts). A reload banner appears when the hub is updated under an open page.
+  - **Look:** `app.css` is the one stylesheet with the dark tokens; system fonts; rem sizes; safe-area insets on all four sides; `prefers-reduced-motion`; every button ≥3rem with `touch-action: manipulation`; a centered 32 rem column on every width. No inline styles or `innerHTML` anywhere (the CSP forbids the first; a test forbids both). Icons: SVG favicon plus PNG 180/192/512 rendered by `tools/make-web-icons.py` from the same shapes; the manifest lists them.
+  - **Verification:** `deno task check` and `deno task test` on the Pi (78 passed, 1 gated; new tests for the pairing flow's every branch, boot decisions, device names from real User-Agent strings, view-model text). Hub: 503 tests (new: no `innerHTML`/`document.write`/inline-style APIs, manifest and head links, PNG sizes and opacity, stylesheet rules) with ruff and mypy clean; first load is 26.9 KB compressed. **By hand in the built-in browser against a fake hub** (phone-sized viewport): default name, code step attributes, wrong code with attempts left, correct code typed with a space, Connected shell, Settings sheet, revoke → pairing with the explanation, hub killed → "Reconnecting…" with dimmed controls, hub restarted → Connected again with the same cookie, five wrong codes → lockout countdown → back to the name step, landscape phone and tablet widths with no horizontal overflow and a sticky dock, every button ≥48 px.
+  - **Not covered by automation yet:** the DOM layer (`ui/*.js`) has no automated test; the Playwright suite in S11 will add them. The check above was manual.
+  - **Not done:** the `[phone]` Add to Home Screen check. Nothing was paired on the real Pi: `~/pitv/web` there now has the new page, and `http://pitv.local:8765/` shows the pairing screen (opening it does not start a pairing).
+  - **Follow-ups:** (1) the iOS and Android apps read `details.retry_after` for the lockout countdown but the hub sends `retry_after_s`, so they always fall back to 60 s; harmless for the 60 s lockout but wrong for the 429 rate limit. api-protocol.md now documents `retry_after_s`; fixing the apps is a separate small change. (2) An unpaired page logs one 401 for the boot probe; unavoidable with a probe.
