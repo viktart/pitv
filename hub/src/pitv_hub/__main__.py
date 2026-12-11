@@ -16,6 +16,7 @@ import uvicorn
 
 from . import __version__, paths
 from .api.http import create_app
+from .api.webclient import resolve_root
 from .app import HubContext, build_context
 from .backends import build_backends
 from .backends.base import ToastLevel
@@ -127,6 +128,9 @@ async def serve(hub: HubContext, host: str, port: int, admin_socket: Path | None
         if advertiser is not None:
             await advertiser.start()
         log.info("hub ready", extra={"version": __version__, "port": port, "fake": hub.fake, "hub_id": hub.config.hub_id})
+        web = hub.config.bundle.config.web
+        web_root = resolve_root(web) if web.enabled else None
+        log.info("web client", extra={"enabled": web.enabled, "root": str(web_root) if web_root else "none"})
         await asyncio.gather(*tasks)
     finally:
         if advertiser is not None:

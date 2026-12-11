@@ -40,6 +40,19 @@ def devices_file() -> Path:
     return state_dir() / "devices.json"
 
 
+def repo_root() -> Path:
+    """The checkout this code runs from: ``$PITV_ROOT``, else the source tree's repo root, else ``~/pitv``.
+
+    The source tree is the repo root for an editable install (Mac dev, and ``uv sync`` on the Pi); an installed
+    wheel has no ``pi/`` folder next to it, so it falls back to the deployed checkout.
+    """
+    env = os.environ.get("PITV_ROOT")
+    if env:
+        return Path(env).expanduser()
+    here = Path(__file__).resolve().parents[3]
+    return here if (here / "pi").is_dir() else pitv_root()
+
+
 def pitv_root() -> Path:
     """Deployed checkout (``~/pitv``), or ``$PITV_ROOT``."""
     env = os.environ.get("PITV_ROOT")

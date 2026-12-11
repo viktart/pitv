@@ -1,0 +1,13 @@
+{
+  "name": "Pi TV",
+  "short_name": "Pi TV",
+  "description": "Remote for your Pi TV",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101216",
+  "theme_color": "#101216",
+  "icons": [
+    { "src": "/app/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

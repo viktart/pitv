@@ -63,6 +63,7 @@ flowchart LR
 | Game streaming | `steamlink`, `moonlight-qt` | Launched as tiles |
 | Discovery | Avahi static service file | Advertise `_pitv._tcp` (ADR-007) |
 | Screenshots | `grim` | Debug screenshots of the TV |
+| Web client files | Static ES modules from `web/app/`, served by the hub itself (ADR-015) | Browser remote for phones that have no app: `GET /` and `GET /app/*` on the hub's LAN port, no extra process |
 | Units | systemd **user** units + labwc autostart | Start everything inside the graphical session |
 
 ### 2.2 On the phone
@@ -95,6 +96,7 @@ hub/src/pitv_hub/
     http.py              # FastAPI routes /api/v1/*
     ws.py                # WebSocket session: hello, cmd dispatch, ptr channel, heartbeat
     auth.py              # bearer auth, source-IP filter, rate limits
+    webclient.py         # static files of the browser client: GET / and /app/*, headers, no way out of the root (E15)
     models.py            # protocol models (single source; exported to JSON Schema)
   services/
     events.py            # in-process event bus (asyncio), state snapshot
@@ -153,6 +155,7 @@ The fakes record calls and simulate behavior: fake playback advances position on
 | `~/.config/pitv/actions.yaml` | Quick actions | user |
 | `~/.local/state/pitv/devices.json` | Paired devices, token hashes (0600) | hub |
 | `~/.local/state/pitv/admin.token` | Local CLI admin token (0600) | hub |
+| `~/pitv/web/app/` | Browser client files served by the hub (`web.root`); edit and reload, no build step | deploy script |
 | `~/.local/state/pitv/install.log` | Installer log | installer |
 | `$XDG_RUNTIME_DIR/pitv/` | Sockets: `hub.sock` (admin), `mpv.sock`, `overlay.sock` | hub |
 | `~/.config/flex-launcher/config.ini` | **Generated**, do not edit | `pitvctl launcher render` |
@@ -209,6 +212,9 @@ actions:
   hide_builtins: []                 # e.g. ["sys.shutdown"]
 debug:
   screenshots: false                # enables GET /api/v1/debug/screenshot
+web:
+  enabled: true                     # serve the browser client at / and /app/* (ADR-015); false = 404
+  root: ""                          # "" = web/app of the checkout; relative paths are relative to the checkout
 ```
 
 ```yaml
@@ -357,6 +363,10 @@ labwc has no IPC socket and no D-Bus control. It speaks only Wayland and wlr pro
 - No generic exec endpoint. Actions run from argv lists in `actions.yaml`. `shell:` strings are allowed only when the user writes them in config.
 - Log redaction: tokens, pairing codes and Authorization headers are never logged.
 - v1 transport is plain HTTP/WS (documented risk). E14 adds TLS with the certificate fingerprint pinned at pairing.
+- **Browser client (ADR-015):** `GET /` and `GET /app/*` are the only unauthenticated routes besides `/info` and pairing, and they serve static files only.
+  - The source-IP filter still applies, and the admin socket never serves them.
+  - Every page response carries a CSP (`default-src 'none'`, scripts and styles from `'self'` only, no inline code), `nosniff` and `Referrer-Policy: no-referrer`.
+  - Only files under `web.root` with a known type are served: no dot files, no `..`, and no symlink that leaves the root.
 
 ## 9. Mobile app architecture
 
@@ -413,6 +423,23 @@ android/
   - `INTERNET`, `ACCESS_NETWORK_STATE`, `CHANGE_WIFI_MULTICAST_STATE`
   - `ShareActivity` with an `ACTION_SEND` `text/plain` intent filter
   - `usesCleartextTraffic` limited to the LAN through a network security config. Note that its domain rules can't express IP ranges, so document the chosen approach in E09-S04's notes.
+
+### 9.1 Browser client (E15, ADR-015)
+
+A secondary client next to the two native apps, for guests and phones without the app. The hub serves it; there is no extra process, build step or Node/npm on the Pi.
+
+```
+web/
+  deno.json                 # tasks: check (deno check + lint + fmt --check), test (deno test)
+  app/                      # served as it is at /app/*; index.html also at /
+    index.html  main.js  app.css  manifest.webmanifest  icons/  core/*.js
+  tests/                    # deno tests for the pure modules (protocol parsing, gestures, …)
+```
+
+- Plain ES2022 modules with JSDoc types (`// @ts-check`), no framework, no runtime dependency, no inline script or style. Dev loop: edit a file under `web/app/`, reload the page (the hub re-reads changed files; `tools/run-fake-hub.sh` prints the URL).
+- First load stays ≤150 KB compressed (FR-WCL-10), checked by `hub/tests/test_web_client.py`.
+- Auth, the WebSocket client and the screens arrive in E15-S03…S09. Until then the page only shows the hub's name and version from `/api/v1/info`.
+- Deno runs the checks: `cd web && deno task check && deno task test` (`brew install deno` on the Mac; the Pi already has it in `~/.deno/bin`).
 
 ## 10. Observability
 

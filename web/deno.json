@@ -1,0 +1,21 @@
+{
+  "tasks": {
+    "check": "deno check app/*.js app/core/*.js && deno lint && deno fmt --check",
+    "test": "deno test --no-check tests/",
+    "fmt": "deno fmt"
+  },
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "strict": true
+  },
+  "lint": {
+    "include": ["app/", "tests/"],
+    "rules": { "tags": ["recommended"] }
+  },
+  "fmt": {
+    "include": ["app/", "tests/", "deno.json"],
+    "lineWidth": 120,
+    "singleQuote": true,
+    "semiColons": true
+  }
+}

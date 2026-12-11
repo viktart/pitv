@@ -92,6 +92,31 @@ async def _hub_port(hub: HubContext | None) -> CheckResult:
         return CheckResult("hub.port", "fail", f"nothing listens on port {port}", "start the hub: systemctl --user start pitv-hub")
 
 
+@always("web.client")
+async def _web_client(hub: HubContext | None) -> CheckResult:
+    """E15-S02: where the browser client can be opened, and whether its files are there."""
+    if hub is None:
+        return CheckResult("web.client", "skipped", "hub not running")
+    cfg = hub.config.bundle.config
+    if not cfg.web.enabled:
+        return CheckResult("web.client", "skipped", "disabled (web.enabled: false)")
+    from .api.webclient import resolve_root
+    from .mdns import lan_ip
+
+    root = resolve_root(cfg.web)
+    if root is None:
+        return CheckResult(
+            "web.client",
+            "warn",
+            "web client files not found (no index.html)",
+            "tools/deploy.sh copies web/; or set web.root in config.yaml",
+        )
+    scheme = "https" if cfg.hub.tls else "http"
+    names = [f"{socket.gethostname().split('.')[0]}.local", lan_ip()]
+    urls = "  ".join(f"{scheme}://{n}:{cfg.hub.port}/" for n in names)
+    return CheckResult("web.client", "ok", f"{urls}  (files: {root})")
+
+
 # ------------------------------------------------------------------------- hardware
 
 

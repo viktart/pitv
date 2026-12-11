@@ -8,7 +8,7 @@ async def test_fake_mode_skips_hardware_checks_and_passes(hub: HubContext) -> No
     results = await run_checks(hub)
     by_id = {r.id: r for r in results}
     assert by_id["hub.running"].status == "ok"
-    hardware = [r for r in results if r.id not in ("hub.running", "hub.port")]
+    hardware = [r for r in results if r.id not in ("hub.running", "hub.port", "web.client")]
     assert hardware and all(r.status == "skipped" for r in hardware)
     assert len({r.id for r in results}) == len(results)  # unique ids
     # the hub port is real even in fake mode (nothing listens in this test)

@@ -22,7 +22,7 @@ Update the Status column as work progresses: `Todo` · `In progress` · `Awaitin
 | [E12](E12-mirroring.md) | Screen mirroring (AirPlay, Android) | M3 | E02, E06 | In progress |
 | [E13](E13-browser-streaming-extras.md) | Browser, DRM, streaming apps & extras | M3 | E06 | Todo |
 | [E14](E14-hardening-release.md) | Hardening, packaging & release | M4 | all | Todo |
-| [E15](E15-web-client.md) | Web client for phones: browser remote served by the hub (secondary to the native apps) | M2c | E02, E03-S05, E04–E08; S10 also E14-S02 | Todo |
+| [E15](E15-web-client.md) | Web client for phones: browser remote served by the hub (secondary to the native apps) | M2c | E02, E03-S05, E04–E08; S10 also E14-S02 | In progress (S01 partly verified; S02 done) |
 
 Milestone exit criteria:
 

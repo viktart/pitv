@@ -168,6 +168,19 @@ Response `202`:
 {"id": "update-ytdlp", "title": "Update yt-dlp", "icon": "sync", "confirm": false, "output": "toast", "group": null}
 ```
 
+### Web client files (not part of the API)
+
+The browser client (E15, ADR-015) is served from the same port:
+
+| Method & path | Auth | Response |
+|---|---|---|
+| `GET /` | none | `web/app/index.html` |
+| `GET /app/*` | none | Static file under `web.root` (`.html .js .mjs .css .json .webmanifest .svg .png .ico .txt` only) |
+
+- The source-IP filter applies. The admin socket never serves them. With `web.enabled: false`, or when the files are missing, both return `404 not_found` in the usual error envelope.
+- Responses carry `ETag` (one per encoding), `Cache-Control: no-cache`, `Vary: Accept-Encoding`, gzip for text files over 256 bytes, and a CSP plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. `HEAD` and `If-None-Match` (304) work.
+- These paths are not versioned with `api`. The page checks `/api/v1/info` itself and shows "Update the hub" or "Reload" when the ranges do not match.
+
 ## 3. WebSocket
 
 ### 3.1 Connection

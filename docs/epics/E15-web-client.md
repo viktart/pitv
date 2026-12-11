@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** Todo (ADR-015 accepted 2026-12-11)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01 partly verified, remaining phone checks open; S02 done)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -16,7 +16,7 @@ The web client sits **next to** the native apps, not in place of them. ADR-006 s
 
 ## Start here
 
-ADR-015 is accepted. **Run S01 first:** its findings (address, cookie behavior, touch, keyboard, TLS) can change S02–S10, so don't start S02 until S01 has recorded them. The owner questions OQ-08 (guest role) and OQ-09 (on by default) are still open and use their defaults (full rights, on); they don't block.
+ADR-015 is accepted. **Run S01 first:** its findings (address, cookie behavior, touch, keyboard, TLS) can change S02–S10. The address, WebSocket and cookie findings are in (2026-12-11), so S02–S04 can start. S05 waits for the Home Screen check, S07 for the touch and keyboard checks, and S10 for the TLS check. The owner questions OQ-08 (guest role) and OQ-09 (on by default) are still open and use their defaults (full rights, on); they don't block.
 
 ## What a browser can't do
 
@@ -64,7 +64,7 @@ Use a throwaway test page and server under `tmp/web-spike/` (git-ignored), runni
 
 Acceptance criteria:
 
-- [ ] **Address.** Does `http://pitv.local:8765/` resolve? Record the fallback (the IP) and pick the canonical address that the TV, the QR code and the docs show. `[phone]`
+- [x] **Address.** Does `http://pitv.local:8765/` resolve? Record the fallback (the IP) and pick the canonical address that the TV, the QR code and the docs show. `[phone]` _(Done 2026-12-11: `pitv.local` opened on iOS Safari and Android Chrome. Canonical `http://pitv.local:8765/`, fallback `http://<IP>:8765/`; see ADR-015.)_
 - [ ] **WebSocket** from an `http://` page: it connects. After the phone is locked for 30 s, or the user switches apps, how fast does the page notice and reconnect? The target is ≤2 s after returning. `[phone]`
 - [ ] **Touch.** Pointer Events on a `touch-action: none` element report two fingers. Record the measured event rate. Check that there is no page scroll, pinch zoom, double-tap zoom or Safari back-swipe on the surface, both in a browser tab and in home-screen mode. `[phone]`
 - [ ] **Keyboard.** Which events (`beforeinput`, `input`, `composition*`) carry Polish diacritics (Polish layout and long-press), emoji, autocorrect and swipe typing? Test the iOS keyboard, Gboard, and Samsung Keyboard if available. Choose the strategy for S07. `[phone]`
@@ -80,36 +80,36 @@ Acceptance criteria:
 
 ### E15-S02 — Hub serves the web client
 
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Browser status: iOS Safari ☐ · Android Chrome ☐ _(no `[phone]` criteria: the page was loaded in the Mac's built-in browser and by `curl`; open `http://pitv.local:8765/` on both phones when convenient)_
 
 Acceptance criteria:
 
-- [ ] `web/` exists and holds no `package.json`, no `node_modules` and no third-party code:
+- [x] `web/` exists and holds no `package.json`, no `node_modules` and no third-party code:
   - `app/index.html`, the modules and the CSS
   - `app/manifest.webmanifest`
   - `deno.json` with the tasks `check` (check + lint + fmt --check) and `test`
   - `[fake]`
-- [ ] The hub serves `web/app/` on the LAN channel:
+- [x] The hub serves `web/app/` on the LAN channel:
   - `GET /` → `index.html`
   - `/app/*` → files with correct MIME types (`.js` as `text/javascript`, plus `.webmanifest`, `.svg` and `.png`), ETag, `Cache-Control: no-cache`, and gzip for text
   - path traversal is impossible (tested with `..` and encoded variants)
   - the source-IP filter applies and no auth is needed
   - nothing is served on the admin socket
   - `[fake]`
-- [ ] Every page response sends these headers:
+- [x] Every page response sends these headers:
   - CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self' ws://<host> wss://<host>; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: no-referrer`
 
   `app/` has no inline script or style. `img-src https:` is there only for now-playing thumbnails. `[fake]`
-- [ ] Config:
+- [x] Config:
   - `web.enabled`: default `true` (OQ-09)
   - `web.root`: default `web/app` of the deployed checkout
 
-  When disabled, `/` and `/app/*` return 404 and cookie auth (S03) is refused. `pitvctl doctor` reports the client URL(s) and warns if `web.root` is missing. `[fake]`
-- [ ] First load (every file the page requests) is ≤150 KB compressed, checked by a test. With the web client enabled, hub idle RSS grows by ≤5 MB and there is no new Python dependency. `[fake]`, `[device]`
-- [ ] `tools/run-fake-hub.sh` prints `Web client: http://localhost:<port>/` and the LAN address for a phone. `tools/deploy.sh` copies `web/`. `[fake]`
-- [ ] Docs updated:
+  When disabled, or when the files are missing, `/` and `/app/*` return 404. `pitvctl doctor` reports the client URL(s) and warns if `web.root` is missing. `[fake]`
+- [x] First load (every file the page requests) is ≤150 KB compressed, checked by a test. With the web client enabled, hub idle RSS grows by ≤5 MB and there is no new Python dependency. `[fake]`, `[device]`
+- [x] `tools/run-fake-hub.sh` prints `Web client: http://localhost:<port>/` and the LAN address for a phone. `tools/deploy.sh` copies `web/`. `[fake]`
+- [x] Docs updated:
   - `architecture.md`: overview, components, a web client subsection in §9, file layout
   - `CLAUDE.md`: repository layout and commands
   - the config example
@@ -127,6 +127,7 @@ Acceptance criteria:
 
   Without the field nothing changes for native clients. `[fake]`
 - [ ] Every authenticated HTTP route and the WebSocket upgrade accept the cookie when there is no `Authorization` header. A cookie-authenticated request MUST carry an `Origin` equal to the hub's own origin (scheme, host and port of the request). Otherwise the hub answers `403 forbidden_source` with `details.reason = "origin"`. Bearer clients are unaffected. `[fake]`
+- [ ] With `web.enabled: false` the hub refuses cookie authentication (a cookie alone never authenticates; bearer tokens still work). `[fake]`
 - [ ] `POST /api/v1/session/logout` clears the cookie. With `{"revoke": true}` it also revokes this device. `[fake]`
 - [ ] A revoked device gets `401` or WebSocket close `4401`, as today. One hub can hold cookie sessions and native tokens for different devices at the same time. `[fake]`
 - [ ] `Cookie` and `Set-Cookie` headers are never logged (redaction test, as for `Authorization`). `[fake]`
@@ -334,4 +335,26 @@ Acceptance criteria:
 
 ## Implementation notes
 
-_(append here)_
+- **2026-12-11 · E15-S01 spike prepared; waiting for the phone checks.** Nothing is ticked: every S01 criterion is `[phone]`.
+  - The throwaway test lives in `tmp/web-spike/` (git-ignored) and runs **on the Pi** from `~/pitv/tmp/web-spike/` (copied with rsync; remove that folder when S01 is done). `run.sh` starts `server.py` (FastAPI on the hub's venv) on **http 8766** and **https 8767** (self-signed ECDSA cert, 365 days, with SANs for `localhost`, `pitv.local` and the Pi's two LAN IPs; `basicConstraints CA:TRUE` so phones can trust it as an anchor), and `index.html`, one page with a section per criterion. The server appends everything the phones report to `results.jsonl` next to it (read it with `ssh pitv cat ~/pitv/tmp/web-spike/results.jsonl`), so nobody has to copy results by hand.
+  - What the page measures:
+    - environment, display mode and which APIs exist
+    - WebSocket: cookie and `Origin` seen on the upgrade, RTT, and the time from "page visible again" to the first pong on the old or a new socket
+    - touch: pointer counts, pointermove and coalesced rates, `pointercancel`, scroll or zoom or back-swipe leaks, gesture classification, and the rate the server receives
+    - keyboard: every `keydown`/`beforeinput`/`input`/`composition*` event, plus a simulated "Live mode" that turns each `input` into backspaces (counted in graphemes) and text and checks the mirror against the field
+    - the session cookie (HttpOnly, SameSite=Strict, `Path=/api/v1`, set by a POST) over fetch and the upgrade, its persistence, and a `localStorage` marker for comparison
+    - Add to Home Screen, service worker, Wake Lock, Web Share Target (the share POST goes to `/api/v1/…` so the cookie rides along) and vibration
+  - Checked in the built-in browser (Pixel emulation): page loads, WebSocket connects, the cookie is `HttpOnly` (hidden from `document.cookie`) and arrives on the next upgrade, the touch counters classify a synthetic drag and two-finger tap, typing "zażółć 😀" then Backspace gives one grapheme backspace and a MATCH. LAN IP, `.local` name and https answer from the Mac with the firewall off.
+  - **Address:** `pitv.local` resolves from the Mac to two addresses (192.168.1.128 and .131, so Wi-Fi and Ethernet both advertise) and the spike answers on `http://pitv.local:8766/` and `https://pitv.local:8767/`. Earlier in the session the Mac could not resolve `pitv.local` at all (a transient mDNS gap), which is itself a reason to keep the IP fallback and the QR code (S12). The hub's own port 8765 is unchanged and the hub stayed active.
+  - **IPv6 observation (to compare with the phones):** `pitv.local` also advertises two IPv6 link-local addresses and the Mac's resolver lists them first, but the spike (and the hub on 8765) bind IPv4 only (`0.0.0.0`). `curl` falls back to IPv4 at once; a Python `websockets` client did not and timed out until I used the IP. Browsers use Happy Eyeballs, so phones should be fine; section 1 asks whether `pitv.local` opens slowly.
+  - **2026-12-11 · first phone round (iPhone Safari, Android Chrome).** The owner reported that everything seemed to work. The reports show: address ✓ (ticked), WebSocket from http ✓, HttpOnly cookie ✓ on fetch and upgrade on both, Android survived 48.5 s hidden with a 12 ms pong, vibration ✓ on Android and absent on iOS. Not sent, so unanswered: touch (no touch report), keyboard event log (only an Android ✓ verdict), Home Screen, cookie persistence after close/reboot, iOS lock timing, airplane mode, and the TLS trust path (the iPhone loaded the https page but nothing says how). Details and the open list are in ADR-015. The other criteria stay unticked.
+  - **Risk to confirm for S10 / E14-S02:** the hub's TLS certificate (`tlscert.py`) has only `CN=pitv` (no subjectAltName) and is valid for 10 years. Chrome ignores the CN, and Apple limits certificates trusted through a user-installed root to 825 days, so trusted TLS will probably need a certificate with SANs (`pitv.local`, the LAN IP) and a shorter life. The spike's certificate has both, so it can show whether trust works at all; checking the hub's own certificate would be a second test.
+- **2026-12-11 · E15-S02 done.** The hub serves a minimal web client.
+  - **Code:** `hub/src/pitv_hub/api/webclient.py` (new), registered for the LAN channel only in `http.py`. `GET /` and `GET /app/*` read files from `web.root` (default `web/app` of the checkout, found with the new `paths.repo_root()`). Files are cached by mtime and size, so edit-and-reload works with no restart. Served with one ETag per encoding, `no-cache`, gzip for text over 256 bytes, `HEAD`, 304, and the CSP/nosniff/no-referrer headers. The CSP's `connect-src` names the request's own host for ws/wss only if it looks like a plain host[:port]. Config `web: {enabled, root}` (strict; `pitvctl reload` switches it live). Doctor check `web.client` (URLs and the files path; `warn` if `index.html` is missing; `skipped` when disabled). `tools/run-fake-hub.sh` prints the URLs. `hub "web client"` log line at startup.
+  - **Protection against leaving the root:** no empty, `.`, `..` or dot-prefixed path parts, no backslash or NUL, the resolved path must stay inside the resolved root (so a symlink out of it fails), and only a list of file types is served. A mutation test (removing the dot-part and containment checks) made 8 tests fail, so they do exercise it.
+  - **`web/` skeleton:** `deno.json` (tasks `check` = deno check + lint + fmt --check, `test`), `app/` (`index.html`, `main.js`, `app.css`, `core/info.js` with `compatibility()`/`describeHub()`, `manifest.webmanifest`, `icons/icon.svg`), `tests/info.test.js` (4 tests), `README.md`. The page shows the hub name, version and API and flags an incompatible range; everything else arrives in S03+. First load is 1,753 bytes compressed.
+  - **Verification:** hub suite 461 passed (46 new in `hub/tests/test_web_client.py`: headers incl. odd Host values, every shipped file's type and bytes, gzip rules, 304, HEAD, live edits, source filter, admin socket, 17 traversal/type cases, reload on/off, missing root, root resolution, config strictness, doctor, the 150 KB budget, no inline code or external URLs, no node tooling); ruff, `ruff format` and `mypy --strict` clean; shellcheck clean on `run-fake-hub.sh`. `deno task check` and `deno task test` pass on the **Pi** (Deno 2.9.8): the Mac has no Deno yet. Deployed with `tools/deploy.sh`: `http://pitv.local:8765/` returns the page with the right headers, `..` and encoded `..` give 404, `pitvctl doctor` shows `web.client ok http://pitv.local:8765/ http://192.168.1.128:8765/ (files: /home/owel/pitv/web/app)`, and the page loaded in the built-in browser (hub name and version rendered, no CSP errors). **Memory:** hub RSS 61,744 kB 48 s after a restart on the old code vs 61,920 kB after a restart on the new code (+0.2 MB), and 62,608 kB after 70 page requests (+0.9 MB); the limit is 5 MB. No Python dependency was added (`pyproject.toml` and `uv.lock` are unchanged).
+  - **Not run:** `tools/run-fake-hub.sh` itself (`uv` is not on this Mac's PATH; only its banner lines were run under macOS bash 3.2) and the S02 page on the phones.
+  - **Moved to S03:** the "disabled refuses cookie auth" clause, because no cookie auth exists yet.
+  - **Follow-up outside S02:** on the Pi `journalctl --user -u pitv-hub` prints "No journal files were found" although the logs are in the system journal (`journalctl` without `--user` shows them). `tools/pi-logs.sh` and the failure branch of `tools/deploy.sh` use the `--user` form, so they print nothing. Not changed here.
+  - **Mac setup:** `brew install deno` (2.9.8, same as the Pi) is needed to run the web checks locally; until then run them on the Pi (`rsync web/ pitv:pitv/tmp/web-check/` then `ssh pitv '~/.deno/bin/deno task check'`).

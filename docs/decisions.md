@@ -336,3 +336,18 @@ So Brave has no usable Widevine on this Pi (the Bitmovin DRM demo also reports "
 - New attack surface: an unauthenticated static UI and cookie auth. CSP, the Origin check, log redaction of `Cookie`/`Set-Cookie` and the E14-S01 security review cover it.
 - The web client can't do mDNS, an iOS share sheet target, lock-screen controls or volume keys. E15 lists the limits, and so will the user guide.
 - CLAUDE.md hard constraint 3 and FR-APP-01 now allow this secondary client explicitly (done on acceptance, 2026-12-11).
+
+**Spike E15-S01 findings (2026-12-11, partial).**
+
+Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones: an iPhone with Safari 26.6 (its UA says iOS 18_7, frozen) and an Android phone with Chrome 159 (reduced UA "Android 10"; Brave was not told apart from Chrome). The phones' reports are in `tmp/web-spike/pi-results.jsonl`.
+
+- **Address (settled).** `pitv.local` opened on both phones (mDNS from the Pi's Avahi). The canonical address is `http://pitv.local:8765/`; the fallback is `http://<IP>:8765/`. The Pi has two addresses (eth0 192.168.1.128, wlan0 192.168.1.131), so the TV and the QR code should show the default-route one (eth0).
+- **WebSocket from an `http://` page (works).** It connected on both. The browser sent an `Origin` header equal to the page's own origin on both, so the Origin rule (FR-WCL-04) is workable. Android: a socket that stayed hidden for 48.5 s was still alive on return and answered a ping in 12 ms; page-show pings took 29–83 ms. iOS: only page-load pings (26–27 ms); no lock or app-switch run was recorded.
+- **Session cookie (the design holds).** `HttpOnly` worked on both: `document.cookie` stayed empty. The cookie from the login POST was sent on same-origin `fetch`, on a page reload, and on the WebSocket upgrade, on both phones.
+- **Cookies are not scoped by port or scheme.** A cookie set by `http://pitv.local:8766` was sent to `https://pitv.local:8767` (iOS). So the web session cookie, which the hub sets from port 8765, goes to any other service on `pitv.local` that serves the same path. This is acceptable under the trust model (§7: trusted household LAN, all services on the Pi are the owner's). E15-S03 keeps `Path=/api/v1` and a specific name, and moves to the `__Host-` prefix once TLS is on (that prefix requires `Secure`).
+- **Browser APIs.**
+  - On plain http, neither phone offers a service worker, Wake Lock or Share (as expected).
+  - `navigator.vibrate`: Android yes, iOS no (the Android Send verdict was ✓).
+  - `getCoalescedEvents`: missing on both phones over http. On iOS over https it is present, so the browsers appear to gate it behind a secure context. The touch design must not depend on it.
+  - The iPhone also loaded the https page with `isSecureContext: true` and the service worker, Wake Lock and Share APIs present. It's unknown whether the certificate was trusted or the warning was bypassed.
+- **Not answered yet:** touch behavior and rates, the keyboard strategy (no event log was sent), Add to Home Screen on either phone, cookie persistence across closing the browser and a reboot, iOS lock/app-switch timing, airplane-mode recovery, and the TLS trust path with service-worker registration and Wake Lock on iOS and Android. Stories that depend on them are named in E15.

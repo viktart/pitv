@@ -14,7 +14,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [ ] OQ-08 (full rights or a guest role for web sessions) and OQ-09 (web client on by default): defaults (full rights, on) are used until you answer.
-- [ ] **E15-S01 needs your phones** (iPhone Safari, Android Chrome/Brave): Claude will give you a test page and exact steps.
+- [ ] **E15-S01, remaining phone checks** (page `http://pitv.local:8766/`, still running on the Pi): (1) Touch section on both phones, then tap Send on its verdict (that is what uploads the counters); (2) Keyboard: type the Polish line and an emoji, tap *Send log + value* (iPhone too); (3) Add to Home Screen, open from the icon, repeat Cookie (does it still say logged in?) and Touch there; (4) iPhone: Connect, lock 30 s, unlock; airplane mode 10 s on both; (5) close the browser fully and reopen the page, then reboot the phone and reopen: is the cookie still there? (6) optional TLS: how did the iPhone open the https page, and on Android open `https://pitv.local:8767/` and tap Register service worker and Request wake lock.
 
 ## Housekeeping notices
 
@@ -27,6 +27,9 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [ ] **E03-S08 `.claude/settings.json`**: Claude was not allowed to write its own permission rules. Please create `.claude/settings.json` (or run `/permissions`) with: allow `Bash(tools/*.sh:*)`, `Bash(tools/wsclient.py:*)`, `Bash(uv run:*)`, `Bash(uv sync:*)`, `Bash(xcodegen:*)`, `Bash(xcodebuild:*)`, `Bash(swift test:*)`, `Bash(./gradlew:*)`, `Bash(ssh pitv:*)`; ask for `Bash(*sudo*)`, `Bash(*reboot*)`, `Bash(*shutdown*)`, `Bash(*rm -rf*)`, `Bash(*/boot/firmware*)`. Then add one line about it to CLAUDE.md.
 
 ## Verify when convenient (Mac, no Pi needed)
+
+- [ ] Install Deno on the Mac for the web client checks: `brew install deno` (E15). Until then Claude runs `deno task check`/`test` on the Pi.
+- [ ] Open `http://pitv.local:8765/` on both phones: it should show "Pi TV · hub 0.1.0 · API 1" (E15-S02, optional).
 
 - [ ] Run `tools/run-fake-hub.sh` (without `--no-advertise`) and `dns-sd -B _pitv._tcp` in another terminal; "Pi TV" should be listed (E02-S06/E03-S05).
 

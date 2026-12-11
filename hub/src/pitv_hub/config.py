@@ -135,6 +135,13 @@ class DebugCfg(_Strict):
     screenshots: bool = False
 
 
+class WebCfg(_Strict):
+    """Browser client served by the hub (E15, ADR-015)."""
+
+    enabled: bool = True
+    root: str = ""  # directory holding index.html; "" = web/app of the checkout, relative paths are relative to the checkout
+
+
 class Config(_Strict):
     hub: HubCfg = Field(default_factory=HubCfg)
     playback: PlaybackCfg = Field(default_factory=PlaybackCfg)
@@ -145,6 +152,7 @@ class Config(_Strict):
     launcher: LauncherCfg = Field(default_factory=LauncherCfg)
     actions: ActionsCfg = Field(default_factory=ActionsCfg)
     debug: DebugCfg = Field(default_factory=DebugCfg)
+    web: WebCfg = Field(default_factory=WebCfg)
 
 
 # -------------------------------------------------------------------- apps.yaml

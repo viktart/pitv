@@ -25,6 +25,7 @@ from ..services import system as system_service
 from . import models as m
 from .auth import ADMIN_PRINCIPAL, Principal, SourceFilterMiddleware, bearer_from_headers, parse_networks, unauthorized
 from .commands import CommandContext
+from .webclient import add_web_routes
 from .ws import ws_endpoint
 
 if TYPE_CHECKING:
@@ -189,6 +190,8 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
 
     app.add_api_websocket_route("/api/v1/ws", ws_endpoint)
 
+    if channel == "lan":
+        add_web_routes(app, hub)  # the browser client (E15-S02); never on the admin socket
     if channel == "admin":
         _add_admin_routes(app, hub, Auth)
     return app

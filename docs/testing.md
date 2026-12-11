@@ -6,6 +6,7 @@
 |---|---|---|---|
 | Unit | Mac / CI | pytest, pytest-asyncio; `swift test` (PiTVKit); `./gradlew test` (`:core`) | URL router, format string builder, key maps, pairing rules, config validation; mobile models, hub client (fake transport), coalescer, URL extraction |
 | Contract | Mac / CI | `protocol/fixtures/*.json` validated by pydantic, Swift and Kotlin; `tools/test-mobile-contract.sh` against the fake hub | Python ↔ Swift ↔ Kotlin protocol compatibility (ADR-011) |
+| Web unit | Mac / Pi | `cd web && deno task check && deno task test` (Deno 2; on the Pi it is `~/.deno/bin/deno`); the hub-side serving, headers, traversal and size-budget tests are in `hub/tests/test_web_client.py` | Pure client modules (protocol parsing, gestures, …); static serving and its security properties |
 | UI | Mac | XCUITest (iOS simulator); Compose UI tests (emulator) | Main screens in connected / reconnecting / offline states; large text; each iOS layout (see below) |
 | Integration (fake) | Mac / CI | Hub in fake mode + httpx + websockets client | Full API flows: pair → connect → play → events → revoke |
 | Device smoke | Pi via SSH | `tools/smoke-test.sh` | Real mpv, uinput, wlrctl, CEC, overlay; screenshots |
