@@ -73,3 +73,12 @@ Deno.test('bindStore keeps the store in step with a client', () => {
   h.last().receive({ t: 'evt', evt: 'volume', data: { level: 99, muted: false } });
   assertEquals(store.get().volume?.level, 12);
 });
+
+Deno.test('playback snapshots are stamped so the scrubber can interpolate from them', () => {
+  const hello = applyHello(initialState(), parseServerMessage(JSON.stringify(HELLO)), 5000);
+  assertEquals(hello.playbackAt, 5000);
+  const playing = applyEvent(hello, evt('playback', { status: 'playing', position: 10, speed: 1 }), 7000);
+  assertEquals([playing.playbackAt, playing.playback?.position], [7000, 10]);
+  const volume = applyEvent(playing, evt('volume', { level: 1, muted: false }), 9000);
+  assertEquals(volume.playbackAt, 7000, 'only playback events move the stamp');
+});

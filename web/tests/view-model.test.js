@@ -1,4 +1,13 @@
-import { connectionBanner, connectionLabel, formatCountdown, onTvSummary } from '../app/core/view-model.js';
+import {
+  connectionBanner,
+  connectionLabel,
+  formatCountdown,
+  hostOf,
+  onTvSummary,
+  queueLabel,
+  speedLabel,
+  SPEEDS,
+} from '../app/core/view-model.js';
 import { assertEquals } from './helpers.js';
 
 Deno.test('the status pill says Connected, Connecting…, Reconnecting… or Offline', () => {
@@ -41,4 +50,16 @@ Deno.test('the TV summary follows playback first, then the foreground app', () =
     'Paused: https://x/y',
   );
   assertEquals(onTvSummary({ foreground: fg('mpv'), playback: { status: 'loading', item: null } }), 'Loading: a video');
+});
+
+Deno.test('speed chips read 1×, 1.25×, 1.5×, 2×', () => {
+  assertEquals(SPEEDS.map(speedLabel), ['1×', '1.25×', '1.5×', '2×']);
+  assertEquals(speedLabel(0.25), '0.25×');
+});
+
+Deno.test('hosts and queue counts', () => {
+  assertEquals(hostOf('https://www.youtube.com/watch?v=abc'), 'youtube.com');
+  assertEquals(hostOf('https://vimeo.com/1'), 'vimeo.com');
+  assertEquals(hostOf('not a url'), '');
+  assertEquals([queueLabel(0), queueLabel(1), queueLabel(3)], ['Queue is empty', '1 in queue', '3 in queue']);
 });

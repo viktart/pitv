@@ -329,7 +329,8 @@ def test_first_load_fits_the_size_budget() -> None:
 def test_pages_have_no_inline_code_and_no_outside_references() -> None:
     for path in (p for p in WEB.rglob("*") if p.suffix in (".html", ".css", ".js", ".mjs")):
         text = path.read_text(encoding="utf-8")
-        assert "http://" not in text and "https://" not in text, f"{path.name}: external URL (no CDN, ADR-015)"
+        urls = text.replace("http://www.w3.org/2000/svg", "")  # the SVG namespace is an identifier, never fetched
+        assert "http://" not in urls and "https://" not in urls, f"{path.name}: external URL (no CDN, ADR-015)"
         if path.suffix == ".html":
             assert not re.search(r"<script(?![^>]*\bsrc=)", text), f"{path.name}: inline <script>"
             assert "<style" not in text and not re.search(r"\sstyle\s*=", text), f"{path.name}: inline style"
@@ -358,16 +359,23 @@ def test_web_has_no_node_tooling_or_third_party_code() -> None:
 
 
 def test_the_client_has_no_code_path_that_reads_or_stores_a_token() -> None:
-    """FR-WCL-03: the session lives in an HttpOnly cookie; page scripts never see a token (comments may say so)."""
+    """FR-WCL-03: the session lives in an HttpOnly cookie; page scripts never see a token (comments may say so).
+
+    ``core/prefs.js`` is the one file allowed to use ``localStorage``, for non-secret preferences; it must not
+    mention a token either.
+    """
     forbidden = re.compile(
-        r"\btoken\b|[?&]token=|\bauthorization\b|\bbearer\b|\blocalStorage\b|\bsessionStorage\b|document\.cookie|\bindexedDB\b",
+        r"\btoken\b|[?&]token=|\bauthorization\b|\bbearer\b|\bsessionStorage\b|document\.cookie|\bindexedDB\b",
         re.IGNORECASE,
     )
+    local_storage = re.compile(r"\blocalStorage\b")
     checked = 0
     for path in WEB.rglob("*.js"):
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
         hit = forbidden.search(code)
         assert hit is None, f"{path.relative_to(REPO)}: {hit and hit.group(0)!r} in code"
+        if path.name != "prefs.js":
+            assert local_storage.search(code) is None, f"{path.relative_to(REPO)}: localStorage outside core/prefs.js"
         checked += 1
     assert checked >= 6, "expected the core modules to be checked"
 

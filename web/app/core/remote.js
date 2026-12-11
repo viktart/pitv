@@ -1,0 +1,62 @@
+// @ts-check
+// The remote's commands, in one place: what each button sends. Errors never throw into the UI; they go to `onError`
+// (a toast). Nothing is queued while offline: the client rejects at once with `disconnected`.
+
+/** A video is loaded (so Play/Pause means the player, not the media key). @param {import('./protocol.js').Playback | null} playback */
+export function hasMedia(playback) {
+  return playback !== null &&
+    (playback.status === 'playing' || playback.status === 'paused' || playback.status === 'loading');
+}
+
+/** @param {import('./protocol.js').Playback | null} playback */
+export function isPlaying(playback) {
+  return playback !== null && playback.status === 'playing' && !playback.paused;
+}
+
+/** What to tell the user about a failed command. @param {any} error */
+export function describeError(error) {
+  switch (error?.code) {
+    case 'disconnected':
+      return 'Not connected to the TV.';
+    case 'timeout':
+      return 'The TV did not answer.';
+    default:
+      return String(error?.message || 'That did not work.');
+  }
+}
+
+/**
+ * @param {object} options
+ * @param {{ send: (cmd: string, args?: Record<string, unknown>) => Promise<any> }} options.client
+ * @param {() => import('./protocol.js').Playback | null} options.playback the latest playback snapshot
+ * @param {(error: unknown) => void} [options.onError]
+ */
+export function createRemote({ client, playback, onError = () => {} }) {
+  /** @param {string} cmd @param {Record<string, unknown>} [args] */
+  const run = (cmd, args = {}) =>
+    client.send(cmd, args).catch((error) => {
+      onError(error);
+      return null;
+    });
+  return {
+    /** @param {'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'menu'} name */
+    key: (name) => run('key', { key: name }),
+    /** @param {'home' | 'desktop' | 'tv'} to */
+    nav: (to) => run('nav', { to }),
+    /** The player when something is loaded, else the media key. */
+    playPause: () => (hasMedia(playback()) ? run('playback', { op: 'toggle' }) : run('key', { key: 'playpause' })),
+    /** @param {number} seconds negative = back */
+    seek: (seconds) => run('playback', { op: 'seek', value: seconds }),
+    /** @param {number} seconds absolute position */
+    seekTo: (seconds) => run('playback', { op: 'seek_to', value: seconds }),
+    /** @param {number} factor */
+    speed: (factor) => run('playback', { op: 'speed', value: factor }),
+    stop: () => run('playback', { op: 'stop' }),
+    /** @param {number} percent signed */
+    volumeStep: (percent) => run('volume', { op: 'step', value: percent }),
+    toggleMute: () => run('volume', { op: 'toggle_mute' }),
+    /** @param {string} id */
+    queueRemove: (id) => run('queue', { op: 'remove', item_id: id }),
+    queueClear: () => run('queue', { op: 'clear' }),
+  };
+}

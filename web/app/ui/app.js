@@ -5,11 +5,17 @@
 import { attachLifecycle, browserTimers, HubClient, hubSocketUrl } from '../core/client.js';
 import { bootDecision } from '../core/boot.js';
 import { defaultDeviceName } from '../core/device-name.js';
+import { createHaptics } from '../core/haptics.js';
 import { HubHttp } from '../core/http.js';
+import { keyboardAction } from '../core/keymap.js';
 import { PairingFlow } from '../core/pairing.js';
+import { createPrefs } from '../core/prefs.js';
+import { createRemote, describeError } from '../core/remote.js';
 import { bindStore, createStore, initialState } from '../core/store.js';
 import { h } from './dom.js';
 import { createPairingView } from './pairing-view.js';
+import { createPlayerSheets } from './player.js';
+import { mountRemote } from './remote.js';
 import { createShell } from './shell.js';
 
 /** @param {string} title @param {string} text @param {...HTMLElement} actions */
@@ -23,6 +29,8 @@ export function startApp(
 ) {
   const timers = browserTimers();
   const store = createStore(initialState());
+  const prefs = createPrefs();
+  const haptics = createHaptics({ prefs });
   /** @type {HubClient | null} */
   let client = null;
   /** @type {Array<() => void>} */
@@ -85,10 +93,39 @@ export function startApp(
   /** @param {import('../core/protocol.js').HubInfo} hubInfo */
   function enterMain(hubInfo) {
     const hubClient = ensureClient(hubInfo);
-    const shell = createShell({ store, info: hubInfo, host: location.host });
+    const shell = createShell({ store, info: hubInfo, host: location.host, prefs, haptics });
+    const remote = createRemote({
+      client: hubClient,
+      playback: () => store.get().playback,
+      onError: (error) => shell.showToast(describeError(error)),
+    });
+    const sheets = createPlayerSheets({ store, remote, haptics, timers });
+    shell.registerSheet('player', sheets.player);
+    shell.registerSheet('queue', sheets.queue);
+    const unmountRemote = mountRemote({ shell, store, remote, prefs, haptics, timers });
     const offReload = hubClient.on('hub_updated', () => shell.showReloadNotice());
+
+    /** Hardware keyboard on a tablet or laptop: arrows, Enter, Escape/Backspace, Space. @param {KeyboardEvent} event */
+    const onKeyDown = (event) => {
+      const el = /** @type {HTMLElement | null} */ (event.target instanceof HTMLElement ? event.target : null);
+      const action = keyboardAction(
+        event,
+        {
+          tag: el?.tagName ?? 'body',
+          type: el instanceof HTMLInputElement ? el.type : undefined,
+          editable: el?.isContentEditable,
+        },
+        document.querySelector('dialog[open]') !== null,
+      );
+      if (!action) return;
+      event.preventDefault();
+      if (action.cmd === 'playPause') void remote.playPause();
+      else void remote.key(action.key);
+    };
+    document.addEventListener('keydown', onKeyDown);
+
     show(shell.element);
-    disposers.push(shell.dispose, offReload);
+    disposers.push(shell.dispose, unmountRemote, offReload, () => document.removeEventListener('keydown', onKeyDown));
     hubClient.start();
   }
 

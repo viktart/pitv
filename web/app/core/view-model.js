@@ -53,3 +53,25 @@ export function onTvSummary(state) {
   if (app === 'unknown') return 'Something else is open';
   return app;
 }
+
+/** "1×", "1.25×", "2×". @param {number} factor */
+export function speedLabel(factor) {
+  return `${Number(factor.toFixed(2))}×`;
+}
+
+/** Speeds offered as chips (hub accepts 0.25 to 3.0). */
+export const SPEEDS = Object.freeze([1, 1.25, 1.5, 2]);
+
+/** The host of a media URL without "www.", for the line under the title. @param {string} url */
+export function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+/** "Up next · 3 in queue" and friends. @param {number} count */
+export function queueLabel(count) {
+  return count === 0 ? 'Queue is empty' : count === 1 ? '1 in queue' : `${count} in queue`;
+}

@@ -12,6 +12,7 @@ import { parseHubRef, parseState } from './protocol.js';
  * @property {string | null} deviceId
  * @property {import('./protocol.js').Foreground | null} foreground
  * @property {import('./protocol.js').Playback | null} playback
+ * @property {number} playbackAt wall-clock ms when `playback` last arrived (the scrubber interpolates from it)
  * @property {import('./protocol.js').Volume | null} volume
  * @property {import('./protocol.js').Tv | null} tv
  * @property {import('./protocol.js').Mirroring | null} mirroring
@@ -28,6 +29,7 @@ export function initialState() {
     deviceId: null,
     foreground: null,
     playback: null,
+    playbackAt: 0,
     volume: null,
     tv: null,
     mirroring: null,
@@ -64,8 +66,8 @@ export function createStore(initial) {
   };
 }
 
-/** @param {AppState} state @param {import('./protocol.js').Hello} hello @returns {AppState} */
-export function applyHello(state, hello) {
+/** @param {AppState} state @param {import('./protocol.js').Hello} hello @param {number} [now] @returns {AppState} */
+export function applyHello(state, hello, now = Date.now()) {
   const s = parseState(hello.state);
   return {
     ...state,
@@ -74,6 +76,7 @@ export function applyHello(state, hello) {
     deviceId: hello.device_id,
     foreground: s.foreground,
     playback: s.playback,
+    playbackAt: now,
     volume: s.volume,
     tv: s.tv,
     mirroring: s.mirroring,
@@ -82,12 +85,12 @@ export function applyHello(state, hello) {
   };
 }
 
-/** @param {AppState} state @param {import('./protocol.js').HubEvent} event @returns {AppState} */
-export function applyEvent(state, event) {
+/** @param {AppState} state @param {import('./protocol.js').HubEvent} event @param {number} [now] @returns {AppState} */
+export function applyEvent(state, event, now = Date.now()) {
   if (!event.known) return state;
   switch (event.evt) {
     case 'playback':
-      return { ...state, playback: event.data };
+      return { ...state, playback: event.data, playbackAt: now };
     case 'volume':
       return { ...state, volume: event.data };
     case 'foreground':

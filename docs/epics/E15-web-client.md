@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 done, S04 and S05 each awaiting one phone check)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 done, S04, S05 and S06 awaiting phone checks)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -202,11 +202,11 @@ Acceptance criteria:
 
 ### E15-S06 — Remote and Now Playing
 
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Browser status: iOS Safari ☐ · Android Chrome ☐ _(Awaiting verification: the vibration feel and the latency, on the phones)_
 
 Acceptance criteria:
 
-- [ ] Same behavior as E10-S01 and E10-S02:
+- [x] Same behavior as E10-S01 and E10-S02:
   - D-pad as buttons, or as a touch surface (swipe = arrow, tap = OK)
   - Back · Home · Desktop
   - −10 s · Play/Pause · +10 s
@@ -216,13 +216,13 @@ Acceptance criteria:
   - a queue sheet with remove and clear
   - position interpolated between the 1 Hz events
   - `[fake]`
-- [ ] Haptic tap via `navigator.vibrate` where it exists (Android), with a toggle in Settings. Nothing happens on iOS. `[phone]`
-- [ ] With a hardware keyboard (tablet, laptop) and no text field focused:
+- [ ] Haptic tap via `navigator.vibrate` where it exists (Android), with a toggle in Settings. Nothing happens on iOS. `[phone]` _(Built and tested: a press vibrates 10 ms when the API exists and the Settings switch is on; the switch only appears where the API exists and persists. Not felt on a phone yet.)_
+- [x] With a hardware keyboard (tablet, laptop) and no text field focused:
   - arrows and Enter drive the D-pad
   - Escape or Backspace sends Back
   - Space sends Play/Pause
   - `[fake]`
-- [ ] Button → key emitted ≤100 ms p95 on 5 GHz Wi-Fi (NFR-PERF-01). `[device]`, `[phone]`
+- [ ] Button → key emitted ≤100 ms p95 on 5 GHz Wi-Fi (NFR-PERF-01). `[device]`, `[phone]` _(Presses fire on pointer-down, with no 300 ms click delay. Not measured on a phone yet.)_
 
 ### E15-S07 — Trackpad and keyboard
 
@@ -391,3 +391,11 @@ Acceptance criteria:
   - **Not covered by automation yet:** the DOM layer (`ui/*.js`) has no automated test; the Playwright suite in S11 will add them. The check above was manual.
   - **Not done:** the `[phone]` Add to Home Screen check. Nothing was paired on the real Pi: `~/pitv/web` there now has the new page, and `http://pitv.local:8765/` shows the pairing screen (opening it does not start a pairing).
   - **Follow-ups:** (1) the iOS and Android apps read `details.retry_after` for the lockout countdown but the hub sends `retry_after_s`, so they always fall back to 60 s; harmless for the 60 s lockout but wrong for the 429 rate limit. api-protocol.md now documents `retry_after_s`; fixing the apps is a separate small change. (2) An unpaired page logs one 401 for the boot probe; unavoidable with a probe.
+- **2026-12-11 · E15-S06 built; phone checks left (vibration, latency).** The working remote and the Now Playing sheet.
+  - **Remote:** D-pad buttons (hold repeats), or a touch surface (a swipe is an arrow, one more per 28 px dragged, hold still after a swipe to repeat, a quick tap is OK), chosen with a D-pad/Touch switch that is remembered. Back, Home and Desktop; the transport row (−10 s, Play/Pause, +10 s; the seek buttons are disabled when nothing is loaded); the volume bar (−, mute showing the level or "Muted", +; − and + repeat when held). Play/Pause sends `playback toggle` when media is loaded and the `playpause` key otherwise. A press fires on pointer-down, once (the click that follows a pointer press is ignored; keyboard Enter/Space on a focused button still works).
+  - **Now Playing:** while something is loaded the "On the TV" card gets a "Now playing" button that opens the sheet: artwork (left out when missing or failing), title, host, LIVE badge, a scrubber that moves smoothly between the 1 Hz events (`seek_to` on release; it shows where you let go for 1.2 s until the hub confirms), elapsed and remaining time, transport, speed chips (1×, 1.25×, 1.5×, 2×; the hub's value marks the pressed one), Stop (closes the sheet), and the queue count, which opens a Queue sheet with Remove and Clear queue. A new `playbackAt` stamp in the store feeds the interpolation.
+  - **Keyboard (tablet or laptop):** arrows and Enter drive the D-pad, Escape and Backspace are Back, Space is Play/Pause. Nothing fires with a modifier held, while typing in a field, while a sheet is open, or for a held Enter/Space/Escape; a focused button keeps Enter and Space for itself.
+  - **Preferences and haptics:** `core/prefs.js` is the one place that uses `localStorage` (haptics on/off, the control surface), with guards for Safari refusing storage; the repo test now allows `localStorage` there and nowhere else, and still forbids tokens everywhere. `core/haptics.js` vibrates 10 ms where `navigator.vibrate` exists; the Settings switch appears only there.
+  - **Found by the browser walkthrough:** the `hidden` attribute lost to my `display: flex` rules (the touch surface and the "Now playing" button showed when they should not) and the selected D-pad/Touch tab had no highlight; fixed with a global `[hidden]` rule and a selected style.
+  - **Verification:** `deno task check` and 113 Deno tests pass on the Pi (new: hold repeat, the swipe machine, the keymap, position interpolation, every remote command, prefs and haptics, plus view-model and store additions). Hub: 503 tests, ruff and mypy clean; first load is 41.5 KB compressed. **By hand in the built-in browser against a fake hub (phone-sized):** real clicks on Up, OK, Back, Home, Desktop, Play/Pause, Volume up and Mute each sent exactly one matching command and the hub's replies updated the screen (Home → "Desktop", Mute → "Muted"); hardware keys (ArrowUp/Down/Left/Right, Enter, Escape, Backspace, Space) sent up/down/left/right/ok/back/back/playpause; Touch mode: two swipes and a tap sent right×2, up×2, ok; with media loaded the card showed "Now playing", the sheet showed title and host, the scrubber moved ~1 s per second, clicking the middle sent `seek_to 60` once and the display continued from 1:00, the 1.5× chip sent `speed 1.5` and became pressed, −10 s moved the position back, the queue sheet listed two items, Remove and Clear queue sent the right commands and the lists updated, Stop sent `playback stop` and closed the sheet; Escape on an open sheet closed it without sending Back; the haptics switch persisted in `localStorage`; with the hub stopped the controls were inert and dimmed while Settings still opened.
+  - **Not done:** the two `[phone]` criteria above; the Trackpad option of the surface switch (S07). The DOM layer still has no automated test (S11).
