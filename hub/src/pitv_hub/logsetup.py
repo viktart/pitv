@@ -2,7 +2,7 @@
 
 ``ts=… level=info component=pitv.pairing req=r_ab12 msg="paired" device=d_1 dur_ms=3``
 
-Never log tokens, pairing codes or Authorization headers: callers must not pass them, and
+Never log tokens, pairing codes, Authorization headers or Cookie/Set-Cookie headers: callers must not pass them, and
 :class:`RedactFilter` scrubs ``Bearer …``, ``token=…`` and ``Authorization:`` patterns as a safety net.
 """
 
@@ -22,12 +22,16 @@ _BEARER = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+")
 _TOKEN_KV = re.compile(r"(?i)\b(token|authorization|access_token)=\S+")
 _AUTH_HDR = re.compile(r"(?i)(authorization['\"]?\s*[:=]\s*['\"]?)[^\s'\",}]+(\s+[^\s'\",}]+)?")
 _CODE_KV = re.compile(r"(?i)\b(pairing[_ ]?code|code)=\S+")
+_COOKIE_HDR = re.compile(r"(?i)((?:set-)?cookie['\"]?\s*[:=]\s*['\"]?)[^\r\n'\"]+")
+_SESSION_KV = re.compile(r"(?i)\b(pitv_session)=[^\s;,'\"]+")
 
 
 def redact(text: str) -> str:
     text = _BEARER.sub(r"\1[redacted]", text)
     text = _AUTH_HDR.sub(r"\1[redacted]", text)
     text = _TOKEN_KV.sub(r"\1=[redacted]", text)
+    text = _COOKIE_HDR.sub(r"\1[redacted]", text)
+    text = _SESSION_KV.sub(r"\1=[redacted]", text)
     return _CODE_KV.sub(r"\1=[redacted]", text)
 
 

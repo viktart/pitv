@@ -103,8 +103,9 @@ final class AppModel {
             ?? HubHTTP(base: URL(string: "http://\(hub.host):\(hub.port)")!)
         do {
             let r = try await http.pairConfirm(PairConfirmRequest(pairingId: pid, code: code))
+            let token = try r.requireToken()
             let record = HubRecord(id: r.hub.id, name: r.hub.name, host: hub.host, port: hub.port, tlsFingerprint: pairingFingerprint)
-            try tokens.saveToken(r.token, hubId: record.id)
+            try tokens.saveToken(token, hubId: record.id)
             prefs.upsert(record); prefs.lastHubId = record.id
             hubs = prefs.hubs; current = record; pairing = .idle
             connect()
@@ -294,6 +295,7 @@ final class AppModel {
 
     static func describe(_ error: Error) -> String {
         if case HubClientError.hub(let e) = error { return e.message }
+        if case PairingError.missingToken = error { return "The hub did not send a pairing token. Update the app or the hub." }
         return "Could not reach the hub. Check Wi-Fi and Local Network permission."
     }
 }

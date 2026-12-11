@@ -7,13 +7,22 @@
     "pair_start_request.json": {
       "kind": "http.pair_start.request"
     },
+    "pair_start_web.json": {
+      "kind": "http.pair_start.request"
+    },
     "pair_start_response.json": {
       "kind": "http.pair_start.response"
     },
     "pair_confirm_request.json": {
       "kind": "http.pair_confirm.request"
     },
+    "pair_confirm_cookie_request.json": {
+      "kind": "http.pair_confirm.request"
+    },
     "pair_confirm_response.json": {
+      "kind": "http.pair_confirm.response"
+    },
+    "pair_confirm_cookie_response.json": {
       "kind": "http.pair_confirm.response"
     },
     "play_request.json": {

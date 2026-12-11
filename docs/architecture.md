@@ -363,6 +363,13 @@ labwc has no IPC socket and no D-Bus control. It speaks only Wayland and wlr pro
 - No generic exec endpoint. Actions run from argv lists in `actions.yaml`. `shell:` strings are allowed only when the user writes them in config.
 - Log redaction: tokens, pairing codes and Authorization headers are never logged.
 - v1 transport is plain HTTP/WS (documented risk). E14 adds TLS with the certificate fingerprint pinned at pairing.
+- **Browser sessions (E15-S03):**
+  - `pair/confirm` with `session: cookie` puts the device token in `pitv_session` (`HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age=1 year`, `Secure` with TLS) and keeps it out of the response body. Page scripts therefore never hold the token: an XSS bug cannot read or leak it, and it never reaches `localStorage`, a URL or a log.
+  - The WebSocket upgrade carries the cookie by itself, so the client needs no `?token=` fallback.
+  - Cookies are attached by the browser, so every cookie request must show it comes from the hub's own page: its `Origin` must equal `<scheme>://<Host>` (required for WebSocket upgrades and anything but GET/HEAD; for GET/HEAD it may be absent because browsers omit it on same-origin GETs). That blocks cross-site WebSocket hijacking and CSRF, next to `SameSite=Strict` and the lack of CORS headers. A DNS-rebinding page gets no cookie at all, because the cookie belongs to the `pitv.local` host name.
+  - An `Authorization` header always wins over the cookie. The cookie works only on the LAN port, only with `web.enabled: true`, and never on the admin socket. Logout needs a valid session; revoking the device closes its WebSocket with `4401` like any other revocation.
+  - Cookies are not scoped by port or scheme (checked on the phones in E15-S01): any other service on `pitv.local` would receive the cookie for the same path. That is acceptable in the household trust model (§7 of the requirements); a `__Host-` prefix needs `Secure`, so it waits for TLS.
+  - `Cookie`/`Set-Cookie` headers and `pitv_session=…` are scrubbed by the log redaction like `Authorization`, and the hub's own loggers never emit them.
 - **Browser client (ADR-015):** `GET /` and `GET /app/*` are the only unauthenticated routes besides `/info` and pairing, and they serve static files only.
   - The source-IP filter still applies, and the admin socket never serves them.
   - Every page response carries a CSP (`default-src 'none'`, scripts and styles from `'self'` only, no inline code), `nosniff` and `Referrer-Policy: no-referrer`.

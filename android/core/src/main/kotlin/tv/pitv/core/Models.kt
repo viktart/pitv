@@ -45,14 +45,23 @@ data class PairStartResponse(
 data class PairConfirmRequest(
     @SerialName("pairing_id") val pairingId: String,
     val code: String,
+    /** Browsers ask for "cookie" (the hub keeps the token in an HttpOnly cookie). The native apps leave it null. */
+    val session: String? = null,
 )
+
+/** The hub answered a native pairing without a token (it handed out a cookie session instead). */
+class MissingTokenException : Exception("The hub did not send a pairing token")
 
 @Serializable
 data class PairConfirmResponse(
     @SerialName("device_id") val deviceId: String,
-    val token: String,
+    /** Absent when the hub put the token in a session cookie (web clients). A native app needs it: see [requireToken]. */
+    val token: String? = null,
     val hub: HubRef,
-)
+) {
+    /** The token a native app must store; a missing or empty one is an error. */
+    fun requireToken(): String = token?.takeIf { it.isNotEmpty() } ?: throw MissingTokenException()
+}
 
 @Serializable
 enum class PlayMode {

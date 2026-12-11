@@ -80,7 +80,7 @@ class Info(Msg):
 
 class PairStartRequest(Msg):
     device_name: Annotated[str, Field(min_length=1, max_length=64)]
-    platform: Literal["ios", "android", "cli", "other"] = "other"
+    platform: Literal["ios", "android", "web", "cli", "other"] = "other"
     client_api: int = 1
 
 
@@ -93,12 +93,17 @@ class PairStartResponse(Msg):
 class PairConfirmRequest(Msg):
     pairing_id: str
     code: Annotated[str, Field(min_length=1, max_length=16)]
+    session: Literal["cookie"] | None = None  # E15: ask for an HttpOnly session cookie instead of a token in the body
 
 
 class PairConfirmResponse(Msg):
     device_id: str
-    token: str
+    token: str | None = None  # absent when the hub put the token in the session cookie
     hub: HubRef
+
+
+class SessionLogoutBody(Msg):
+    revoke: bool = False
 
 
 PlayMode = Literal["auto", "now", "queue", "browser"]

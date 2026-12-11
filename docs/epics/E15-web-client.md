@@ -121,24 +121,24 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 Acceptance criteria:
 
-- [ ] `pair/start` accepts `platform: "web"`. `pair/confirm` accepts an optional `"session": "cookie"`. With it, the response:
+- [x] `pair/start` accepts `platform: "web"`. `pair/confirm` accepts an optional `"session": "cookie"`. With it, the response:
   - sets `pitv_session=<token>; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age=31536000`, plus `Secure` when `hub.tls` is on
   - leaves `token` out of the JSON body
 
   Without the field nothing changes for native clients. `[fake]`
-- [ ] Every authenticated HTTP route and the WebSocket upgrade accept the cookie when there is no `Authorization` header. A cookie-authenticated request MUST carry an `Origin` equal to the hub's own origin (scheme, host and port of the request). Otherwise the hub answers `403 forbidden_source` with `details.reason = "origin"`. Bearer clients are unaffected. `[fake]`
-- [ ] With `web.enabled: false` the hub refuses cookie authentication (a cookie alone never authenticates; bearer tokens still work). `[fake]`
-- [ ] `POST /api/v1/session/logout` clears the cookie. With `{"revoke": true}` it also revokes this device. `[fake]`
-- [ ] A revoked device gets `401` or WebSocket close `4401`, as today. One hub can hold cookie sessions and native tokens for different devices at the same time. `[fake]`
-- [ ] `Cookie` and `Set-Cookie` headers are never logged (redaction test, as for `Authorization`). `[fake]`
-- [ ] Protocol update, all in the same commit:
+- [x] Every authenticated HTTP route and the WebSocket upgrade accept the cookie when there is no `Authorization` header. A cookie request must show it comes from the hub's own page: its `Origin` must equal the hub's own origin (scheme, host and port of the request). Required for WebSocket upgrades, cookie pairing and anything but GET/HEAD; GET/HEAD may omit it because browsers do not send `Origin` on same-origin GETs, but a different one is refused. Violations get `403 forbidden_source` with `details.reason = "origin"`. Bearer clients are unaffected. `[fake]` _(Changed from "every cookie request must carry an Origin": that would have broken same-origin GETs in browsers; FR-WCL-04 updated.)_
+- [x] With `web.enabled: false` the hub refuses cookie authentication (a cookie alone never authenticates; bearer tokens still work). `[fake]`
+- [x] `POST /api/v1/session/logout` clears the cookie. With `{"revoke": true}` it also revokes this device. It needs a valid session like every other route (FR-SEC-01); a stale cookie is inert and replaced by the next pairing. `[fake]`
+- [x] A revoked device gets `401` or WebSocket close `4401`, as today. One hub can hold cookie sessions and native tokens for different devices at the same time. `[fake]`
+- [x] `Cookie` and `Set-Cookie` headers are never logged (redaction test, as for `Authorization`). `[fake]`
+- [x] Protocol update, all in the same commit:
   - `api-protocol.md`: §1 Auth, the pairing endpoints, the new endpoint, the Origin rule
   - fixtures: `pair_start_web.json`, `pair_confirm_cookie_request.json`, `pair_confirm_cookie_response.json`
   - pydantic models
   - Swift (`PiTVKit`) and Kotlin (`:core`) models: `token` becomes optional in the confirm response, and the native apps treat a missing token as an error
 
   `api` is not bumped (the change is additive). Python, Swift and Kotlin fixture tests pass. `[fake]`
-- [ ] `architecture.md` §8 describes the cookie, the Origin rule, and why the token stays out of page scripts. `[fake]`
+- [x] `architecture.md` §8 describes the cookie, the Origin rule, and why the token stays out of page scripts. `[fake]`
 
 ### E15-S04 — Client core: protocol, connection and state
 
@@ -358,3 +358,17 @@ Acceptance criteria:
   - **Moved to S03:** the "disabled refuses cookie auth" clause, because no cookie auth exists yet.
   - **Follow-up outside S02:** on the Pi `journalctl --user -u pitv-hub` prints "No journal files were found" although the logs are in the system journal (`journalctl` without `--user` shows them). `tools/pi-logs.sh` and the failure branch of `tools/deploy.sh` use the `--user` form, so they print nothing. Not changed here.
   - **Mac setup:** `brew install deno` (2.9.8, same as the Pi) is needed to run the web checks locally; until then run them on the Pi (`rsync web/ pitv:pitv/tmp/web-check/` then `ssh pitv '~/.deno/bin/deno task check'`).
+- **2026-12-11 · E15-S03 done.** Browser pairing with an `HttpOnly` session cookie. A protocol change; `api` is not bumped (additive).
+  - **Hub:** `PairStartRequest.platform` accepts `web`; `PairConfirmRequest.session` (`"cookie"`); `PairConfirmResponse.token` is optional; `SessionLogoutBody`. `auth.cookie_credential()` holds the Origin rule. `request_token()` (HTTP) and the WebSocket endpoint use the Bearer header first, else (LAN channel, `web.enabled`) the `pitv_session` cookie. `pair/confirm` with a cookie needs the hub's own `Origin`, checked before a pairing attempt is spent, and answers with `Set-Cookie` (`HttpOnly; SameSite=strict; Path=/api/v1; Max-Age=31536000`, `Secure` when `hub.tls`) and no `token`. New `POST /api/v1/session/logout`. WebSocket denials now carry `details` (so `details.reason = "origin"` reaches the browser). Log redaction scrubs `Cookie`/`Set-Cookie` headers and `pitv_session=`.
+  - **Changes from the written criteria (both recorded in requirements, protocol and architecture):**
+    - The Origin must match for WebSocket upgrades, cookie pairing and anything but GET/HEAD. For GET/HEAD it may be absent, because browsers do not send `Origin` on same-origin GETs, so a literal "always required" would have broken every page load (FR-WCL-04 reworded).
+    - Logout needs a valid session. My first version cleared the cookie without one, which the route-auth test rightly rejected (FR-SEC-01: only `/info` and pairing are open).
+  - **Fixtures and models:** `pair_start_web.json`, `pair_confirm_cookie_request.json`, `pair_confirm_cookie_response.json` (+ `index.json`). Swift: `PairConfirmRequest.session`, `PairConfirmResponse.token` optional with `requireToken()` (throws `PairingError.missingToken`), used by `AppModel`. Kotlin: same, `MissingTokenException`, used by the app's `confirm()`. Nothing else in the native apps reads the confirm token.
+  - **Verification:**
+    - Hub: 499 tests pass (35 new in `tests/test_web_session.py` plus 3 fixture cases: cookie flags with and without TLS, token absent from the body, the Origin matrix for HTTP, WebSocket and pairing, wrong Origin not spending an attempt, Bearer unaffected and winning over the cookie, cookie and native sessions side by side, `web.enabled` off and live-reloaded, admin socket refusing the cookie, logout with and without revoke, 4401 on revocation, log hygiene including a raw-logger check, redaction unit tests); ruff, `ruff format`, `mypy --strict` clean.
+    - Mutation check: dropping the Origin comparison failed 11 tests.
+    - Python: all 51 fixtures validate and round-trip.
+    - Swift: `swift test` 45 passed (2 new); the iOS app builds for the simulator with no warnings and `xcodebuild test -only-testing:PiTVTests` passes; `tools/test-mobile-contract.sh` (real fake hub, real WebSocket) passes.
+    - Kotlin: `./gradlew ktlintCheck test :app:assembleDebug :app:lintDebug` passes (`PairingTest` 3 new, `FixtureTest` covers the new fixtures).
+  - **Not done:** nothing was deployed to the Pi and no real device was paired (that needs the owner); the web client itself does not use any of this yet (S04/S05). The XCUITest and Android emulator suites were not re-run: they do not touch this flow.
+  - **Spike link:** the S01 finding that cookies are not scoped by port or scheme is reflected in the docs; a `__Host-` prefix needs `Secure`, so it waits for TLS (S10).

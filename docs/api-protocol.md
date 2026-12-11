@@ -15,7 +15,7 @@ This is the contract between the hub and every client: the native iOS and Androi
 | Default port | `8765` |
 | Encoding | JSON, UTF-8. Unknown fields MUST be ignored by both sides |
 | API version | Integer `api` = **1**. The hub supports clients with `api` in `[min_client_api, api]` |
-| Auth | `Authorization: Bearer <token>` on every endpoint except `GET /api/v1/info`, `POST /api/v1/pair/start` and `POST /api/v1/pair/confirm` |
+| Auth | `Authorization: Bearer <token>` on every endpoint except `GET /api/v1/info`, `POST /api/v1/pair/start` and `POST /api/v1/pair/confirm`. Browsers use the `pitv_session` cookie instead (§1.3) |
 | Source filter | Requests from non-local addresses get `403 forbidden_source` (FR-SEC-05) |
 | Time units | Seconds (float) for media positions; milliseconds (int) for timestamps |
 
@@ -44,7 +44,7 @@ HTTP errors and WebSocket acks use the same error object:
 | Code | HTTP | Meaning |
 |---|---|---|
 | `unauthorized` | 401 | Missing, invalid or revoked token |
-| `forbidden_source` | 403 | Source address not allowed |
+| `forbidden_source` | 403 | Source address not allowed, or a cookie request without the hub's own `Origin` (`details.reason = "origin"`, §1.3) |
 | `invalid_args` | 422 | Schema validation failed |
 | `unknown_command` | 400 | WS command not recognized |
 | `not_found` | 404 | App, action, device or queue item missing |
@@ -58,6 +58,25 @@ HTTP errors and WebSocket acks use the same error object:
 | `not_implemented` | 501 | Command exists in the catalog but is not available in this hub version |
 | `unavailable` | 503 | The hardware or helper behind the command is missing right now (e.g. no HDMI-CEC device) |
 | `internal` | 500 | Unexpected error (details logged on the hub) |
+
+### 1.3 Browser sessions (cookie)
+
+The browser client (E15, ADR-015) keeps its token in an `HttpOnly` cookie so page scripts never see it (not in `localStorage`, a URL or a log).
+
+- **Set by pairing:** `POST /api/v1/pair/confirm` with `"session": "cookie"` answers with `Set-Cookie: pitv_session=<token>; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age=31536000` (plus `Secure` when `hub.tls` is on) and leaves `token` out of the JSON body. The cookie value is the same device token a native app would send as a Bearer token.
+- **Accepted** on every authenticated HTTP route and on the WebSocket upgrade, but only when the request has **no** `Authorization` header (a Bearer header always decides; a bad one is `401` even with a valid cookie), only on the LAN port, and only while `web.enabled` is true. The admin socket never takes it.
+- **Origin rule.** A browser attaches cookies on its own, so a cookie request must prove it comes from the hub's own page: its `Origin` header must equal `<scheme>://<Host>` of the request (scheme `http`/`https`, or `ws`/`wss` mapped to them; case-insensitive).
+
+  | Request | No `Origin` | `Origin` = own origin | Any other `Origin` (incl. `null`) |
+  |---|---|---|---|
+  | `GET`/`HEAD` over HTTP | allowed (browsers do not send it on same-origin GETs) | allowed | `403 forbidden_source`, `details.reason = "origin"` |
+  | `POST`, `DELETE`, … | `403` | allowed | `403` |
+  | WebSocket upgrade | `403` (before the upgrade) | allowed | `403` |
+  | `pair/confirm` with `"session": "cookie"` | `403` | allowed | `403` |
+
+  The check runs before authentication and before a pairing attempt is spent. Bearer clients are not subject to it.
+- **Logout:** `POST /api/v1/session/logout` (needs a valid session, like every route). It clears the cookie (`Max-Age=0`) and answers `204`. With `{"revoke": true}` it also revokes the device behind the session, so its WebSocket closes with `4401`. A revoked or stale cookie is simply `401` and is replaced by the next pairing.
+- **Scope:** cookies are not scoped by port or scheme: any other service on the same host name receives `pitv_session` for the same path. See `architecture.md` §8.
 
 ## 2. HTTP endpoints
 
@@ -79,6 +98,8 @@ Request:
 ```json
 {"device_name": "Kuba's iPhone", "platform": "ios", "client_api": 1}
 ```
+
+`platform` is one of `ios`, `android`, `web`, `cli`, `other` (default `other`).
 
 Response `200`:
 
@@ -104,8 +125,18 @@ Response `200`:
 {"device_id": "d_1a2b…", "token": "base64url-32-bytes", "hub": {"id": "…", "name": "Pi TV", "api": 1}}
 ```
 
+With `"session": "cookie"` (browsers only) the request must carry the hub's own `Origin` (§1.3) and the response is the same without `token`; the token arrives in the `Set-Cookie` header instead:
+
+```json
+{"device_id": "d_1a2b…", "hub": {"id": "…", "name": "Pi TV", "api": 1}}
+```
+
+Native apps never send `session`; if a response lacks `token` they treat it as an error.
+
 Errors:
 
+- `403 forbidden_source` (`details.reason = "origin"`): cookie mode without the hub's own `Origin`
+- `422 invalid_args`: cookie mode while `web.enabled` is false
 - `400 invalid_code` with `attempts_left`
 - `410 expired`
 - `429 locked`: after 5 wrong codes there is a 60 s lockout. The TV hides the code and shows "Pairing locked".
@@ -150,6 +181,7 @@ Response `202`:
 | `GET /api/v1/actions` | — | `{"actions": [Action]}` |
 | `POST /api/v1/actions/{id}/run` | `{"confirm": true}` if the action needs it | `202 {"run_id": "r_…"}`; result arrives as `evt action_finished` |
 | `GET /api/v1/devices` | — | `{"devices": [{"id", "name", "platform", "paired_at", "last_seen", "is_self"}]}` |
+| `POST /api/v1/session/logout` | `{"revoke": true}` optional | `204`; clears the `pitv_session` cookie, with `revoke` also revokes this device (§1.3) |
 | `DELETE /api/v1/devices/{id}` | — | `204` |
 | `GET /api/v1/system/status` | — | `SystemStatus` (§3.4) |
 | `POST /api/v1/system/{op}` | `{"confirm": true}` | `202 {}`; `op` ∈ `reboot`, `shutdown`, `restart_hub` |

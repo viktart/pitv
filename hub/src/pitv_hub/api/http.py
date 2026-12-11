@@ -23,7 +23,18 @@ from .. import API_VERSION, MIN_CLIENT_API
 from ..logsetup import request_id
 from ..services import system as system_service
 from . import models as m
-from .auth import ADMIN_PRINCIPAL, Principal, SourceFilterMiddleware, bearer_from_headers, parse_networks, unauthorized
+from .auth import (
+    ADMIN_PRINCIPAL,
+    SESSION_COOKIE,
+    SESSION_MAX_AGE_S,
+    Principal,
+    SourceFilterMiddleware,
+    bearer_from_headers,
+    cookie_credential,
+    origin_error,
+    parse_networks,
+    unauthorized,
+)
 from .commands import CommandContext
 from .webclient import add_web_routes
 from .ws import ws_endpoint
@@ -97,8 +108,15 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
         return response
 
     # ------------------------------------------------------------------ deps
+    def request_token(request: Request) -> str | None:
+        """Bearer token, else (LAN channel, web client enabled) the session cookie after its Origin check."""
+        token = bearer_from_headers(request.headers)
+        if token is None and channel == "lan" and hub.config.bundle.config.web.enabled:
+            token = cookie_credential(request.cookies, request.headers, method=request.method, scheme=request.url.scheme)
+        return token
+
     async def principal_dep(request: Request) -> Principal:
-        return authenticate(hub, channel, bearer_from_headers(request.headers))
+        return authenticate(hub, channel, request_token(request))
 
     Auth = Depends(principal_dep)
 
@@ -121,9 +139,43 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
         return m.PairStartResponse(pairing_id=pairing_id, expires_in=expires).model_dump(mode="json")
 
     @app.post("/api/v1/pair/confirm")
-    async def pair_confirm(body: m.PairConfirmRequest) -> dict[str, Any]:
+    async def pair_confirm(body: m.PairConfirmRequest, request: Request) -> Response:
+        cookie_mode = body.session == "cookie"
+        if cookie_mode:
+            if channel != "lan" or not hub.config.bundle.config.web.enabled:
+                raise m.ApiError("invalid_args", "Cookie sessions are not available (web.enabled: false)")
+            # The page that asks for a cookie must be the hub's own: refuse a cross-site form or script.
+            origin = request.headers.get("origin")
+            host = request.headers.get("host")
+            if origin is None or not host or origin.lower() != f"{request.url.scheme}://{host}".lower():
+                raise origin_error()
         dev, token = await hub.pairing.confirm(body.pairing_id, body.code)
-        return m.PairConfirmResponse(device_id=dev.id, token=token, hub=hub.hub_ref()).model_dump(mode="json")
+        payload = m.PairConfirmResponse(device_id=dev.id, token=None if cookie_mode else token, hub=hub.hub_ref())
+        response = JSONResponse(payload.model_dump(mode="json", exclude_none=True))
+        if cookie_mode:
+            response.set_cookie(
+                SESSION_COOKIE, token, max_age=SESSION_MAX_AGE_S, path="/api/v1", httponly=True, samesite="strict",
+                secure=hub.config.bundle.config.hub.tls,
+            )  # fmt: skip
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    if channel == "lan":
+
+        @app.post("/api/v1/session/logout", status_code=204)
+        async def session_logout(body: m.SessionLogoutBody | None = None, p: Principal = Auth) -> Response:
+            """Forget this browser: clear the cookie, and with ``revoke`` also revoke the device behind it.
+
+            Needs a valid session like every other route (FR-SEC-01); a revoked or stale cookie is inert and is
+            replaced by the next pairing.
+            """
+            if body and body.revoke and not p.is_admin:
+                hub.devices.revoke(p.device_id)
+            response = Response(status_code=204)
+            response.delete_cookie(
+                SESSION_COOKIE, path="/api/v1", httponly=True, samesite="strict", secure=hub.config.bundle.config.hub.tls
+            )
+            return response
 
     # --------------------------------------------------------- authenticated routes
     @app.get("/api/v1/state")

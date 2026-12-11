@@ -28,13 +28,14 @@ private func pairingCode(from command: String) throws -> String {
     let code = try pairingCode(from: try #require(ProcessInfo.processInfo.environment["PITV_PAIRING_CMD"]))
     let paired = try await http.pairConfirm(PairConfirmRequest(pairingId: start.pairingId, code: code))
 
-    let client = HubClient(url: URL(string: "ws://\(host)/api/v1/ws")!, token: paired.token)
+    let token = try paired.requireToken()
+    let client = HubClient(url: URL(string: "ws://\(host)/api/v1/ws")!, token: token)
     let events = await client.events()
     await client.start()
     for _ in 0..<100 { if await client.state == .connected { break }; try await Task.sleep(for: .milliseconds(50)) }
     #expect(await client.state == .connected)
 
-    let authed = HubHTTP(base: URL(string: "http://\(host)")!, token: paired.token)
+    let authed = HubHTTP(base: URL(string: "http://\(host)")!, token: token)
     let resp = try await authed.play(PlayRequest(url: "https://youtu.be/dQw4w9WgXcQ", mode: .now, source: "contract"))
     #expect(resp.result == "starting")
 

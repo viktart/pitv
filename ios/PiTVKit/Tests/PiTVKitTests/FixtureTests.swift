@@ -41,6 +41,26 @@ private func roundTrip<T: Codable>(_ type: T.Type, _ data: Data, lenient: Bool, 
     #expect(same, "round trip differs for \(file)")
 }
 
+@Test func nativePairingNeedsATokenButCookiePairingHasNone() throws {
+    let native = try JSONDecoder().decode(PairConfirmResponse.self, from: load("pair_confirm_response.json"))
+    #expect(try native.requireToken() == native.token)
+    let cookie = try JSONDecoder().decode(PairConfirmResponse.self, from: load("pair_confirm_cookie_response.json"))
+    #expect(cookie.token == nil)
+    #expect(throws: PairingError.missingToken) { try cookie.requireToken() }
+    let empty = PairConfirmResponse(deviceId: "d", token: "", hub: cookie.hub)
+    #expect(throws: PairingError.missingToken) { try empty.requireToken() }
+}
+
+@Test func nativePairRequestsNeverAskForACookie() throws {
+    let native = PairConfirmRequest(pairingId: "p_1", code: "123456")
+    let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(native)) as? [String: Any]
+    #expect(json?["session"] == nil)
+    let web = try JSONDecoder().decode(PairConfirmRequest.self, from: load("pair_confirm_cookie_request.json"))
+    #expect(web.session == "cookie")
+    let start = try JSONDecoder().decode(PairStartRequest.self, from: load("pair_start_web.json"))
+    #expect(start.platform == "web")
+}
+
 @Test func everyFixtureDecodesAndRoundTrips() throws {
     let index = try JSONDecoder().decode(Index.self, from: load("index.json"))
     #expect(index.fixtures.count >= 40)

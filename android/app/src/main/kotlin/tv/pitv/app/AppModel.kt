@@ -39,6 +39,7 @@ import tv.pitv.core.HubHttp
 import tv.pitv.core.HubState
 import tv.pitv.core.MouseButton
 import tv.pitv.core.OkHttpTransport
+import tv.pitv.core.MissingTokenException
 import tv.pitv.core.PairConfirmRequest
 import tv.pitv.core.PairStartRequest
 import tv.pitv.core.PlayMode
@@ -336,7 +337,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         hub.value?.let { h -> store.token(h.id)?.let { connect(h, it) } }
     }
 
-    private fun describe(e: Throwable) = if (e is HubClientException) e.body.message else "Can't reach the TV. Is it on the same Wi-Fi?"
+    private fun describe(e: Throwable) =
+        when (e) {
+            is HubClientException -> e.body.message
+            is MissingTokenException -> "The hub did not send a pairing token. Update the app or the hub."
+            else -> "Can't reach the TV. Is it on the same Wi-Fi?"
+        }
 
     fun startPairing(
         host: String,
@@ -371,13 +377,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val pid = _pairingId.value ?: return@launch
             runCatching {
                 val r = HubHttp(h.httpBase, client = Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)).pairConfirm(PairConfirmRequest(pid, code))
-                store.saveToken(h.id, r.token)
+                val token = r.requireToken()
+                store.saveToken(h.id, token)
                 store.saveHub(h)
                 hub.value = h
                 hubs.value = store.hubs()
                 _pairingId.value = null
                 addingHub.value = false
-                connect(h, r.token)
+                connect(h, token)
             }.onFailure { error.value = describe(it) }
         }
 

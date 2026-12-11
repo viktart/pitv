@@ -16,7 +16,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from ..logsetup import request_id
 from . import models as m
-from .auth import bearer_from_headers, token_from_query
+from .auth import bearer_from_headers, cookie_credential, token_from_query
 from .commands import CommandContext
 
 if TYPE_CHECKING:
@@ -52,8 +52,8 @@ class RateLimiter:
         return False
 
 
-async def _deny(websocket: WebSocket, status: int, code: str, message: str) -> None:
-    body = m.ErrorResponse(error=m.ErrorBody(code=code, message=message)).model_dump(mode="json", exclude_none=True)
+async def _deny(websocket: WebSocket, status: int, code: str, message: str, details: dict[str, Any] | None = None) -> None:
+    body = m.ErrorResponse(error=m.ErrorBody(code=code, message=message, details=details)).model_dump(mode="json", exclude_none=True)
     try:
         await websocket.send_denial_response(JSONResponse(body, status_code=status))
     except RuntimeError:  # server without the denial-response extension
@@ -73,9 +73,11 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         if token:
             log.warning("websocket authenticated via ?token= (clients should send an Authorization header)")
     try:
+        if token is None and channel == "lan" and hub.config.bundle.config.web.enabled:
+            token = cookie_credential(websocket.cookies, websocket.headers, method="GET", scheme=websocket.url.scheme, websocket=True)
         principal = authenticate(hub, channel, token)
     except m.ApiError as err:
-        await _deny(websocket, err.status, err.code, err.message)
+        await _deny(websocket, err.status, err.code, err.message, err.details)
         return
 
     await websocket.accept()

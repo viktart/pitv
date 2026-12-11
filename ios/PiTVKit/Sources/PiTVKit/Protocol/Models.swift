@@ -46,15 +46,31 @@ public struct PairStartResponse: Codable, Equatable, Sendable {
 public struct PairConfirmRequest: Codable, Equatable, Sendable {
     public var pairingId: String
     public var code: String
-    public init(pairingId: String, code: String) { self.pairingId = pairingId; self.code = code }
-    enum CodingKeys: String, CodingKey { case pairingId = "pairing_id", code }
+    /// Browsers ask for `"cookie"` (the hub keeps the token in an HttpOnly cookie). The native apps leave it nil.
+    public var session: String?
+    public init(pairingId: String, code: String, session: String? = nil) {
+        self.pairingId = pairingId; self.code = code; self.session = session
+    }
+    enum CodingKeys: String, CodingKey { case pairingId = "pairing_id", code, session }
+}
+
+public enum PairingError: Error, Equatable, Sendable {
+    /// The hub answered a native pairing without a token (it handed out a cookie session instead).
+    case missingToken
 }
 
 public struct PairConfirmResponse: Codable, Equatable, Sendable {
     public var deviceId: String
-    public var token: String
+    /// Absent when the hub put the token in a session cookie (web clients). A native app needs it: see ``requireToken()``.
+    public var token: String?
     public var hub: HubRef
     enum CodingKeys: String, CodingKey { case deviceId = "device_id", token, hub }
+
+    /// The token a native app must store; a missing or empty one is an error.
+    public func requireToken() throws -> String {
+        guard let token, !token.isEmpty else { throw PairingError.missingToken }
+        return token
+    }
 }
 
 public enum PlayMode: String, Codable, Sendable { case auto, now, queue, browser }

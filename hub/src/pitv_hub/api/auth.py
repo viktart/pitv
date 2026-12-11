@@ -99,6 +99,40 @@ class SourceFilterMiddleware:
         await send({"type": "http.response.body", "body": body})
 
 
+SESSION_COOKIE = "pitv_session"
+SESSION_MAX_AGE_S = 365 * 24 * 3600
+_SAFE_METHODS = ("GET", "HEAD")
+
+
+def origin_error() -> ApiError:
+    return ApiError("forbidden_source", "Cross-origin request refused", details={"reason": "origin"})
+
+
+def cookie_credential(
+    cookies: Mapping[str, str], headers: Mapping[str, str], *, method: str, scheme: str, websocket: bool = False
+) -> str | None:
+    """The session token from the ``pitv_session`` cookie, after the Origin check (FR-WCL-03/04, ADR-015).
+
+    Browsers attach cookies on their own, so a cookie request must prove it comes from the hub's own page: its
+    ``Origin`` must equal ``<scheme>://<Host>``. Requests that change state and every WebSocket upgrade must carry
+    one. Plain GET/HEAD may omit it (browsers do not send ``Origin`` on same-origin GETs) but a wrong one is refused.
+    Returns None when there is no cookie. ``scheme`` is ``http``/``https`` or ``ws``/``wss``.
+    """
+    token = cookies.get(SESSION_COOKIE)
+    if not token:
+        return None
+    origin = headers.get("origin")
+    host = headers.get("host")
+    if origin is None:
+        if websocket or method.upper() not in _SAFE_METHODS:
+            raise origin_error()
+    else:
+        http_scheme = "https" if scheme in ("https", "wss") else "http"
+        if not host or origin.lower() != f"{http_scheme}://{host}".lower():
+            raise origin_error()
+    return token
+
+
 def bearer_from_headers(headers: Mapping[str, str]) -> str | None:
     value = headers.get("authorization")
     if not value:
