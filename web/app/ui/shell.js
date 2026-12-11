@@ -12,6 +12,7 @@ import { h } from './dom.js';
  * @typedef {object} SheetContext
  * @property {() => void} close
  * @property {(id: string) => void} openSheet
+ * @property {(fn: () => void) => void} afterOpen run once the sheet is on screen (focus a field there, still inside the user's tap)
  */
 /**
  * @typedef {object} Sheet
@@ -22,12 +23,8 @@ import { h } from './dom.js';
 /**
  * @param {object} options
  * @param {{ get: () => import('../core/store.js').AppState, subscribe: (fn: (s: import('../core/store.js').AppState) => void) => () => void }} options.store
- * @param {import('../core/protocol.js').HubInfo} options.info
- * @param {string} options.host the address the page was opened from
- * @param {{ haptics: boolean }} options.prefs
- * @param {{ supported: boolean, tap: () => void }} options.haptics
  */
-export function createShell({ store, info, host, prefs, haptics }) {
+export function createShell({ store }) {
   const pillDot = h('span', { class: 'dot' });
   const pillLabel = h('span', { 'data-role': 'pill-label' });
   const pill = h('span', { class: 'pill', role: 'status' }, pillDot, pillLabel);
@@ -111,7 +108,13 @@ export function createShell({ store, info, host, prefs, haptics }) {
       ),
       body,
     );
-    const cleanup = sheet.render(body, { close: () => dialog.close(), openSheet });
+    /** @type {Array<() => void>} */
+    const opened = [];
+    const cleanup = sheet.render(body, {
+      close: () => dialog.close(),
+      openSheet,
+      afterOpen: (fn) => void opened.push(fn),
+    });
     dialog.addEventListener('close', () => {
       if (typeof cleanup === 'function') cleanup();
       dialog.remove();
@@ -121,6 +124,7 @@ export function createShell({ store, info, host, prefs, haptics }) {
     });
     element.append(dialog);
     dialog.showModal();
+    for (const fn of opened) fn();
   }
 
   /** @type {any} */
@@ -145,34 +149,6 @@ export function createShell({ store, info, host, prefs, haptics }) {
   registerSheet('apps', comingLater('Apps'));
   registerSheet('actions', comingLater('Actions'));
   registerSheet('tv', comingLater('TV & audio'));
-  registerSheet('settings', {
-    title: 'Settings',
-    render(body) {
-      const state = store.get();
-      const rows = [
-        ['TV', info.name],
-        ['Hub version', info.version],
-        ['API', String(info.api)],
-        ['Address', host],
-        ['This browser', state.deviceId ?? 'not paired'],
-        ['Connection', connectionLabel(state.connection).label],
-      ];
-      if (haptics.supported) {
-        const toggle = h('input', {
-          id: 'haptics',
-          type: 'checkbox',
-          checked: prefs.haptics,
-          onChange: () => {
-            prefs.haptics = toggle.checked;
-            if (toggle.checked) haptics.tap(); // a sample, so the switch can be felt
-          },
-        });
-        body.append(h('p', { class: 'setting' }, h('label', { for: 'haptics' }, 'Haptic feedback'), toggle));
-      }
-      body.append(h('dl', { class: 'facts' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])));
-    },
-  });
-
   return {
     element,
     slots,

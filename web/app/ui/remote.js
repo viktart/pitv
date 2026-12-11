@@ -8,6 +8,7 @@ import { SwipeMachine } from '../core/swipe.js';
 import { h } from './dom.js';
 import { bindPress } from './press.js';
 import { icon } from './svg.js';
+import { createTrackpad } from './trackpad.js';
 
 /**
  * @param {object} options
@@ -118,39 +119,52 @@ export function createTransport({ store, remote, haptics }) {
 
 /**
  * @param {object} options
- * @param {{ slots: { surface: HTMLElement, controls: HTMLElement, volume: HTMLElement } }} options.shell
+ * @param {{ slots: { surface: HTMLElement, controls: HTMLElement, volume: HTMLElement }, openSheet: (id: string) => void }} options.shell
+ * @param {Parameters<typeof createTrackpad>[0]['client']} options.client the hub client (pointer channel)
+ * @param {{ supported: boolean, acquire: () => Promise<void>, release: () => Promise<void> }} options.wakeLock
  * @param {Parameters<typeof createTransport>[0]['store']} options.store
  * @param {ReturnType<typeof import('../core/remote.js').createRemote>} options.remote
- * @param {{ surface: 'dpad' | 'touch' }} options.prefs
- * @param {{ tap: () => void }} options.haptics
+ * @param {ReturnType<typeof import('../core/prefs.js').createPrefs>} options.prefs
+ * @param {{ tap: (ms?: number) => void }} options.haptics
  * @param {import('../core/client.js').Timers} [options.timers]
- * @returns {() => void} dispose
+ * @returns {{ dispose: () => void, syncWakeLock: () => void }}
  */
-export function mountRemote({ shell, store, remote, prefs, haptics, timers = browserTimers() }) {
+export function mountRemote({ shell, store, remote, client, wakeLock, prefs, haptics, timers = browserTimers() }) {
   const { surface, controls, volume } = shell.slots;
   for (const slot of [surface, controls, volume]) slot.classList.remove('placeholder');
 
   // --- control surface: D-pad buttons or touch
   const dpad = createDPad({ remote, haptics });
   const touch = createTouchSurface({ remote, haptics, timers });
-  /** @type {Array<[('dpad' | 'touch'), string]>} */
+  const trackpad = createTrackpad({ client, prefs, haptics, timers });
+  /** @type {Array<['dpad' | 'touch' | 'trackpad', string]>} */
   const modes = [
     ['dpad', 'D-pad'],
     ['touch', 'Touch'],
+    ['trackpad', 'Trackpad'],
   ];
   const picker = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Control surface' });
   const buttons = modes.map(([id, label]) =>
     h('button', { class: 'btn seg', type: 'button', 'data-mode': id, onClick: () => select(id) }, label)
   );
   picker.append(...buttons);
-  /** @param {'dpad' | 'touch'} id */
+  /** @param {'dpad' | 'touch' | 'trackpad'} id */
   function select(id) {
     prefs.surface = id;
     dpad.hidden = id !== 'dpad';
     touch.hidden = id !== 'touch';
+    trackpad.element.hidden = id !== 'trackpad';
+    if (id !== 'trackpad') trackpad.cancel(); // a drag or a glide must not outlive the surface
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(modes[i][0] === id)));
+    syncWakeLock();
   }
-  surface.replaceChildren(picker, dpad, touch);
+
+  /** The screen stays on only while the trackpad is showing and the user asked for it. */
+  function syncWakeLock() {
+    if (wakeLock.supported && prefs.surface === 'trackpad' && prefs.keepAwake) void wakeLock.acquire();
+    else void wakeLock.release();
+  }
+  surface.replaceChildren(picker, dpad, touch, trackpad.element);
   select(prefs.surface);
 
   // --- Back, Home, Desktop and the transport row
@@ -179,6 +193,14 @@ export function mountRemote({ shell, store, remote, prefs, haptics, timers = bro
       cls: 'stacked',
       showLabel: true,
       fire: () => void remote.nav('desktop'),
+      haptics,
+    }),
+    iconButton({
+      iconName: 'keyboard',
+      label: 'Keyboard',
+      cls: 'stacked',
+      showLabel: true,
+      fire: () => shell.openSheet('keyboard'),
       haptics,
     }),
   );
@@ -220,8 +242,13 @@ export function mountRemote({ shell, store, remote, prefs, haptics, timers = bro
     mute.setAttribute('aria-pressed', String(muted));
   });
 
-  return () => {
-    transport.dispose();
-    offVolume();
+  return {
+    syncWakeLock,
+    dispose() {
+      trackpad.cancel();
+      void wakeLock.release();
+      transport.dispose();
+      offVolume();
+    },
   };
 }

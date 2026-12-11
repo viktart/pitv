@@ -20,6 +20,7 @@ const ICONS = /** @type {Record<string, { stroke?: string, fill?: string }>} */ 
   volume: { stroke: 'M4 9v6h4l5 4V5L8 9H4zM16.5 9a4 4 0 010 6' },
   mute: { stroke: 'M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6' },
   close: { stroke: 'M6 6l12 12M18 6L6 18' },
+  keyboard: { stroke: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8' },
 });
 
 /**

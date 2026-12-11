@@ -69,3 +69,44 @@ Deno.test('haptics vibrate only when supported and switched on', () => {
   });
   refusing.tap(); // must not throw
 });
+
+Deno.test('trackpad and keyboard settings: defaults, persistence and limits', () => {
+  const storage = fakeStorage();
+  const p = createPrefs(storage);
+  assertEquals([p.sensitivity, p.scrollSpeed, p.natural, p.inertia, p.keepAwake, p.keyboardMode], [
+    1,
+    1,
+    true,
+    false,
+    false,
+    'live',
+  ]);
+  p.sensitivity = 1.8;
+  p.scrollSpeed = 2.5;
+  p.natural = false;
+  p.inertia = true;
+  p.keepAwake = true;
+  p.keyboardMode = 'compose';
+  p.surface = 'trackpad';
+  const again = createPrefs(storage);
+  assertEquals([
+    again.sensitivity,
+    again.scrollSpeed,
+    again.natural,
+    again.inertia,
+    again.keepAwake,
+    again.keyboardMode,
+    again.surface,
+  ], [1.8, 2.5, false, true, true, 'compose', 'trackpad']);
+});
+
+Deno.test('numbers are clamped to the slider range and garbage falls back', () => {
+  const p = createPrefs(fakeStorage({ 'pitv.sensitivity': '99', 'pitv.scrollSpeed': '-4' }));
+  assertEquals([p.sensitivity, p.scrollSpeed], [3, 0.5]);
+  const q = createPrefs(
+    fakeStorage({ 'pitv.sensitivity': 'fast', 'pitv.keyboardMode': 'telepathy', 'pitv.surface': 'gamepad' }),
+  );
+  assertEquals([q.sensitivity, q.keyboardMode, q.surface], [1, 'live', 'dpad']);
+  q.keyboardMode = 'nonsense';
+  assertEquals(q.keyboardMode, 'live');
+});

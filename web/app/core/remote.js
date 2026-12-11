@@ -39,8 +39,12 @@ export function createRemote({ client, playback, onError = () => {} }) {
       return null;
     });
   return {
-    /** @param {'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'menu'} name */
+    /** A named key: up, down, left, right, ok, back, menu, enter, esc, backspace, tab, f11, … @param {string} name */
     key: (name) => run('key', { key: name }),
+    /** A shortcut such as `ctrl+l` or `alt+left`. @param {string} combo */
+    combo: (combo) => run('key', { combo }),
+    /** Type text on the TV (any Unicode; at most 4096 bytes per call). @param {string} text */
+    text: (text) => run('text', { text }),
     /** @param {'home' | 'desktop' | 'tv'} to */
     nav: (to) => run('nav', { to }),
     /** The player when something is loaded, else the media key. */

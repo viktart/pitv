@@ -11,11 +11,17 @@ import { HoldRepeater } from '../core/repeat.js';
  * @param {() => void} options.fire what the press does
  * @param {{ tap: () => void }} options.haptics
  * @param {boolean} [options.repeat] keep firing while held (arrows, volume)
+ * @param {boolean} [options.keepFocus] do not take focus from a text field (the keyboard's special keys: the phone keyboard must stay open)
  * @param {import('../core/client.js').Timers} [options.timers]
  */
-export function bindPress(button, { fire, haptics, repeat = false, timers = browserTimers() }) {
+export function bindPress(button, { fire, haptics, repeat = false, keepFocus = false, timers = browserTimers() }) {
   const repeater = repeat ? new HoldRepeater({ fire, timers }) : null;
   const release = () => repeater?.release();
+  if (keepFocus) {
+    // a press on a button normally moves focus to it, which closes the phone keyboard
+    button.addEventListener('pointerdown', (event) => event.preventDefault());
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+  }
   button.addEventListener('pointerdown', (event) => {
     if (
       (button instanceof HTMLButtonElement && button.disabled) || (event.pointerType === 'mouse' && event.button !== 0)

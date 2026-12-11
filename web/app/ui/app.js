@@ -11,11 +11,14 @@ import { keyboardAction } from '../core/keymap.js';
 import { PairingFlow } from '../core/pairing.js';
 import { createPrefs } from '../core/prefs.js';
 import { createRemote, describeError } from '../core/remote.js';
+import { createWakeLock } from '../core/wakelock.js';
 import { bindStore, createStore, initialState } from '../core/store.js';
 import { h } from './dom.js';
+import { createKeyboardSheet } from './keyboard.js';
 import { createPairingView } from './pairing-view.js';
 import { createPlayerSheets } from './player.js';
 import { mountRemote } from './remote.js';
+import { createSettingsSheet } from './settings.js';
 import { createShell } from './shell.js';
 
 /** @param {string} title @param {string} text @param {...HTMLElement} actions */
@@ -31,6 +34,7 @@ export function startApp(
   const store = createStore(initialState());
   const prefs = createPrefs();
   const haptics = createHaptics({ prefs });
+  const wakeLock = createWakeLock();
   /** @type {HubClient | null} */
   let client = null;
   /** @type {Array<() => void>} */
@@ -93,7 +97,7 @@ export function startApp(
   /** @param {import('../core/protocol.js').HubInfo} hubInfo */
   function enterMain(hubInfo) {
     const hubClient = ensureClient(hubInfo);
-    const shell = createShell({ store, info: hubInfo, host: location.host, prefs, haptics });
+    const shell = createShell({ store });
     const remote = createRemote({
       client: hubClient,
       playback: () => store.get().playback,
@@ -102,7 +106,20 @@ export function startApp(
     const sheets = createPlayerSheets({ store, remote, haptics, timers });
     shell.registerSheet('player', sheets.player);
     shell.registerSheet('queue', sheets.queue);
-    const unmountRemote = mountRemote({ shell, store, remote, prefs, haptics, timers });
+    const remoteView = mountRemote({ shell, store, remote, client: hubClient, wakeLock, prefs, haptics, timers });
+    shell.registerSheet('keyboard', createKeyboardSheet({ remote, prefs, haptics, timers }));
+    shell.registerSheet(
+      'settings',
+      createSettingsSheet({
+        store,
+        info: hubInfo,
+        host: location.host,
+        prefs,
+        haptics,
+        wakeLock,
+        onChange: () => remoteView.syncWakeLock(),
+      }),
+    );
     const offReload = hubClient.on('hub_updated', () => shell.showReloadNotice());
 
     /** Hardware keyboard on a tablet or laptop: arrows, Enter, Escape/Backspace, Space. @param {KeyboardEvent} event */
@@ -125,7 +142,12 @@ export function startApp(
     document.addEventListener('keydown', onKeyDown);
 
     show(shell.element);
-    disposers.push(shell.dispose, unmountRemote, offReload, () => document.removeEventListener('keydown', onKeyDown));
+    disposers.push(
+      shell.dispose,
+      remoteView.dispose,
+      offReload,
+      () => document.removeEventListener('keydown', onKeyDown),
+    );
     hubClient.start();
   }
 
