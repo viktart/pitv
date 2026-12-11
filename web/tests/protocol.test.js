@@ -78,6 +78,11 @@ Deno.test('every fixture decodes through the web client parsers or is a native-o
       case 'http.devices.response': {
         const v = parseDevices(raw);
         assertEquals(v.map((d) => d.id), raw.devices.map((d) => d.id), file);
+        assertEquals(
+          v.map((d) => [d.paired_at, d.last_seen]),
+          raw.devices.map((d) => [d.paired_at ?? null, d.last_seen ?? null]),
+          `${file}: times are epoch milliseconds`,
+        );
         assertEquals(v.map((d) => d.is_self), raw.devices.map((d) => d.is_self === true), file);
         break;
       }

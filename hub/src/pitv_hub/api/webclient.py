@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI, Request, Response
 
 from .. import paths
+from ..icons import GLYPHS, render_icon
 from . import models as m
 
 if TYPE_CHECKING:
@@ -39,6 +40,8 @@ TYPES: dict[str, str] = {
 COMPRESSIBLE = {".html", ".js", ".mjs", ".css", ".json", ".webmanifest", ".svg", ".txt"}
 MIN_GZIP_BYTES = 256
 MAX_FILE_BYTES = 1024 * 1024
+GLYPH_SIZES = (64, 128, 256)
+_GLYPH_NAME = re.compile(r"^[a-z0-9_]{1,40}$")
 _HOST = re.compile(r"^(?:[A-Za-z0-9._~-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$")
 
 
@@ -177,5 +180,33 @@ def add_web_routes(app: FastAPI, hub: HubContext) -> None:
     async def files(request: Request, rel: str) -> Response:
         return await serve(request, rel)
 
+    glyphs: dict[tuple[str, int], tuple[bytes, str]] = {}
+
+    async def glyph(request: Request, name: str) -> Response:
+        """A launcher glyph as a PNG (white on transparent) for the Apps and Actions tiles; unknown names get the generic one."""
+        cfg = hub.config.bundle.config.web
+        if not cfg.enabled:
+            raise m.ApiError("not_found", "The web client is disabled (web.enabled: false)")
+        if not _GLYPH_NAME.match(name):
+            raise m.ApiError("not_found", "No such glyph")
+        try:
+            size = int(request.query_params.get("size", GLYPH_SIZES[1]))
+        except ValueError:
+            size = GLYPH_SIZES[1]
+        size = size if size in GLYPH_SIZES else GLYPH_SIZES[1]
+        key = (name if name in GLYPHS else "apps", size)  # keyed by what is drawn, so the cache stays tiny
+        if key not in glyphs:
+            png = render_icon(key[0], size)
+            glyphs[key] = (png, '"' + hashlib.sha1(png, usedforsecurity=False).hexdigest()[:20] + '"')
+        png, etag = glyphs[key]
+        headers = page_headers(request.headers.get("host"))
+        headers["ETag"] = etag
+        if _matches(request.headers.get("if-none-match"), etag):
+            return Response(status_code=304, headers=headers)
+        headers["Content-Length"] = str(len(png))
+        return Response(content=b"" if request.method == "HEAD" else png, media_type="image/png", headers=headers)
+
     app.add_api_route("/", index, methods=["GET", "HEAD"], include_in_schema=False)
+    # before the catch-all below: these are drawn by the hub, they are not files
+    app.add_api_route("/app/glyphs/{name}.png", glyph, methods=["GET", "HEAD"], include_in_schema=False)
     app.add_api_route("/app/{rel:path}", files, methods=["GET", "HEAD"], include_in_schema=False)

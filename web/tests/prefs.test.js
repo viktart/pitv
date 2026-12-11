@@ -110,3 +110,17 @@ Deno.test('numbers are clamped to the slider range and garbage falls back', () =
   q.keyboardMode = 'nonsense';
   assertEquals(q.keyboardMode, 'live');
 });
+
+Deno.test('how links play: defaults and validation', () => {
+  const storage = fakeStorage();
+  const p = createPrefs(storage);
+  assertEquals([p.shareMode, p.sponsorblock], ['auto', 'default']);
+  p.shareMode = 'queue';
+  p.sponsorblock = 'off';
+  const again = createPrefs(storage);
+  assertEquals([again.shareMode, again.sponsorblock], ['queue', 'off']);
+  again.shareMode = 'teleport';
+  again.sponsorblock = 'maybe';
+  assertEquals([again.shareMode, again.sponsorblock], ['auto', 'default']);
+  assertEquals(createPrefs(fakeStorage({ 'pitv.shareMode': 'bogus' })).shareMode, 'auto');
+});

@@ -427,3 +427,62 @@ def test_stylesheet_rules_for_phones() -> None:
     assert not re.search(r"font-size:\s*[\d.]+px", css), "font sizes are in rem so browser text zoom works"
     assert re.search(r"\.btn\s*\{[^}]*min-height:\s*var\(--tap\)", css), "buttons are at least 3rem tall"
     assert re.search(r"max-width:\s*var\(--column\)", css), "a centered column keeps wide screens usable"
+
+
+# ------------------------------------------------------------------ launcher glyphs for the Apps and Actions tiles
+
+
+def _png_width(data: bytes) -> int:
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+    return int.from_bytes(data[16:20], "big")
+
+
+async def test_glyphs_are_the_launchers_pngs_with_the_page_security_headers(hub: HubContext) -> None:
+    async with _client(hub) as c:
+        r = await c.get("/app/glyphs/smart_display.png")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+        assert _png_width(r.content) == 128  # the default size
+        assert r.headers["x-content-type-options"] == "nosniff" and r.headers["content-security-policy"]
+        etag = r.headers["etag"]
+        again = await c.get("/app/glyphs/smart_display.png", headers={"If-None-Match": etag})
+        head = await c.request("HEAD", "/app/glyphs/smart_display.png")
+    assert again.status_code == 304 and again.content == b""
+    assert head.status_code == 200 and head.content == b"" and int(head.headers["content-length"]) == len(r.content)
+
+
+async def test_unknown_names_get_the_generic_glyph_and_sizes_are_limited(hub: HubContext) -> None:
+    async with _client(hub) as c:
+        generic = await c.get("/app/glyphs/apps.png")
+        unknown = [await c.get(f"/app/glyphs/never_heard_of_{i}.png") for i in range(5)]
+        movie = await c.get("/app/glyphs/movie.png")
+        small = await c.get("/app/glyphs/movie.png?size=64")
+        big = await c.get("/app/glyphs/movie.png?size=256")
+        odd = [await c.get(f"/app/glyphs/movie.png?size={v}") for v in ("9999", "0", "abc", "-5")]
+    assert all(u.content == generic.content for u in unknown), "unknown names fall back to the generic glyph"
+    assert movie.content != generic.content
+    assert [_png_width(small.content), _png_width(big.content)] == [64, 256]
+    assert all(_png_width(o.content) == 128 for o in odd), "a size that is not offered gets the default"
+
+
+@pytest.mark.parametrize("name", ["Bad", "a.b", "a-b", "x" * 41, "..%2f..%2fetc", "a b", "%00"])
+async def test_glyph_names_are_plain_lowercase_words(hub: HubContext, name: str) -> None:
+    async with _client(hub) as c:
+        r = await c.get(f"/app/glyphs/{name}.png")
+    assert r.status_code == 404
+
+
+async def test_glyphs_follow_the_web_client_switch_the_filter_and_the_admin_socket(dirs: Any, clock: Any) -> None:
+    off = _hub_with(dirs, clock, "web:\n  enabled: false\n")
+    async with _client(off) as c:
+        assert (await c.get("/app/glyphs/movie.png")).status_code == 404
+    on = build_context(config_dir=dirs[0].parent / "c2", state_dir=dirs[1].parent / "s2", fake=True, clock=clock)
+    async with _client(on, ip="8.8.8.8") as c:
+        assert (await c.get("/app/glyphs/movie.png")).status_code == 403
+    async with _client(on, channel="admin") as c:
+        assert (await c.get("/app/glyphs/movie.png")).status_code == 404
+
+
+async def test_the_glyph_route_does_not_hide_the_pages_own_icons(hub: HubContext) -> None:
+    async with _client(hub) as c:
+        r = await c.get("/app/icons/icon-192.png")
+    assert r.status_code == 200 and _png_width(r.content) == 192

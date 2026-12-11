@@ -62,5 +62,21 @@ export function createRemote({ client, playback, onError = () => {} }) {
     /** @param {string} id */
     queueRemove: (id) => run('queue', { op: 'remove', item_id: id }),
     queueClear: () => run('queue', { op: 'clear' }),
+    /** Open an app from `apps.yaml` (or focus it if it already runs). Resolves `{ result }`, or null on failure. @param {string} id */
+    launch: (id) => run('launch', { app: id }),
+    /** @param {string} id */
+    closeApp: (id) => run('close_app', { app: id }),
+    /** Run a quick action. Resolves `{ run_id }` (the result arrives as an `action_finished` event), or null on failure. @param {string} id @param {boolean} [confirm] */
+    action: (id, confirm = false) => run('action', { id, confirm }),
+    /** @param {'wake' | 'standby' | 'activate_input' | 'status'} op */
+    tv: (op) => run('tv', { op }),
+    /** The audio outputs, with `default` marking the current one. */
+    audioOutputs: () => run('audio_output', { op: 'list' }),
+    /** @param {string} sinkId */
+    setAudioOutput: (sinkId) => run('audio_output', { op: 'set', sink_id: sinkId }),
+    /** @param {boolean} on the AirPlay receiver */
+    airplay: (on) => run('mirror', { op: on ? 'airplay_enable' : 'airplay_disable' }),
+    /** @param {'restart_hub' | 'reboot' | 'shutdown'} op @param {boolean} confirm */
+    system: (op, confirm) => run('system', { op, confirm }),
   };
 }

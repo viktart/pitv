@@ -2,11 +2,14 @@ import {
   connectionBanner,
   connectionLabel,
   formatCountdown,
+  formatUptime,
   hostOf,
   onTvSummary,
   queueLabel,
+  relativeTime,
   speedLabel,
   SPEEDS,
+  systemFacts,
 } from '../app/core/view-model.js';
 import { assertEquals } from './helpers.js';
 
@@ -62,4 +65,50 @@ Deno.test('hosts and queue counts', () => {
   assertEquals(hostOf('https://vimeo.com/1'), 'vimeo.com');
   assertEquals(hostOf('not a url'), '');
   assertEquals([queueLabel(0), queueLabel(1), queueLabel(3)], ['Queue is empty', '1 in queue', '3 in queue']);
+});
+
+Deno.test('relative times for the paired devices list', () => {
+  const now = 1_000_000_000_000;
+  assertEquals(relativeTime(null, now), 'never');
+  assertEquals(relativeTime(now - 5_000, now), 'just now');
+  assertEquals(relativeTime(now - 5 * 60_000, now), '5 min ago');
+  assertEquals(relativeTime(now - 3 * 3_600_000, now), '3 h ago');
+  assertEquals(relativeTime(now - 2 * 86_400_000, now), '2 d ago');
+  assertEquals(relativeTime(now + 60_000, now), 'just now');
+});
+
+Deno.test('uptime reads as days, hours or minutes', () => {
+  assertEquals([
+    formatUptime(30),
+    formatUptime(7 * 60),
+    formatUptime(5 * 3600 + 12 * 60),
+    formatUptime(3 * 86400 + 4 * 3600),
+  ], ['0 min', '7 min', '5 h 12 min', '3 d 4 h']);
+});
+
+Deno.test('the status view lists what the hub reported and skips what it did not', () => {
+  const full = JSON.parse(
+    Deno.readTextFileSync(new URL('../../protocol/fixtures/system_status.json', import.meta.url)),
+  );
+  const rows = Object.fromEntries(systemFacts(full));
+  assertEquals(rows['Hub version'], '0.3.0');
+  assertEquals(rows['Uptime'], '1 d 0 h');
+  assertEquals(rows['Address'], '192.168.1.40');
+  assertEquals(rows['Wi-Fi'], 'home · -55 dBm');
+  assertEquals(rows['CPU temperature'], '52.1 °C');
+  assertEquals(rows['Load'], '0.21 0.30 0.28');
+  assertEquals(rows['Memory'], '1210 of 8048 MB used');
+  assertEquals(rows['Disk free'], '41.2 GB');
+  assertEquals(rows['Power'], 'OK');
+  assertEquals([rows['mpv'], rows['yt-dlp'], rows['Deno'], rows['Display']], [
+    '0.40.0',
+    '2026.11.30',
+    '2.5.6',
+    '1920x1080@60',
+  ]);
+  assertEquals(systemFacts({}), []);
+  assertEquals(Object.fromEntries(systemFacts({ throttled: '0x50005', cpu_temp_c: 80 })), {
+    'CPU temperature': '80.0 °C',
+    Power: 'Throttled (0x50005)',
+  });
 });

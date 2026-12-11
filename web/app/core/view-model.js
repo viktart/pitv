@@ -75,3 +75,69 @@ export function hostOf(url) {
 export function queueLabel(count) {
   return count === 0 ? 'Queue is empty' : count === 1 ? '1 in queue' : `${count} in queue`;
 }
+
+/** "just now", "5 min ago", "3 h ago", "2 d ago", or "never" when the hub has not seen the device. @param {number | null} ms epoch ms @param {number} now epoch ms */
+export function relativeTime(ms, now) {
+  if (ms === null) return 'never';
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+
+/** "3 d 4 h", "5 h 12 min", "7 min". @param {number} seconds */
+export function formatUptime(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d} d ${h} h`;
+  if (h > 0) return `${h} h ${m} min`;
+  return `${m} min`;
+}
+
+/**
+ * The status view's rows (FR-CTRL-06): label and value for everything the hub reported, skipping what it did not.
+ * @param {Record<string, any>} status a `SystemStatus` from the hub
+ * @returns {Array<[string, string]>}
+ */
+export function systemFacts(status) {
+  /** @type {Array<[string, string]>} */
+  const rows = [];
+  /** @param {string} label @param {unknown} value */
+  const add = (label, value) => {
+    if (value !== undefined && value !== null && value !== '') rows.push([label, String(value)]);
+  };
+  add('Hub version', status.hub_version);
+  if (typeof status.uptime_s === 'number') add('Uptime', formatUptime(status.uptime_s));
+  if (Array.isArray(status.ips) && status.ips.length) add('Address', status.ips.join(', '));
+  if (status.wifi && typeof status.wifi === 'object') {
+    add(
+      'Wi-Fi',
+      [status.wifi.ssid, typeof status.wifi.signal_dbm === 'number' ? `${status.wifi.signal_dbm} dBm` : ''].filter(
+        Boolean,
+      ).join(' · '),
+    );
+  }
+  if (typeof status.cpu_temp_c === 'number') add('CPU temperature', `${status.cpu_temp_c.toFixed(1)} °C`);
+  if (Array.isArray(status.load) && status.load.length) {
+    add(
+      'Load',
+      status.load.map((n) => Number(n).toFixed(2)).join(' '),
+    );
+  }
+  if (status.mem && typeof status.mem.total_mb === 'number') {
+    add('Memory', `${status.mem.used_mb} of ${status.mem.total_mb} MB used`);
+  }
+  if (status.disk && typeof status.disk.free_gb === 'number') add('Disk free', `${status.disk.free_gb} GB`);
+  if (typeof status.throttled === 'string') {
+    add('Power', Number.parseInt(status.throttled, 16) === 0 ? 'OK' : `Throttled (${status.throttled})`);
+  }
+  const v = status.versions ?? {};
+  add('mpv', v.mpv);
+  add('yt-dlp', v.yt_dlp);
+  add('Deno', v.deno);
+  add('Display', status.display?.mode);
+  return rows;
+}

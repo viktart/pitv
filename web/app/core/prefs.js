@@ -12,6 +12,10 @@ export const SCROLL_SPEED_RANGE = Object.freeze({ min: 0.5, max: 3, step: 0.1 })
 
 export const SURFACES = /** @type {const} */ (['dpad', 'touch', 'trackpad']);
 export const KEYBOARD_MODES = /** @type {const} */ (['live', 'compose']);
+/** How "Send a link" plays by default (api-protocol.md `play.mode`). */
+export const SHARE_MODES = /** @type {const} */ (['auto', 'now', 'queue', 'browser']);
+/** SponsorBlock for links sent from here: the hub's setting, or forced on or off. */
+export const SPONSORBLOCK_CHOICES = /** @type {const} */ (['default', 'on', 'off']);
 
 /** @param {Pick<Storage, 'getItem' | 'setItem'> | null} [storage] defaults to localStorage; pass `null` for memory only */
 export function createPrefs(storage = browserStorage()) {
@@ -102,6 +106,18 @@ export function createPrefs(storage = browserStorage()) {
     },
     set keepAwake(on) {
       write('keepAwake', String(Boolean(on)));
+    },
+    get shareMode() {
+      return readEnum('shareMode', SHARE_MODES);
+    },
+    set shareMode(value) {
+      write('shareMode', SHARE_MODES.includes(value) ? value : SHARE_MODES[0]);
+    },
+    get sponsorblock() {
+      return readEnum('sponsorblock', SPONSORBLOCK_CHOICES);
+    },
+    set sponsorblock(value) {
+      write('sponsorblock', SPONSORBLOCK_CHOICES.includes(value) ? value : SPONSORBLOCK_CHOICES[0]);
     },
     get keyboardMode() {
       return readEnum('keyboardMode', KEYBOARD_MODES);

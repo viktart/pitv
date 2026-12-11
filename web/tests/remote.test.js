@@ -95,3 +95,35 @@ Deno.test('errors read as plain sentences', () => {
   assertEquals(describeError(new HubError({ code: 'invalid_args', message: 'Bad value' })), 'Bad value');
   assertEquals(describeError(undefined), 'That did not work.');
 });
+
+Deno.test('apps, actions, TV, audio, AirPlay and system buttons send their commands', async () => {
+  const { remote, sent } = setup();
+  await remote.launch('netflix');
+  await remote.closeApp('netflix');
+  await remote.action('update-ytdlp', true);
+  await remote.action('terminal');
+  await remote.tv('wake');
+  await remote.tv('standby');
+  await remote.tv('activate_input');
+  await remote.audioOutputs();
+  await remote.setAudioOutput('52');
+  await remote.airplay(true);
+  await remote.airplay(false);
+  await remote.system('restart_hub', true);
+  await remote.system('reboot', true);
+  assertEquals(sent, [
+    ['launch', { app: 'netflix' }],
+    ['close_app', { app: 'netflix' }],
+    ['action', { id: 'update-ytdlp', confirm: true }],
+    ['action', { id: 'terminal', confirm: false }],
+    ['tv', { op: 'wake' }],
+    ['tv', { op: 'standby' }],
+    ['tv', { op: 'activate_input' }],
+    ['audio_output', { op: 'list' }],
+    ['audio_output', { op: 'set', sink_id: '52' }],
+    ['mirror', { op: 'airplay_enable' }],
+    ['mirror', { op: 'airplay_disable' }],
+    ['system', { op: 'restart_hub', confirm: true }],
+    ['system', { op: 'reboot', confirm: true }],
+  ]);
+});

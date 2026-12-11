@@ -14,12 +14,15 @@ import { createRemote, describeError } from '../core/remote.js';
 import { createWakeLock } from '../core/wakelock.js';
 import { bindStore, createStore, initialState } from '../core/store.js';
 import { h } from './dom.js';
+import { createActionsController } from './actions.js';
+import { createAppsSheet } from './apps.js';
 import { createKeyboardSheet } from './keyboard.js';
 import { createPairingView } from './pairing-view.js';
 import { createPlayerSheets } from './player.js';
 import { mountRemote } from './remote.js';
 import { createSettingsSheet } from './settings.js';
 import { createShell } from './shell.js';
+import { createTvSheet } from './tv.js';
 
 /** @param {string} title @param {string} text @param {...HTMLElement} actions */
 function messageScreen(title, text, ...actions) {
@@ -41,6 +44,8 @@ export function startApp(
   let disposers = [];
   /** @type {import('../core/protocol.js').HubInfo | null} */
   let info = null;
+  /** Why the pairing screen is showing, when the user caused it (forgetting this browser). */
+  let pendingNotice = /** @type {string | null} */ (null);
 
   /** Show a screen and tear down whatever the previous one held. @param {HTMLElement} element */
   function show(element) {
@@ -108,6 +113,10 @@ export function startApp(
     shell.registerSheet('queue', sheets.queue);
     const remoteView = mountRemote({ shell, store, remote, client: hubClient, wakeLock, prefs, haptics, timers });
     shell.registerSheet('keyboard', createKeyboardSheet({ remote, prefs, haptics, timers }));
+    shell.registerSheet('apps', createAppsSheet({ http, remote, store }));
+    shell.registerSheet('tv', createTvSheet({ remote, store }));
+    const actions = createActionsController({ http, remote, shell });
+    shell.registerSheet('actions', actions.sheet);
     shell.registerSheet(
       'settings',
       createSettingsSheet({
@@ -117,10 +126,19 @@ export function startApp(
         prefs,
         haptics,
         wakeLock,
+        http,
+        remote,
         onChange: () => remoteView.syncWakeLock(),
+        onForget: () => (pendingNotice = 'This browser was forgotten. Pair it again to use it.'),
       }),
     );
     const offReload = hubClient.on('hub_updated', () => shell.showReloadNotice());
+    // action results and the hub's own toasts; reset what was running when the connection drops
+    const offEvents = hubClient.on('event', (event) => actions.onEvent(event));
+    const offState = hubClient.on('state', (state) => {
+      if (state === 'connected') void actions.load();
+      else actions.reset();
+    });
 
     /** Hardware keyboard on a tablet or laptop: arrows, Enter, Escape/Backspace, Space. @param {KeyboardEvent} event */
     const onKeyDown = (event) => {
@@ -145,6 +163,8 @@ export function startApp(
     disposers.push(
       shell.dispose,
       remoteView.dispose,
+      offEvents,
+      offState,
       offReload,
       () => document.removeEventListener('keydown', onKeyDown),
     );
@@ -167,8 +187,10 @@ export function startApp(
     client.on('state', (state) => {
       if (!info) return;
       if (state === 'unauthorized') enterPairing(info, null);
-      else if (state === 'revoked') enterPairing(info, 'This browser was removed from the TV. Pair it again.');
-      else if (state === 'forbidden') {
+      else if (state === 'revoked') {
+        enterPairing(info, pendingNotice ?? 'This browser was removed from the TV. Pair it again.');
+        pendingNotice = null;
+      } else if (state === 'forbidden') {
         blocked(
           'The hub refused this page',
           'Open it from the address the TV shows, for example pitv.local:8765.',

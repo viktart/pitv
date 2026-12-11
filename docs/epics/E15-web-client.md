@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 done, S04–S07 awaiting phone checks)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 and S08 done; S04–S07 awaiting phone checks)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -253,26 +253,26 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 Acceptance criteria:
 
-- [ ] Apps grid from `/apps` with running indicators:
+- [x] Apps grid from `/apps` with running indicators:
   - tap launches
   - long-press or a ⋯ button offers Close
   - refreshes on `apps_changed`, after launch/close, and on `foreground` changes
   - `[fake]`
-- [ ] Icons: the hub serves `GET /app/icons/<name>.png`, rendered and cached by `icons.py`. These are the TV launcher's glyphs, with a generic fallback for unknown names. No icon font is shipped. `[fake]`
-- [ ] Actions:
+- [x] Icons: the hub serves `GET /app/glyphs/<name>.png` (`?size=64|128|256`; not under `/app/icons/`, which holds the page's own static icons), rendered and cached by `icons.py`. These are the TV launcher's glyphs, with a generic fallback for unknown names. No icon font is shipped. `[fake]`
+- [x] Actions:
   - grouped by `group`
   - a confirmation for `confirm: true`
   - a spinner while running
   - `action_finished` → a toast, or a sheet with the monospace output tail and the exit code
   - `[fake]`
-- [ ] Settings:
+- [x] Settings:
   - **This TV:** name, version, "Forget this TV" (logout + revoke), paired devices with revoke (FR-SEC-04)
   - **Input:** D-pad mode, sensitivity, scroll speed, natural scroll, haptics, keep awake
   - **Playback:** default send mode, SponsorBlock default
   - **TV and audio:** output picker, TV on/standby/input, AirPlay toggle
   - **System:** status, Restart hub / Reboot / Shut down with confirmation, about
   - `[fake]`
-- [ ] Preferences live in `localStorage` and never hold secrets. If the browser clears them (Safari may after 7 days without a visit), the defaults apply and the session cookie is unaffected. `[fake]`
+- [x] Preferences live in `localStorage` and never hold secrets. If the browser clears them (Safari may after 7 days without a visit), the defaults apply and the session cookie is unaffected. `[fake]`
 
 ### E15-S09 — Send a link from the browser
 
@@ -407,3 +407,13 @@ Acceptance criteria:
   - **Verification:** 148 Deno tests (new: the gesture machine's every path with synthetic touches, pointer maths and settings taking effect at once, inertia, the typing diff for Polish letters, emoji, skin tones, ZWJ families and flags, the queue's ordering, pacing, chunking and failure, wake lock, special keys, the new prefs). The hub suite is 503 tests with ruff and mypy clean, and the first load is 54 KB compressed. **By hand in the built-in browser against a fake hub (phone-sized):** a real drag sent accelerated moves and a real tap one left click; synthetic two-finger touches gave a right click, 9 scroll messages adding up to +2.5 notches for a 60 px drag (natural scrolling), and with natural off −2 for 48 px; hold-then-move gave `left down`, five moves and `left up`; a cancelled touch sent nothing; the Click, Right click and scroll buttons sent the right messages; changing pointer speed to 2× made the very next gesture twice as fast; in Live the string "zażółć gęślą jaźń 😀" arrived as one exact `text` command, two Backspaces removed the emoji and the space, ⌫ with text removed one character and sent one Backspace, Ctrl+L, Esc, Alt+←, F11 and → sent the right keys, Enter sent `key enter` and cleared the field, and text typed afterwards was sent alone; in Compose nothing was sent until Send, then one exact `text` command with Polish letters, an emoji, a flag and an em dash.
   - **Deno could not be run for the last edits.** The Pi went off the network at the end of this story (no answer to ping on either address), and the Mac has no Deno. `deno task check` and the full `deno task test` (148 passed) were last run on the Pi after the typing-queue fix. After that I changed the trackpad's button helper, the trackpad styles and tidied CSS, so **`deno task check` (type check, lint, format) still has to be run on those**; the tests were re-run in the built-in browser through a throwaway `Deno.test` shim (148 passed, the same count), which proves the logic but not Deno's type check, lint or format. Run `cd web && deno task check && deno task test` as soon as the Pi (or a local Deno) is back.
   - **Phone checks for the owner (iPhone Safari, Android Chrome):** (1) on the trackpad, one finger moves the TV pointer, a tap clicks, two fingers scroll, a two-finger tap right-clicks, hold-then-move drags, and the page behind never scrolls, zooms or goes back; (2) move the pointer for 2 minutes and look for stutter on the TV; (3) in Brave on the TV, type `zażółć gęślą jaźń` and an emoji in Live and in Compose: they must appear exactly; (4) with a secure-context page, the keep-screen-on switch keeps the phone awake on the trackpad (over plain http the switch is hidden, as the S01 spike found).
+- **2026-12-11 · E15-S08 done.** Apps, Actions, TV & audio and the full Settings.
+  - **Apps:** a grid from `/apps` with the hub-drawn glyph, a running badge and, for a running app, a Close button. Tapping a tile sends `launch` and returns to the remote; Close sends `close_app`. The list reloads when the hub says apps changed (`appsVersion`), when the foreground app changes, and after a launch or close. The criterion's "long-press or ⋯" is met by the visible Close button.
+  - **Glyphs:** `GET /app/glyphs/<name>.png?size=64|128|256` (hub, `api/webclient.py`), drawn by `icons.py` and cached by what is drawn, so the cache stays tiny whatever names are asked for; the names are lowercase words only, the same security headers and filters as the page. The path is not `/app/icons/…` as first written: that folder holds the page's own static icons.
+  - **Actions:** grouped by `group` (ungrouped first), a confirmation for `confirm: true` (Cancel is the focused default), a spinner and a disabled tile while a run is in flight (a second press is ignored), and a controller that outlives the sheet so the result still arrives after it is closed: `output: toast` gives a toast, `output: sheet` opens a sheet with the exit status and the output in a monospace block (shown as text, never as markup), and a quiet action still speaks up when it fails. The hub's own `toast` events are shown too.
+  - **TV & audio** (the dock's third sheet): HDMI-CEC Turn on, Standby and Switch to Pi (disabled with an explanation when the Pi has no CEC device), the audio output picker, and the AirPlay switch, which follows the hub's state and flips back if the hub refuses.
+  - **Settings:** This TV (facts and **Forget this TV**: confirm, then logout with revoke, then the pairing screen explains "This browser was forgotten"), paired devices (name, platform, "seen 5 min ago", Remove with a confirmation, no Remove for this browser), Input (pointer and scroll speed, natural scroll, momentum, keep-awake, haptics), Links you send (default mode and SponsorBlock, stored for S09), a shortcut to TV & audio, System (status rows from `/system/status`, Restart hub, Reboot and Shut down each behind a confirmation that says what will happen), and About. Preferences stay in `localStorage` through `core/prefs.js` only and are validated on read.
+  - **Bug found and fixed:** the S04 device parser read `paired_at` and `last_seen` as strings, but the hub sends epoch milliseconds, so every device showed as never seen. Parser, type and fixture test now use numbers.
+  - **Verification:** `deno task check` passes on all 67 files (this includes the S07 edits that could not be checked when the Pi was away), and 159 Deno tests pass (new: action grouping, run descriptions and tracking, relative time, uptime, status rows from the shared fixture, every new remote command, the new prefs, device times). Hub: 514 tests (new: the glyph route's headers, 304 and HEAD, generic fallback, sizes, bad names, the web switch, the source filter, the admin socket, and that the static icons still work), ruff and mypy clean; first load is 64.9 KB compressed. **By hand in the built-in browser against a fake hub (phone-sized):** the Apps sheet showed three tiles with loaded glyphs; tapping YouTube sent `launch` and closed the sheet; reopening showed it running with "Close YouTube"; Close sent `close_app` and the dot went away. Actions were grouped (none, System, Browser); Say hello gave "Say hello: done"; with the hub's `action_finished` held back inside the page, the Slow action showed a spinner, was disabled and `aria-busy`, a second press sent nothing, and releasing it as exit 3 gave "Slow action: failed (exit 3)"; List disks opened a sheet whose output `<b>` stayed literal text; the quiet Broken action still toasted its failure; Cancel on the dangerous action sent nothing and Run sent `confirm: true`. TV & audio: with CEC unavailable the buttons were disabled with the note; after a `tv` event said CEC was there they enabled and sent `standby`, `activate_input` and `wake`; the audio picker changed the output; AirPlay sent enable and disable and followed the state. Settings: every section was there; the device list showed this browser without Remove; a second device was removed after Cancel and then Remove; Reboot's confirmation named the consequence and Cancel sent nothing; Restart hub sent `system restart_hub` with `confirm: true`; the playback preferences persisted; Forget this TV ended on the pairing screen with the right notice and the hub listed no devices.
+  - **Limits of the fake hub:** its process backend returns a canned instant result, so the spinner, failure and sheet-output paths above were driven by holding and rewriting the hub's `action_finished` event inside the page; real command output is for the Pi. The CEC buttons were enabled the same way.
+  - **Not covered by automation yet:** the DOM layer (S11's Playwright suite).

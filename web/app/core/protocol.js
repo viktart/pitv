@@ -59,7 +59,7 @@ export const CLOSE_SLOW_CLIENT = 4429;
 /** @typedef {{ result: string, item_id: string | null, normalized_url: string | null }} PlayResult */
 /** @typedef {{ id: string, title: string, icon: string, kind: string, running: boolean }} AppEntry */
 /** @typedef {{ id: string, title: string, icon: string, confirm: boolean, output: string, group: string | null }} ActionEntry */
-/** @typedef {{ id: string, name: string, platform: string, paired_at: string | null, last_seen: string | null, is_self: boolean }} DeviceEntry */
+/** @typedef {{ id: string, name: string, platform: string, paired_at: number | null, last_seen: number | null, is_self: boolean }} DeviceEntry paired_at and last_seen are epoch milliseconds */
 
 // ------------------------------------------------------------------------------------------------ small helpers
 
@@ -310,8 +310,8 @@ export function parseDevices(v) {
     id: str(obj(d).id),
     name: str(obj(d).name),
     platform: str(obj(d).platform, 'other'),
-    paired_at: strOrNull(obj(d).paired_at),
-    last_seen: strOrNull(obj(d).last_seen),
+    paired_at: numOrNull(obj(d).paired_at),
+    last_seen: numOrNull(obj(d).last_seen),
     is_self: bool(obj(d).is_self),
   }));
 }

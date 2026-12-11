@@ -208,6 +208,7 @@ The browser client (E15, ADR-015) is served from the same port:
 |---|---|---|
 | `GET /` | none | `web/app/index.html` |
 | `GET /app/*` | none | Static file under `web.root` (`.html .js .mjs .css .json .webmanifest .svg .png .ico .txt` only) |
+| `GET /app/glyphs/<name>.png` | none | The TV launcher's glyph for a Material-style icon name (`[a-z0-9_]{1,40}`), white on transparent, `?size=64\|128\|256` (default 128). Drawn by the hub and cached; unknown names get a generic glyph. Used by the Apps and Actions tiles |
 
 - The source-IP filter applies. The admin socket never serves them. With `web.enabled: false`, or when the files are missing, both return `404 not_found` in the usual error envelope.
 - Responses carry `ETag` (one per encoding), `Cache-Control: no-cache`, `Vary: Accept-Encoding`, gzip for text files over 256 bytes, and a CSP plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. `HEAD` and `If-None-Match` (304) work.
