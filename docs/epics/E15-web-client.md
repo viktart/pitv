@@ -1,0 +1,337 @@
+# E15 — Web client for phones (browser remote served by the hub)
+
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** Todo (ADR-015 accepted 2026-12-11)
+**Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
+
+## Goal
+
+Open `http://pitv.local:8765/` (or the address the TV shows) in the phone's browser, type the code from the TV, and use Pi TV: the remote with Now Playing, trackpad and keyboard, Apps, Actions, Settings, and sending a link. Nothing to install: the hub serves the page itself.
+
+The web client sits **next to** the native apps, not in place of them. ADR-006 stays; ADR-015 adds this client. It is for:
+
+- guests and household members who won't install an app
+- iPhones on free provisioning, where the native app expires every 7 days (OQ-03)
+- tablets and laptops
+- a fallback when a native app is out of date or broken
+
+## Start here
+
+ADR-015 is accepted. **Run S01 first:** its findings (address, cookie behavior, touch, keyboard, TLS) can change S02–S10, so don't start S02 until S01 has recorded them. The owner questions OQ-08 (guest role) and OQ-09 (on by default) are still open and use their defaults (full rights, on); they don't block.
+
+## What a browser can't do
+
+Set expectations before building. "S01" marks a behavior the spike confirms on the owner's phones.
+
+| Feature | Native apps | Web client over plain http (default) | Web client with trusted TLS (S10) |
+|---|---|---|---|
+| Find the hub | mDNS discovery | Typed address, bookmark or QR on the TV (S12) | Same |
+| Token storage | Keychain / Keystore | HttpOnly session cookie, never visible to page scripts | Same, plus `Secure` |
+| Share sheet | Share extension / `ShareActivity` | `/send` page, bookmarklet, iOS Shortcut that opens `/send` (S09) | Android: installed app as Web Share Target. iOS Safari: none |
+| Haptics | Yes | Android Chrome/Brave only (`navigator.vibrate`); none on iOS | Same |
+| Keep screen awake | Yes | No (Wake Lock needs a secure context) | Yes |
+| Home-screen icon | App icon | Add to Home Screen (standalone window or tab: S01) | Installable app with an offline shell |
+| Volume keys, lock-screen controls, Siri | Android / iOS extras | No | No |
+| Connection while in the background | Android playback service | No: reconnects when the page is visible again | Same |
+
+## Tech outline
+
+ADR-015 holds the reasons.
+
+- **Location:** `web/` at the repo root, a client like `ios/` and `android/`.
+  - `web/app/`: the files the hub serves as they are
+  - `web/tests/`: Deno tests
+  - `web/deno.json`: tasks
+- **No build step, no npm, no framework, no runtime dependencies.** ES2022 modules with JSDoc types (`// @ts-check`), checked with `deno check`, `deno lint` and `deno fmt --check`, unit-tested with `deno test`. Deno is already on the Pi for yt-dlp and is one binary on the Mac (`brew install deno`). Edit a file, reload the page.
+- **Serving:** the hub serves `/` and `/app/*` on its LAN port (8765). They are unauthenticated static files behind the source-IP filter. The API stays at `/api/v1/*`.
+- **Auth:** pairing ends in an HttpOnly, SameSite=Strict session cookie, so page scripts never see the token. A cookie-authenticated request must come from the hub's own `Origin`.
+- **Protocol:** the same as the native apps. The client decodes the shared fixtures in its tests.
+
+## Browser tracking
+
+Like E09's platform status. Under each story heading keep `Browser status: iOS Safari ☐ · Android Chrome ☐` and tick each browser separately. Criteria that mention Brave are checked on Android with Chrome. `[fake]` criteria run in Playwright's WebKit and Chromium (S11).
+
+## Story order
+
+S01 → S02 → S03 → S04 → S05 → S06…S09 (any order) → S11. S10 starts only after S01 says go and E14-S02 is done. S12 can follow S02 at any time.
+
+## Stories
+
+### E15-S01 — Spike: browsers on the owner's phones
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Use a throwaway test page and server under `tmp/web-spike/` (git-ignored), running on the Mac or the Pi. Record each answer for iOS Safari, Android Chrome and Android Brave.
+
+Acceptance criteria:
+
+- [ ] **Address.** Does `http://pitv.local:8765/` resolve? Record the fallback (the IP) and pick the canonical address that the TV, the QR code and the docs show. `[phone]`
+- [ ] **WebSocket** from an `http://` page: it connects. After the phone is locked for 30 s, or the user switches apps, how fast does the page notice and reconnect? The target is ≤2 s after returning. `[phone]`
+- [ ] **Touch.** Pointer Events on a `touch-action: none` element report two fingers. Record the measured event rate. Check that there is no page scroll, pinch zoom, double-tap zoom or Safari back-swipe on the surface, both in a browser tab and in home-screen mode. `[phone]`
+- [ ] **Keyboard.** Which events (`beforeinput`, `input`, `composition*`) carry Polish diacritics (Polish layout and long-press), emoji, autocorrect and swipe typing? Test the iOS keyboard, Gboard, and Samsung Keyboard if available. Choose the strategy for S07. `[phone]`
+- [ ] **Session cookie** (HttpOnly, SameSite=Strict, set by a POST response):
+  - is it sent on the WebSocket upgrade?
+  - does it survive closing the browser and rebooting the phone?
+  - does a home-screen web app share it with Safari/Chrome, or does it need its own pairing?
+  - `[phone]`
+- [ ] **Add to Home Screen** over plain http: does it open a standalone window or a browser tab? Are the name and icon taken from the manifest? `[phone]`
+- [ ] **TLS.** With `hub.tls` on: what does each browser show for the self-signed certificate? Does trusting a certificate installed on the phone make the page a secure context (service worker, Wake Lock, installable, Web Share Target on Android)? Decide go or no-go for S10. `[phone]`
+- [ ] **Vibration.** Check `navigator.vibrate` on Android Chrome and Brave (expected: works) and on iOS Safari (expected: missing). `[phone]`
+- [ ] Findings are appended to ADR-015 with the decisions they settle. Stories below are updated wherever a finding contradicts them.
+
+### E15-S02 — Hub serves the web client
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] `web/` exists and holds no `package.json`, no `node_modules` and no third-party code:
+  - `app/index.html`, the modules and the CSS
+  - `app/manifest.webmanifest`
+  - `deno.json` with the tasks `check` (check + lint + fmt --check) and `test`
+  - `[fake]`
+- [ ] The hub serves `web/app/` on the LAN channel:
+  - `GET /` → `index.html`
+  - `/app/*` → files with correct MIME types (`.js` as `text/javascript`, plus `.webmanifest`, `.svg` and `.png`), ETag, `Cache-Control: no-cache`, and gzip for text
+  - path traversal is impossible (tested with `..` and encoded variants)
+  - the source-IP filter applies and no auth is needed
+  - nothing is served on the admin socket
+  - `[fake]`
+- [ ] Every page response sends these headers:
+  - CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self' ws://<host> wss://<host>; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: no-referrer`
+
+  `app/` has no inline script or style. `img-src https:` is there only for now-playing thumbnails. `[fake]`
+- [ ] Config:
+  - `web.enabled`: default `true` (OQ-09)
+  - `web.root`: default `web/app` of the deployed checkout
+
+  When disabled, `/` and `/app/*` return 404 and cookie auth (S03) is refused. `pitvctl doctor` reports the client URL(s) and warns if `web.root` is missing. `[fake]`
+- [ ] First load (every file the page requests) is ≤150 KB compressed, checked by a test. With the web client enabled, hub idle RSS grows by ≤5 MB and there is no new Python dependency. `[fake]`, `[device]`
+- [ ] `tools/run-fake-hub.sh` prints `Web client: http://localhost:<port>/` and the LAN address for a phone. `tools/deploy.sh` copies `web/`. `[fake]`
+- [ ] Docs updated:
+  - `architecture.md`: overview, components, a web client subsection in §9, file layout
+  - `CLAUDE.md`: repository layout and commands
+  - the config example
+  - `[fake]`
+
+### E15-S03 — Browser pairing and session cookie (protocol change)
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] `pair/start` accepts `platform: "web"`. `pair/confirm` accepts an optional `"session": "cookie"`. With it, the response:
+  - sets `pitv_session=<token>; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age=31536000`, plus `Secure` when `hub.tls` is on
+  - leaves `token` out of the JSON body
+
+  Without the field nothing changes for native clients. `[fake]`
+- [ ] Every authenticated HTTP route and the WebSocket upgrade accept the cookie when there is no `Authorization` header. A cookie-authenticated request MUST carry an `Origin` equal to the hub's own origin (scheme, host and port of the request). Otherwise the hub answers `403 forbidden_source` with `details.reason = "origin"`. Bearer clients are unaffected. `[fake]`
+- [ ] `POST /api/v1/session/logout` clears the cookie. With `{"revoke": true}` it also revokes this device. `[fake]`
+- [ ] A revoked device gets `401` or WebSocket close `4401`, as today. One hub can hold cookie sessions and native tokens for different devices at the same time. `[fake]`
+- [ ] `Cookie` and `Set-Cookie` headers are never logged (redaction test, as for `Authorization`). `[fake]`
+- [ ] Protocol update, all in the same commit:
+  - `api-protocol.md`: §1 Auth, the pairing endpoints, the new endpoint, the Origin rule
+  - fixtures: `pair_start_web.json`, `pair_confirm_cookie_request.json`, `pair_confirm_cookie_response.json`
+  - pydantic models
+  - Swift (`PiTVKit`) and Kotlin (`:core`) models: `token` becomes optional in the confirm response, and the native apps treat a missing token as an error
+
+  `api` is not bumped (the change is additive). Python, Swift and Kotlin fixture tests pass. `[fake]`
+- [ ] `architecture.md` §8 describes the cookie, the Origin rule, and why the token stays out of page scripts. `[fake]`
+
+### E15-S04 — Client core: protocol, connection and state
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] `web/app/core/` holds:
+  - JSDoc protocol types that mirror `api-protocol.md`
+  - `HubClient`
+  - HTTP helpers using same-origin credentials
+  - a small observable store for the `hello` snapshot plus events
+  - `[fake]`
+- [ ] `HubClient` behaves like the native clients (E09-S04):
+  - handles `hello` and exposes typed events
+  - `send(cmd)` resolves with the ack or fails after 3 s
+  - pings every 5 s
+  - coalesces pointer messages to ≤120 Hz and flushes them before any button
+  - reconnects with backoff from 250 ms up to 2 s
+  - fails pending commands with "disconnected" and never replays them (NFR-REL-02)
+  - `[fake]`
+- [ ] Reconnects at once on `visibilitychange` (visible), `pageshow` and `online`. It is connected again ≤2 s after the phone is unlocked or the network returns. `[fake]`, `[phone]`
+- [ ] Version checks:
+  - `/info` `api` and `min_client_api` incompatible → "Update the hub" screen
+  - `hello.hub.version` differs from the version the page loaded with (the hub was updated) → a banner offers Reload
+  - `[fake]`
+- [ ] `deno test` decodes every file in `protocol/fixtures/` through the client's parsers, reading them from the repo folder, never from copies. Unknown fields and events are ignored. `[fake]`
+- [ ] Contract test `tools/test-web-contract.sh`:
+  - starts the fake hub
+  - pairs with a cookie session (code from `pitvctl pair`)
+  - connects `HubClient` through a Deno transport that sends the cookie and the Origin
+  - sends `play` and receives `evt playback`
+  - `[fake]`
+- [ ] The client never sends `?token=` and has no code path that reads or stores a token. `[fake]`
+
+### E15-S05 — Shell, pairing and connection UX
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] First-run flow:
+  1. the hub name from `/info`
+  2. a device name: the default comes from the browser (e.g. "iPhone · Safari") and is editable
+  3. `pair/start`
+  4. a 6-digit input (`inputmode="numeric"`, `autocomplete="one-time-code"`)
+  5. `pair/confirm` with a cookie session
+
+  An invalid code shows the attempts left, an expired one offers Restart, and a lockout shows a countdown. `[fake]`
+- [ ] After pairing, the Remote opens. A status pill shows Connected, Reconnecting… or Offline. A revoked session (`4401`, `device_revoked` or `401`) goes back to pairing with an explanation. `[fake]`
+- [ ] One layout only, with no layout switcher on the web: the one the owner picks in the ADR-013 trial, and One remote until then. It is built from the same components as ADR-013 (D-pad, mini player, volume, trackpad, keyboard, apps, actions, power). `[fake]`
+- [ ] Look and layout:
+  - dark theme tokens in one CSS file; system fonts
+  - sizes in rem, so browser text zoom works; safe-area insets in home-screen mode; `prefers-reduced-motion` respected
+  - buttons ≥48×48 CSS px with `touch-action: manipulation` (no double-tap zoom)
+  - portrait phone first; landscape, tablet and desktop widths stay usable (centered column)
+  - `[fake]`
+- [ ] `manifest.webmanifest` (name "Pi TV", dark theme color, `display: standalone`), an `apple-touch-icon` and a favicon. `[fake]`, `[phone]`
+
+### E15-S06 — Remote and Now Playing
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] Same behavior as E10-S01 and E10-S02:
+  - D-pad as buttons, or as a touch surface (swipe = arrow, tap = OK)
+  - Back · Home · Desktop
+  - −10 s · Play/Pause · +10 s
+  - speed chips
+  - volume − · mute · +
+  - a Now Playing card: thumbnail, title, scrubber (`seek_to` on release), elapsed/remaining time, live badge, Stop, queue count
+  - a queue sheet with remove and clear
+  - position interpolated between the 1 Hz events
+  - `[fake]`
+- [ ] Haptic tap via `navigator.vibrate` where it exists (Android), with a toggle in Settings. Nothing happens on iOS. `[phone]`
+- [ ] With a hardware keyboard (tablet, laptop) and no text field focused:
+  - arrows and Enter drive the D-pad
+  - Escape or Backspace sends Back
+  - Space sends Play/Pause
+  - `[fake]`
+- [ ] Button → key emitted ≤100 ms p95 on 5 GHz Wi-Fi (NFR-PERF-01). `[device]`, `[phone]`
+
+### E15-S07 — Trackpad and keyboard
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] The gesture state machine is a pure module (`core/gestures.js`), unit-tested with synthetic pointer sequences (FR-INPUT-03):
+  - one-finger move
+  - tap = left click
+  - two-finger tap = right click
+  - two-finger pan = scroll, with optional inertia
+  - long-press then move = drag
+  - `[fake]`
+- [ ] The surface (`touch-action: none`) feels right on both phones: no page scroll, zoom or back-swipe while using it. `[phone]`
+- [ ] Settings for acceleration (sensitivity), natural scrolling and scroll speed (FR-INPUT-06). `m`/`s` messages go out at 60–120 Hz. A 2-minute session shows no stutter on the TV (NFR-PERF-02). `[fake]`, `[phone]`, `[manual]`
+- [ ] The keyboard button opens the phone keyboard through a hidden text field. Two modes:
+  - **Live:** committed insertions are sent as `text`, deletions as `key backspace`, with composition and autocorrect handled as S01 decided
+  - **Compose:** type, then Send
+
+  The special keys row matches E10-S04. `[fake]`
+- [ ] "zażółć gęślą jaźń" and an emoji typed on each phone appear exactly in Brave on the TV. `[device]`, `[phone]`
+- [ ] When the Wake Lock API is available (secure context only, see S10), the trackpad keeps the screen awake. Otherwise the switch is hidden. `[phone]`
+
+### E15-S08 — Apps, Actions and Settings
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] Apps grid from `/apps` with running indicators:
+  - tap launches
+  - long-press or a ⋯ button offers Close
+  - refreshes on `apps_changed`, after launch/close, and on `foreground` changes
+  - `[fake]`
+- [ ] Icons: the hub serves `GET /app/icons/<name>.png`, rendered and cached by `icons.py`. These are the TV launcher's glyphs, with a generic fallback for unknown names. No icon font is shipped. `[fake]`
+- [ ] Actions:
+  - grouped by `group`
+  - a confirmation for `confirm: true`
+  - a spinner while running
+  - `action_finished` → a toast, or a sheet with the monospace output tail and the exit code
+  - `[fake]`
+- [ ] Settings:
+  - **This TV:** name, version, "Forget this TV" (logout + revoke), paired devices with revoke (FR-SEC-04)
+  - **Input:** D-pad mode, sensitivity, scroll speed, natural scroll, haptics, keep awake
+  - **Playback:** default send mode, SponsorBlock default
+  - **TV and audio:** output picker, TV on/standby/input, AirPlay toggle
+  - **System:** status, Restart hub / Reboot / Shut down with confirmation, about
+  - `[fake]`
+- [ ] Preferences live in `localStorage` and never hold secrets. If the browser clears them (Safari may after 7 days without a visit), the defaults apply and the session cookie is unaffected. `[fake]`
+
+### E15-S09 — Send a link from the browser
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] A "Send a link" field: paste a URL or text → Play now / Add to queue / Open in browser → `POST /api/v1/play` with `source: "web"`. The result and any errors (`unsupported_url`, offline) appear as toasts. `[fake]`
+- [ ] `/send?url=…` (or `text=…`) opens a page with the extracted link and the three buttons, the remembered default highlighted. Any site can link to this page, so **it never plays without a tap**. If the browser isn't paired, it pairs first and then returns to the page. `[fake]`
+- [ ] Settings shows a "Send to Pi TV" bookmarklet that opens `/send` with the current page, plus steps for adding it to Safari and Chrome bookmarks. It works from a YouTube page in each browser. `[phone]`
+- [ ] The user guide describes an iOS Shortcut for the share sheet that only *opens* `http://<hub>/send?url=<Shortcut Input>`. The Shortcut holds no token: the browser's session does the auth. Unlike the native share extension, it leaves the source app. `[phone]`
+
+### E15-S10 — Should: installable app over trusted TLS (only if S01 says go)
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] The user guide documents the trust path found in S01: how to put the hub's certificate on an iPhone and on an Android phone, and how to remove it. The native apps' certificate pinning still works afterwards (their live TLS tests pass). `[fake]`, `[phone]`
+- [ ] Over https the page is a secure context:
+  - a service worker caches the app shell, so with the Pi off the page shows "Can't reach Pi TV" instead of a browser error
+  - Wake Lock works
+  - `[phone]`
+- [ ] Android Chrome offers Install, and the installed app appears in the share sheet as "Pi TV" (Web Share Target).
+  - The share target's `action` is a POST under `/api/v1/`, so the cookie (`Path=/api/v1`) is sent with it.
+  - A share POST that carries the session cookie may play in the remembered mode in one tap.
+  - A request without the cookie (e.g. a cross-site form post) gets the confirm page.
+  - `[fake]`, `[phone]`
+- [ ] If S01 says no-go, close this story as Won't and record the reason in ADR-015.
+
+### E15-S11 — Tests, accessibility and docs
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] `tools/test-web.sh` runs:
+  - `deno task check` and `deno task test`
+  - the contract test
+  - browser UI tests with Playwright for Python (dev group `web-e2e` in `hub/`) against the fake hub, with WebKit (iPhone) and Chromium (Pixel) emulation
+
+  The UI tests cover the pairing states, remote commands, trackpad gestures (synthetic touches → `m`/`s`/`b`), keyboard Live and Compose, apps, actions, settings, the offline and reconnecting banner, `/send` requiring a tap, and revocation. `[fake]`
+- [ ] Every control has an accessible name (checked by a UI test). VoiceOver (Safari) and TalkBack (Chrome) can drive the Remote. `[fake]`, `[phone]`
+- [ ] Performance:
+  - the page is interactive ≤1 s after opening it on the LAN, on both phones
+  - with one web client connected for 10 minutes, hub idle CPU and RSS stay within NFR-PERF-05 (`tools/perf/idle.py` from `testing.md` §4; write it here if it doesn't exist yet)
+  - `[device]`, `[phone]`
+- [ ] Docs updated:
+  - `testing.md`: test levels, and a §5.5 web checklist for Safari, Chrome and Brave
+  - `user-guide.md`: "Use Pi TV from a browser", with the limits table
+  - `CLAUDE.md`: commands table
+  - `[fake]`
+
+### E15-S12 — Could: web client QR code on the TV
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Acceptance criteria:
+
+- [ ] `pitvctl web qr` and a built-in action `sys.web_qr` show a QR code of the canonical web client address on the TV for 60 s through the overlay, via a new `OverlayBackend.qr(text, seconds)` with a fake. The QR code holds the address only, never a code or a token. `[fake]`, `[manual]`
+- [ ] QR encoding uses no heavy dependency: a small pure-Python encoder or `segno`, decided in this story and noted below. Each phone's camera opens the web client from the QR code. `[phone]`
+
+## Implementation notes
+
+_(append here)_

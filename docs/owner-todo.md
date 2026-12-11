@@ -12,6 +12,9 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [ ] OQ-01: phone models/OS and which platform first. Claude is assuming the default (**iOS first**, then Android).
 - [ ] OQ-03: paid Apple developer account or free (weekly reinstall)? Affects E09 distribution only.
 - [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
+- [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
+- [ ] OQ-08 (full rights or a guest role for web sessions) and OQ-09 (web client on by default): defaults (full rights, on) are used until you answer.
+- [ ] **E15-S01 needs your phones** (iPhone Safari, Android Chrome/Brave): Claude will give you a test page and exact steps.
 
 ## Housekeeping notices
 

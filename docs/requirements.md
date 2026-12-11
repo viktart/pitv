@@ -30,6 +30,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | Mirroring | AirPlay (UxPlay) for iPhone; scrcpy for Android |
 | Game/PC streaming | Steam Link and Moonlight tiles |
 | Mobile apps | Native iOS app (Swift/SwiftUI) and native Android app (Kotlin/Jetpack Compose), each with a share target |
+| Web client | Secondary browser remote served by the hub, nothing to install (E15, ADR-015) |
 | Ops | Installer, diagnostics, Mac → Pi development and remote debugging |
 
 ### 2.2 Release plan
@@ -39,6 +40,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | M0 Foundations | Pi set up reproducibly; hub skeleton with pairing, fake mode, CLI, diagnostics; Mac → Pi dev loop |
 | M1 Couch MVP | Playback handoff, input injection, launcher, system controls. Usable through `pitvctl` and interim iOS Shortcuts / Android HTTP Shortcuts |
 | M2 Phone app MVP | Native apps: discovery, pairing, remote, trackpad/keyboard, share-to-TV. M2a: lead platform (OQ-01, default iOS). M2b: second platform |
+| M2c Web client | Browser remote served by the hub: pairing, remote, trackpad/keyboard, apps, actions, settings, send a link (E15) |
 | M3 Power features | Quick actions, mirroring, browser/DRM, Steam Link, Moonlight |
 | M4 Hardening | Security review, performance verification, uninstall, release docs |
 
@@ -178,7 +180,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 
 | ID | Requirement | Priority | Epic |
 |---|---|---|---|
-| FR-APP-01 | Two native apps MUST be built: iOS 17+ in Swift/SwiftUI and Android 10+ (API 29) in Kotlin/Jetpack Compose. Cross-platform UI frameworks (Flutter, React Native, etc.) MUST NOT be used. Both apps MUST offer the same features and follow the same protocol. | Must | E09 |
+| FR-APP-01 | Two native apps MUST be built: iOS 17+ in Swift/SwiftUI and Android 10+ (API 29) in Kotlin/Jetpack Compose. Cross-platform UI frameworks (Flutter, React Native, etc.) MUST NOT be used. Both apps MUST offer the same features and follow the same protocol. The secondary browser client of §5.13 is not one of these apps (ADR-015). | Must | E09 |
 | FR-APP-02 | The app MUST discover hubs on the LAN via mDNS (`_pitv._tcp`), with manual host:port entry as fallback. | Must | E09 |
 | FR-APP-03 | The app MUST pair via a code shown on the TV and remember multiple hubs. | Must | E09 |
 | FR-APP-04 | The app MUST keep a live connection while in the foreground. It MUST reconnect automatically within 2 s of network recovery or app resume and show connection status. | Must | E09 |
@@ -215,6 +217,24 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-OPS-07 | `pitvctl self-update` MAY update from git with rollback. | Could | E14 |
 | FR-OPS-08 | Access from outside the home network via Tailscale MAY be documented (user-managed). | Could | E03 |
 
+### 5.13 Web client — FR-WCL
+
+Added with ADR-015 (accepted 2026-12-11). "Must" means required for E15 to be Done; the client as a whole is a Should.
+
+| ID | Requirement | Priority | Epic |
+|---|---|---|---|
+| FR-WCL-01 | The hub SHOULD serve a browser client for phones at `/` on its LAN port, as static files from its own origin: no CDN, no third-party requests except now-playing thumbnails, and no Node/npm on the Pi. It MUST NOT replace the native apps (ADR-006). `web.enabled` MUST be able to turn it off. | Should | E15 |
+| FR-WCL-02 | The web client MUST work in Safari on iOS 17+ and in Chrome and Brave on Android 10+. Desktop and tablet browsers SHOULD work (best effort). | Must | E15 |
+| FR-WCL-03 | The web client MUST pair with the code shown on the TV (FR-SEC-02 rules unchanged). The token MUST be held in an HttpOnly, SameSite=Strict cookie and MUST NOT be readable by page scripts or appear in URLs, `localStorage` or logs. | Must | E15 |
+| FR-WCL-04 | Cookie-authenticated requests and WebSocket upgrades MUST carry an `Origin` equal to the hub's own origin. Otherwise the hub MUST reject them. | Must | E15 |
+| FR-WCL-05 | The web client MUST offer Remote with Now Playing and queue, Trackpad and Keyboard, Apps, Actions and Settings, behaving as in E10 wherever the browser allows. E15 lists the exceptions. | Must | E15 |
+| FR-WCL-06 | The web client MUST reconnect within 2 s after the page becomes visible again or the network returns, and MUST NOT replay commands issued while disconnected (NFR-REL-02). | Must | E15 |
+| FR-WCL-07 | The web client MUST let the user send a link (paste field and a `/send?url=` page). A page opened from a link MUST NOT start playback without a user tap. | Must | E15 |
+| FR-WCL-08 | The web client SHOULD support Add to Home Screen with its own name and icon. With trusted TLS it SHOULD be installable, with an offline shell and (Android) a Web Share Target. | Should | E15 |
+| FR-WCL-09 | The TV MAY show a QR code with the web client address on request. | Could | E15 |
+| FR-WCL-10 | First load MUST be ≤150 KB compressed. Runtime third-party code needs the owner's approval. With web clients connected, the hub MUST stay within NFR-PERF-05. | Must | E15 |
+| FR-WCL-11 | The web client SHOULD be dark-first, honor browser text zoom and reduced motion, and give every control an accessible name (VoiceOver, TalkBack). | Should | E15 |
+
 ## 6. Non-functional requirements
 
 | ID | Requirement |
@@ -232,7 +252,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | NFR-SEC-01 | Secrets stored with 0600 permissions. Tokens never logged. Dependencies pinned via lockfiles. Commands run with argv lists, never through string-built shells, unless the user's own action config explicitly uses `shell:`. |
 | NFR-PRIV-01 | No cloud services, accounts, analytics or telemetry. Outbound traffic only to content the user requested and to package/update sources. |
 | NFR-COMP-01 | Raspberry Pi 5 (4/8 GB recommended, 2 GB best-effort). Raspberry Pi OS 64-bit Trixie desktop, default labwc session. TVs at 1080p and 2160p, 60 Hz. |
-| NFR-COMP-02 | iOS 17+ (iPhone). Android 10+ (API 29); Android mirroring needs Android 11+. |
+| NFR-COMP-02 | iOS 17+ (iPhone). Android 10+ (API 29); Android mirroring needs Android 11+. Web client (FR-WCL-02): Safari on iOS 17+, Chrome and Brave on Android 10+. |
 | NFR-COMP-03 | Hub fake mode runs on macOS 14+ (Intel and Apple Silicon) and Linux x86-64. |
 | NFR-MAINT-01 | Python: mypy `--strict` clean, ruff clean, ≥80% line coverage for `services/` and `api/`. iOS: zero build warnings, SwiftLint clean, ≥70% line coverage for `PiTVKit`, UI tests for main screens. Android: ktlint and Android Lint clean, ≥70% line coverage for `:core`, Compose UI tests for main screens. Shell: shellcheck clean. |
 | NFR-MAINT-02 | Every OS/hardware interaction sits behind a backend interface with a fake implementation. |
@@ -272,6 +292,8 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | OQ-05 | Should Home stop video or keep it playing in the background? Default: stop. | FR-TV-04 |
 | OQ-06 | Is Bluetooth audio (headphones/soundbar) needed? | FR-CTRL-03 |
 | OQ-07 | Which streaming services matter most (for the DRM spike)? | E13-S02 |
+| OQ-08 | Should web client sessions have full rights, or a guest role without Actions, power controls and device revocation? Default: full rights, like every paired device (§7). A guest role is a protocol change. | FR-WCL-05, E15 |
+| OQ-09 | Should the web client be on by default? Default: yes (`web.enabled: true`). Pairing still needs the code on the TV. | FR-WCL-01, E15-S02 |
 
 ## 10. Glossary
 
@@ -286,3 +308,4 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | Tile / app | Entry in `apps.yaml` |
 | Action | Entry in `actions.yaml` |
 | Fake mode | Hub running with simulated backends, without Pi hardware |
+| Web client | The browser remote the hub serves at `/` (E15), a secondary client next to the native apps |

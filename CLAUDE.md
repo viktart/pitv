@@ -17,7 +17,7 @@ The repository currently holds the **specification only**. You will build it sto
 
 1. **Target:** Raspberry Pi 5 running Raspberry Pi OS 64-bit desktop (Debian 13 Trixie) in its **default labwc Wayland session**. Never switch to X11 or another desktop, and never add a dependency that needs one (ADR-001).
 2. **Video plays in mpv + yt-dlp, never in a browser** (ADR-002). Default 1080p, avc1 → vp9 → av01.
-3. **Phone apps are native, one per platform:** Swift/SwiftUI for iOS and Kotlin/Jetpack Compose for Android. No Flutter, React Native or other cross-platform UI framework, and no web UI as the remote (ADR-006). Both apps implement the same features and protocol.
+3. **Phone apps are native, one per platform:** Swift/SwiftUI for iOS and Kotlin/Jetpack Compose for Android. No Flutter, React Native or other cross-platform UI framework, and no web UI as the *primary* remote (ADR-006). Both apps implement the same features and protocol. A *secondary* browser client served by the hub is allowed (E15, ADR-015): static files in `web/`, no build step, no Node/npm on the Pi, and it never replaces a native feature. It is the only web UI allowed.
 4. **LAN-only.** No cloud services, accounts or telemetry (NFR-PRIV-01).
 5. **No arbitrary command execution from the network.** Only `apps.yaml` entries and `actions.yaml` actions run (FR-SEC-06).
 6. **Keep the Pi light.** No browser or Electron in always-on components. Hub idle <1% CPU, <100 MB RSS.
@@ -34,6 +34,7 @@ pi/                   # install.sh, uninstall.sh, lib/, systemd/, udev/, labwc/,
 protocol/fixtures/    # JSON message fixtures shared by Python, Swift and Kotlin tests
 ios/                  # Native iOS app: XcodeGen project.yml, PiTVKit (Swift package), PiTV app, PiTVShare extension
 android/              # Native Android app: Gradle, :core (protocol/client/discovery/storage), :app (Compose UI + ShareActivity)
+web/                  # Secondary browser client served by the hub (E15): static ES modules in web/app, Deno checks and tests
 tools/                # deploy.sh, setup-ssh.sh, pi-logs.sh, tv-screenshot.sh, run-fake-hub.sh, wsclient.py, smoke-test.sh, perf/
 tmp/                  # git-ignored scratch (screenshots, local tokens)
 ```
@@ -57,8 +58,15 @@ tmp/                  # git-ignored scratch (screenshots, local tokens)
   - kotlinx.serialization, OkHttp (HTTP + WebSocket), `NsdManager`, Keystore + DataStore
   - Shared logic lives in the `:core` module, used by `:app` and `ShareActivity`
   - ktlint + Android Lint; JUnit; Compose UI tests
+- **Web (E15):**
+  - Plain ES2022 modules with JSDoc types, no framework, no runtime dependencies, no build step
+  - `deno check`, `deno lint`, `deno fmt --check` and `deno test`
+  - Playwright (Python, in `hub/`) for browser UI tests
+  - First load ≤150 KB compressed
+  - No inline script or style (CSP)
+  - The token lives only in an HttpOnly cookie; page scripts never see it
 - **Parity:** implement each mobile story on both platforms with the same behavior. Build the lead platform first (OQ-01, default iOS), then port.
-- **Protocol changes:** update `docs/api-protocol.md`, `protocol/fixtures/`, the pydantic models, the Swift models (`PiTVKit`) and the Kotlin models (`:core`) in the same commit.
+- **Protocol changes:** update `docs/api-protocol.md`, `protocol/fixtures/`, the pydantic models, the Swift models (`PiTVKit`), the Kotlin models (`:core`) and, once E15-S04 exists, the web client's parsers (`web/app/core/`) in the same commit.
 - **Config:** YAML in `~/.config/pitv/`. Generated files (Flex Launcher config, units, mpv config) come from templates in `pi/`. Never hand-edit them on the Pi.
 
 ## Commands

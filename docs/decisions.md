@@ -139,7 +139,7 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 
 ## ADR-006 — Mobile: two native apps (Swift/SwiftUI and Kotlin/Jetpack Compose)
 
-**Status:** Accepted (revised: Flutter dropped at the owner's request)
+**Status:** Accepted (revised: Flutter dropped at the owner's request). Amended by ADR-015: a secondary browser client served by the hub is allowed. The decision below, two native apps as the primary clients, is unchanged.
 
 **Context.**
 
@@ -298,3 +298,41 @@ So Brave has no usable Widevine on this Pi (the Bitmovin DRM demo also reports "
 
 **Consequences.** One more permission prompt on Android 13+. While something plays the app shows a persistent notification, which is the point. Quick Settings tiles are still not built.
 
+
+## ADR-015 — Secondary browser client served by the hub
+
+**Status:** Accepted (2026-12-11, owner). E15. Amends ADR-006: the native apps stay the primary clients. Choices marked "S01" are confirmed or changed by spike E15-S01, which runs first. OQ-08 (guest role) and OQ-09 (on by default) are still unanswered and use their defaults: full rights, on.
+
+**Context.**
+
+- ADR-006 ruled out a web UI as *the* remote, and the native apps are built (E09–E11).
+- A native app still costs something:
+  - guests and household members have to install it
+  - on free provisioning the iOS app expires every 7 days (OQ-03)
+  - tablets and laptops have no client
+  - when an app breaks or falls behind the hub, nothing is left but `pitvctl`
+- The hub already exposes every feature as protocol commands, and a browser can speak HTTP and WebSocket to it directly.
+
+**Decision.**
+
+- The native apps remain the primary clients. Native-only features stay native: the share extension and share activity, the playback notification, volume keys, Siri/App Intents and Keychain/Keystore storage.
+- The hub serves a small browser client from its LAN port: `/` and `/app/*`. These are static files only: no server-side rendering, no CDN, and no Node or npm on the Pi or in the hub. `web.enabled` turns it off.
+- **Code:** in `web/`. Plain ES2022 modules with JSDoc types, checked with `deno check`, `deno lint` and `deno fmt`, and tested with `deno test`. No framework and no runtime dependencies.
+  - With no build step, the deployed files are the reviewed files.
+  - Deno is already on the Pi (yt-dlp) and is one binary on the Mac.
+  - Browser UI tests use Playwright for Python, in the hub's uv project.
+- **Auth:** `pair/confirm` with `"session": "cookie"` sets an HttpOnly, SameSite=Strict cookie and leaves the token out of the body. Every authenticated route and the WebSocket upgrade accept that cookie. A cookie-authenticated request must carry the hub's own `Origin`, which blocks cross-site WebSocket hijacking and CSRF. Native clients keep `Authorization: Bearer`. Why a cookie:
+  - page scripts never see the token, so it is never in `localStorage` or a URL
+  - the WebSocket upgrade carries it automatically
+  - Safari's 7-day cap on script-writable storage does not apply to a server-set cookie (S01)
+- **Transport:** plain http/ws by default, the same documented risk as FR-SEC-07. Trusted TLS is optional and is needed only for the features that require a secure context: service worker, install, Wake Lock and Web Share Target (E15-S10, go/no-go from S01).
+- **Protocol:** the same as every other client. The web client decodes `protocol/fixtures/` in its tests, so the contract now has four consumers: Python, Swift, Kotlin and the web client.
+- **Sending links:** a paste field and a `/send?url=` page that plays only after a tap, because any site can link to it. iOS gets a bookmarklet or a Shortcut that opens `/send`. Android gets Web Share Target only with trusted TLS.
+
+**Consequences.**
+
+- A third client to keep in step. Fixtures and E15's criteria cover it, and each protocol change also updates `web/app/core/`.
+- The hub serves about 150 KB of static files. That costs nothing at idle, and hard constraint 6 (no browser in always-on Pi components) is untouched, because the browser runs on the phone.
+- New attack surface: an unauthenticated static UI and cookie auth. CSP, the Origin check, log redaction of `Cookie`/`Set-Cookie` and the E14-S01 security review cover it.
+- The web client can't do mDNS, an iOS share sheet target, lock-screen controls or volume keys. E15 lists the limits, and so will the user guide.
+- CLAUDE.md hard constraint 3 and FR-APP-01 now allow this secondary client explicitly (done on acceptance, 2026-12-11).
