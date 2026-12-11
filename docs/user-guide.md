@@ -22,6 +22,21 @@
 - **Apps and Actions:** tiles launch apps; quick actions (restart a browser, update yt-dlp, …) are defined in `~/.config/pitv/actions.yaml`.
 - **Mirroring:** iPhone: Control Center → Screen Mirroring → *Pi TV*. Android: Mirror this phone in the app (needs Android 11+ and Wireless debugging). *(unverified)*
 
+## Using Pi TV from a phone browser (no app)
+
+The hub also serves a remote that runs in any phone browser, for a guest, a phone without the app, or a quick try. It is a smaller twin of the app: D-pad, touch and trackpad surfaces, keyboard, playback, volume, Apps, Actions, TV & audio, Settings and *Send a link*. It never replaces an app feature. *(unverified on phones)*
+
+1. On a phone on the same Wi-Fi open `http://pitv.local:8765/` (or `http://<the Pi's address>:8765/`).
+2. Tap *Show the code on the TV*, then type the 6-digit code from the TV. The browser stays paired (a cookie), so next time it opens straight on the remote. Remove it any time under Settings → Paired devices, or with *Forget this TV*.
+3. Optional: *Add to Home Screen* (Safari: Share → Add to Home Screen; Chrome: menu → Add to Home screen) for an icon that opens without browser bars.
+
+### Send a link from the browser
+
+- **Paste:** the dock's *Send link* opens a box. Paste a link, or text that contains one, then choose *Play now*, *Add to queue* or *Open in browser*. Your default (Settings → Links you send) is the highlighted button.
+- **Bookmark:** Settings → *Send the page you are on, from your browser* shows a small piece of code. Copy it, then in Safari (iPhone) bookmark any page, open Bookmarks → Edit, tap that bookmark, name it "Send to Pi TV" and paste the code as its address. In Chrome (Android) bookmark any page, edit the bookmark and paste the code into its URL. On a video page, open the bookmark: the remote opens with that page's link ready. *(unverified on phones)*
+- **iPhone Shortcut for the share sheet:** in the Shortcuts app make a shortcut that shows in the Share Sheet, accepts URLs, and does one thing: **Open URLs** with `http://pitv.local:8765/send#` followed by the *Shortcut Input* variable (no other action is needed; the link goes after the `#` exactly as it is, so it needs no encoding; `/send?url=<the link, URL-encoded>` works too). The Shortcut holds no password or token: the browser you opened it in is the one that is paired. If it is not paired yet, the page asks for the code first and then returns to the link. Unlike the app's *Send to Pi TV*, it leaves the app you shared from. *(unverified)*
+- **Safety:** a link that opens `/send` only *shows* the link and three buttons. Nothing plays until you tap one, so another web page cannot make your TV play anything by linking to it.
+
 ## Pairing a new phone
 
 Open the app → pick the TV → enter the 6-digit code shown on the TV (expires after 2 minutes; 5 wrong tries lock pairing for 60 s). Revoke phones under Settings → Paired devices.

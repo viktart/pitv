@@ -486,3 +486,23 @@ async def test_the_glyph_route_does_not_hide_the_pages_own_icons(hub: HubContext
     async with _client(hub) as c:
         r = await c.get("/app/icons/icon-192.png")
     assert r.status_code == 200 and _png_width(r.content) == 192
+
+
+async def test_send_serves_the_page_so_the_client_can_confirm_a_handed_over_link(live: Live) -> None:
+    async with live.client() as c:
+        index = await c.get("/", headers={"Accept-Encoding": "identity"})
+        send = await c.get("/send?url=https%3A%2F%2Fyoutu.be%2Fabc", headers={"Accept-Encoding": "identity"})
+        head = await c.request("HEAD", "/send")
+        other = await c.get("/sender")
+    assert send.status_code == 200 and send.content == index.content
+    assert send.headers["content-type"] == "text/html; charset=utf-8" and send.headers["content-security-policy"]
+    assert head.status_code == 200 and head.content == b""
+    assert other.status_code == 404, "only /send, not anything that starts with it"
+
+
+async def test_send_is_not_on_the_admin_socket_nor_for_strangers(hub: HubContext) -> None:
+    transport = httpx.ASGITransport(app=create_app(hub, "admin"))
+    async with httpx.AsyncClient(transport=transport, base_url="http://hub") as c:
+        assert (await c.get("/send")).status_code == 404
+    async with _client(hub, "8.8.8.8") as c:
+        assert (await c.get("/send")).status_code == 403

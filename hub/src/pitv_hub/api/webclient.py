@@ -207,6 +207,8 @@ def add_web_routes(app: FastAPI, hub: HubContext) -> None:
         return Response(content=b"" if request.method == "HEAD" else png, media_type="image/png", headers=headers)
 
     app.add_api_route("/", index, methods=["GET", "HEAD"], include_in_schema=False)
+    # the page that confirms a link handed over by a bookmarklet, a Shortcut or another page (E15-S09): the same page, the client routes
+    app.add_api_route("/send", index, methods=["GET", "HEAD"], include_in_schema=False)
     # before the catch-all below: these are drawn by the hub, they are not files
     app.add_api_route("/app/glyphs/{name}.png", glyph, methods=["GET", "HEAD"], include_in_schema=False)
     app.add_api_route("/app/{rel:path}", files, methods=["GET", "HEAD"], include_in_schema=False)

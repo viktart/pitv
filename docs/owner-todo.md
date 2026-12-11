@@ -33,6 +33,18 @@ Claude Code adds items here while working autonomously and leaves them for when 
 
 - [ ] Run `tools/run-fake-hub.sh` (without `--no-advertise`) and `dns-sd -B _pitv._tcp` in another terminal; "Pi TV" should be listed (E02-S06/E03-S05).
 
+## E15 web client: phone checks (collected while Claude worked on without you)
+
+Open `http://pitv.local:8765/` on the phone (the Pi must run the latest `tools/deploy.sh`). Tick what works, note what does not. Claude has verified all of this only in a desktop browser against a fake hub.
+
+- [ ] **S04 reconnect:** with the remote open and connected, lock the phone for a minute (or switch Wi-Fi off and on). Back on the page, "Connected" returns within about 2 seconds without reloading.
+- [ ] **S05 Home Screen:** Safari: Share → Add to Home Screen; Chrome: menu → Add to Home screen. Name "Pi TV", the TV icon, opens without browser bars. Report whether it needs pairing again (a Home Screen app may not share the browser's cookie).
+- [ ] **S06 feel:** D-pad, volume and seek buttons answer without lag; the phone vibrates on press where the browser allows (Android Chrome yes, iPhone Safari no).
+- [ ] **S07 trackpad:** the Trackpad surface moves the pointer, taps click, two fingers scroll, hold-then-move drags, and the page does not scroll, zoom or go back while you use it. Use it for two minutes and watch for stutter.
+- [ ] **S07 typing:** *Live* and *Compose* keyboard type "zażółć gęślą jaźń" and an emoji into Brave on the TV. Keep-screen-on only works over HTTPS (so not before S10).
+- [ ] **S09 bookmark:** Settings → *Send the page you are on…*, copy the code, make the bookmark as the steps say (Safari iPhone, Chrome Android), then open it on a YouTube page: the remote opens with that video's link ready and nothing plays until you tap. Tell me if Safari or Chrome refuses the address.
+- [ ] **S09 Shortcut (iPhone):** make the share-sheet Shortcut from `docs/user-guide.md` ("Send a link from the browser"), share a YouTube page to it. The remote page opens with the link; *Play now* plays it. Tell me the exact action names if they differ from the guide.
+
 ## Toolchains (for the mobile apps)
 
 - [x] Android toolchain: found Android Studio (JBR JDK 25), SDK in `~/Library/Android/sdk` and Gradle 9.9.3. Build with `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :core:test`. No system `java` exists, so export JAVA_HOME first.

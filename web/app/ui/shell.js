@@ -71,6 +71,7 @@ export function createShell({ store }) {
       sheetButton('apps', 'Apps'),
       sheetButton('actions', 'Actions'),
       sheetButton('tv', 'TV & audio'),
+      sheetButton('send', 'Send link'),
     ),
   );
 
@@ -149,6 +150,7 @@ export function createShell({ store }) {
   registerSheet('apps', comingLater('Apps'));
   registerSheet('actions', comingLater('Actions'));
   registerSheet('tv', comingLater('TV & audio'));
+  registerSheet('send', comingLater('Send a link'));
   return {
     element,
     slots,

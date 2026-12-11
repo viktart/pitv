@@ -207,6 +207,7 @@ The browser client (E15, ADR-015) is served from the same port:
 | Method & path | Auth | Response |
 |---|---|---|
 | `GET /` | none | `web/app/index.html` |
+| `GET /send` | none | The same page as `/`. The client reads the link to confirm from `?url=`, then `?text=`, then `?title=`, or after the `#` (`/send#<link as it is>`); it shows the link and three buttons and sends nothing without a tap. Not on the admin socket |
 | `GET /app/*` | none | Static file under `web.root` (`.html .js .mjs .css .json .webmanifest .svg .png .ico .txt` only) |
 | `GET /app/glyphs/<name>.png` | none | The TV launcher's glyph for a Material-style icon name (`[a-z0-9_]{1,40}`), white on transparent, `?size=64\|128\|256` (default 128). Drawn by the hub and cached; unknown names get a generic glyph. Used by the Apps and Actions tiles |
 

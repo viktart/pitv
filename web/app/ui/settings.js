@@ -4,6 +4,7 @@
 
 import { SCROLL_SPEED_RANGE, SENSITIVITY_RANGE, SHARE_MODES, SPONSORBLOCK_CHOICES } from '../core/prefs.js';
 import { connectionLabel, relativeTime, systemFacts } from '../core/view-model.js';
+import { bookmarklet } from '../core/links.js';
 import { confirmDialog } from './confirm.js';
 import { h } from './dom.js';
 
@@ -90,6 +91,61 @@ export function createSettingsSheet(
       ...values.map((v) => h('option', { value: v, selected: v === get() }, names[v] ?? v)),
     );
     return h('div', { class: 'setting select' }, h('label', { for: id }, label), select);
+  }
+
+  /**
+   * A bookmark that sends the page you are on to the TV: its code to copy, and how to save it in Safari or Chrome.
+   * (A bookmarklet cannot be dragged on a phone, so it is copied and pasted into a bookmark's address.)
+   */
+  function bookmarkletBox() {
+    const code = bookmarklet(location.origin);
+    if (code === '') return document.createDocumentFragment(); // an origin we cannot quote safely: no bookmark offered
+    const box = h('textarea', {
+      class: 'field code',
+      readonly: true,
+      rows: 3,
+      'aria-label': 'Bookmark code',
+      spellcheck: 'false',
+    }, code);
+    const copy = h('button', { class: 'btn', type: 'button' }, 'Copy the code');
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch {
+        box.focus();
+        box.select(); // no clipboard access here: the code is selected, copy it by hand
+      }
+      copy.textContent = 'Copied';
+      setTimeout(() => (copy.textContent = 'Copy the code'), 2000);
+    });
+    return h(
+      'details',
+      { class: 'bookmarklet' },
+      h('summary', {}, 'Send the page you are on, from your browser'),
+      h(
+        'p',
+        { class: 'dim' },
+        'Save a bookmark that sends the current page to the TV. It only opens a page here; you still choose what the TV does.',
+      ),
+      box,
+      copy,
+      h(
+        'ol',
+        { class: 'dim' },
+        h('li', {}, 'Copy the code above.'),
+        h(
+          'li',
+          {},
+          'Safari (iPhone): bookmark any page (Share, Add Bookmark), open Bookmarks, tap Edit, tap that bookmark, name it "Send to Pi TV", and paste the code as its address.',
+        ),
+        h(
+          'li',
+          {},
+          'Chrome (Android): bookmark any page (menu, star), open Bookmarks, edit it, name it "Send to Pi TV", and paste the code into the URL.',
+        ),
+        h('li', {}, 'On a video page, open the bookmark. It opens this remote with the link ready.'),
+      ),
+    );
   }
 
   /** @param {Array<[string, string]>} rows */
@@ -254,6 +310,7 @@ export function createSettingsSheet(
           () => prefs.sponsorblock,
           (v) => (prefs.sponsorblock = v),
         ),
+        bookmarkletBox(),
         h('h3', { class: 'group' }, 'TV and audio'),
         h('button', { class: 'btn', type: 'button', onClick: () => context.openSheet('tv') }, 'Open TV & audio'),
         h('h3', { class: 'group' }, 'System'),

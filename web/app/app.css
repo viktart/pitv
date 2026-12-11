@@ -277,7 +277,7 @@ label {
 
 .dock {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: var(--gap);
   position: sticky;
   bottom: 0;
@@ -812,6 +812,38 @@ label {
   .spinner {
     animation: none; /* a still ring: the "Running" label and the disabled tile still say it */
   }
+}
+
+/* ----------------------------------------------------------------------------------------- send a link */
+
+.link {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.found {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.field.code {
+  font: 0.8125rem/1.4 ui-monospace, Menlo, Consolas, monospace;
+  margin: 0.5rem 0;
+}
+
+.bookmarklet {
+  margin: var(--gap) 0;
+}
+
+.bookmarklet summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
 }
 
 /* ---------------------------------------------------------------------------------------------------- sheets */

@@ -10,6 +10,7 @@ import { HubHttp } from '../core/http.js';
 import { keyboardAction } from '../core/keymap.js';
 import { PairingFlow } from '../core/pairing.js';
 import { createPrefs } from '../core/prefs.js';
+import { parseRoute } from '../core/links.js';
 import { createRemote, describeError } from '../core/remote.js';
 import { createWakeLock } from '../core/wakelock.js';
 import { bindStore, createStore, initialState } from '../core/store.js';
@@ -17,6 +18,8 @@ import { h } from './dom.js';
 import { createActionsController } from './actions.js';
 import { createAppsSheet } from './apps.js';
 import { createKeyboardSheet } from './keyboard.js';
+import { createSendPage } from './send-page.js';
+import { createSendPanel } from './send.js';
 import { createPairingView } from './pairing-view.js';
 import { createPlayerSheets } from './player.js';
 import { mountRemote } from './remote.js';
@@ -69,7 +72,7 @@ export function startApp(
     const decision = await bootDecision(http);
     info = decision.info;
     if (decision.screen !== 'blocked') {
-      return decision.screen === 'main' ? enterMain(decision.info) : enterPairing(decision.info, null);
+      return decision.screen === 'main' ? enterRoute(decision.info) : enterPairing(decision.info, null);
     }
     switch (decision.reason) {
       case 'update_client':
@@ -93,10 +96,28 @@ export function startApp(
     const flow = new PairingFlow({ http, timers, deviceName: defaultDeviceName(userAgent, touchPoints), notice });
     const view = createPairingView({ hubName: hubInfo.name, flow });
     flow.onChange((state) => {
-      if (state.step === 'done') enterMain(hubInfo);
+      if (state.step === 'done') enterRoute(hubInfo);
     });
     show(view.element);
     disposers.push(view.dispose, () => flow.dispose());
+  }
+
+  /** The address decides: the remote, or the /send page for a link that was handed over. @param {import('../core/protocol.js').HubInfo} hubInfo */
+  function enterRoute(hubInfo) {
+    const route = parseRoute(location);
+    if (route.name === 'send') {
+      client?.stop();
+      show(
+        createSendPage({
+          http,
+          prefs,
+          link: route.link,
+          onUnauthorized: () => enterPairing(hubInfo, 'Pair this browser first, then send the link again.'),
+        }),
+      );
+    } else {
+      enterMain(hubInfo);
+    }
   }
 
   /** @param {import('../core/protocol.js').HubInfo} hubInfo */
@@ -115,6 +136,19 @@ export function startApp(
     shell.registerSheet('keyboard', createKeyboardSheet({ remote, prefs, haptics, timers }));
     shell.registerSheet('apps', createAppsSheet({ http, remote, store }));
     shell.registerSheet('tv', createTvSheet({ remote, store }));
+    shell.registerSheet('send', {
+      title: 'Send a link',
+      render(body, context) {
+        const panel = createSendPanel({
+          http,
+          prefs,
+          notify: (text) => shell.showToast(text),
+          onSent: () => context.close(),
+        });
+        body.append(panel.element);
+        context.afterOpen(() => panel.focus());
+      },
+    });
     const actions = createActionsController({ http, remote, shell });
     shell.registerSheet('actions', actions.sheet);
     shell.registerSheet(
