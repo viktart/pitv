@@ -113,7 +113,7 @@ final class AppModel {
             switch e.code {
             case "invalid_code": pairing = .invalid(attemptsLeft: e.details?["attempts_left"]?.intValue)
             case "expired": pairing = .expired
-            case "locked": pairing = .locked(seconds: e.details?["retry_after"]?.intValue ?? 60)
+            case "locked": pairing = .locked(seconds: e.details?["retry_after_s"]?.intValue ?? 60)  // docs/api-protocol.md: retry_after_s
             default: pairing = .failed(e.message)
             }
         } catch { pairing = .failed(Self.describe(error)) }
