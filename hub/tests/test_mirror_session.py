@@ -43,7 +43,7 @@ async def test_poll_runs_journalctl_with_cursor_and_feeds_lines(hub: HubContext)
     await w.poll_once("/tmp/c")
     assert hub.state.snapshot().mirroring.airplay.client == "Pixel"
     argv = next(c for c in proc.calls if c[0] == "run")[1][0]
-    assert list(argv[:4]) == ["journalctl", "--user", "-u", "pitv-uxplay.service"] and "--cursor-file=/tmp/c" in argv
+    assert list(argv[:3]) == ["journalctl", "--user-unit", "pitv-uxplay.service"] and "--cursor-file=/tmp/c" in argv
 
 
 async def test_disconnect_resumes_playback_only_if_we_paused_it(hub: HubContext) -> None:

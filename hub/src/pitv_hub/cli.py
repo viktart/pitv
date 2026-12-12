@@ -246,7 +246,7 @@ def logs(
     follow: Annotated[bool, typer.Option("-f", "--follow")] = False, since: Annotated[str | None, typer.Option(help="e.g. 10m")] = None
 ) -> None:
     """Hub logs from journald."""
-    argv = ["journalctl", "--user", "-u", "pitv-hub", "-o", "cat", "--no-pager"]
+    argv = ["journalctl", "--user-unit", "pitv-hub", "-o", "cat", "--no-pager"]
     if follow:
         argv.append("-f")
     if since:

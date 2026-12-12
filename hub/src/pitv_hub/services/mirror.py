@@ -219,7 +219,7 @@ class MirrorSessionWatcher:
     POLL_S = 2.0
 
     def journal_argv(self, cursor_file: str) -> list[str]:
-        return ["journalctl", "--user", "-u", "pitv-uxplay.service", "-o", "cat", "--no-pager", f"--cursor-file={cursor_file}"]
+        return ["journalctl", "--user-unit", "pitv-uxplay.service", "-o", "cat", "--no-pager", f"--cursor-file={cursor_file}"]
 
     async def poll_once(self, cursor_file: str) -> None:
         r = await self.hub.backends.process.run(self.journal_argv(cursor_file), timeout=5, max_output=65536)

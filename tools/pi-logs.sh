@@ -10,4 +10,4 @@ while [ $# -gt 0 ]; do
   esac
 done
 # shellcheck disable=SC2086  # intentional word splitting of the optional flags
-exec ssh "${PITV_HOST:-pitv}" "journalctl --user -u pitv-hub -o cat --no-pager ${FOLLOW} ${SINCE}"
+exec ssh "${PITV_HOST:-pitv}" "journalctl --user-unit pitv-hub -o cat --no-pager ${FOLLOW} ${SINCE}"

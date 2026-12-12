@@ -22,7 +22,7 @@ wait_for_hub() {
     sleep 0.5
   done
   echo "hub did not come back within 15 s; last log lines:" >&2
-  ssh "${HOST}" 'journalctl --user -u pitv-hub -o cat --no-pager -n 30' >&2 || true
+  ssh "${HOST}" 'journalctl --user-unit pitv-hub -o cat --no-pager -n 30' >&2 || true
   return 1
 }
 

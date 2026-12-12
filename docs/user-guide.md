@@ -68,7 +68,7 @@ Open the app → pick the TV → enter the 6-digit code shown on the TV (expires
 ## Troubleshooting
 
 - `ssh pitv pitvctl doctor` prints a check list (hub, mpv, yt-dlp, uinput, Wi-Fi, …); fix the first red line first.
-- Logs: `tools/pi-logs.sh -f` from the Mac, or `journalctl --user -u pitv-hub`.
+- Logs: `tools/pi-logs.sh -f` from the Mac, or `journalctl --user-unit pitv-hub`.
 - Phone can't find the TV: check both are on the same network and Local Network permission is granted (iOS); type the Pi's IP in the pairing screen.
 - No pointer or keys: `doctor` must show uinput OK and your user in the `input` group (log out/in or reboot after the first install).
 
