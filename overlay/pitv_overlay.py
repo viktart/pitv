@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """pitv-overlay: GTK4 + gtk4-layer-shell overlay for the TV (E06-S07).
 
-Listens on $XDG_RUNTIME_DIR/pitv/overlay.sock for JSON lines (toast, volume, loading, pairing_code, clear) and
-shows a rounded dark panel on the `overlay` layer without keyboard focus. Untested off the Pi: see ADR-012 and
+Listens on $XDG_RUNTIME_DIR/pitv/overlay.sock for JSON lines (toast, volume, loading, pairing_code, qr, clear) and
+shows a rounded dark panel on the `overlay` layer without keyboard focus. `qr` carries the code as a base64 PNG (the hub
+encodes it; this helper needs no QR or drawing library, pycairo is not on the Pi) and a caption, shown centred for `seconds`. Untested off the Pi: see ADR-012 and
 spike E06-S07 for the layer-shell behavior on labwc.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import socket
@@ -16,15 +18,17 @@ from pathlib import Path
 
 import gi
 
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
-from gi.repository import GLib, Gtk, Gtk4LayerShell  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, Gtk4LayerShell  # noqa: E402
 
 CSS = b"""
 window { background: transparent; }
 .panel { background: rgba(16,19,26,0.92); border-radius: 28px; padding: 28px 44px; }
 .panel label { color: white; font-size: 44px; font-weight: 600; }
 .code { font-size: 96px; font-family: monospace; letter-spacing: 12px; }
+.panel label.caption { font-size: 30px; font-weight: 500; }
 """
 
 
@@ -35,6 +39,7 @@ class Overlay(Gtk.Application):
         self.label: Gtk.Label | None = None
         self.hide_id = 0
         self.countdown_id = 0
+        self.qr_picture: Gtk.Picture | None = None
 
     def do_activate(self) -> None:
         win = Gtk.Window(application=self)
@@ -48,8 +53,12 @@ class Overlay(Gtk.Application):
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_display(win.get_display(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.label = Gtk.Label()
-        box = Gtk.Box()
+        self.qr_picture = Gtk.Picture()
+        self.qr_picture.set_can_shrink(False)  # shown at its own pixel size: the hub made it with whole pixels per module
+        self.qr_picture.set_visible(False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
         box.add_css_class("panel")
+        box.append(self.qr_picture)
         box.append(self.label)
         win.set_child(box)
         self.win = win
@@ -75,8 +84,24 @@ class Overlay(Gtk.Application):
                 except ValueError:
                     continue
 
+    def show_qr(self, png: bytes, caption: str, seconds: int) -> None:
+        assert self.win is not None and self.label is not None and self.qr_picture is not None
+        self.qr_picture.set_paintable(Gdk.Texture.new_from_bytes(GLib.Bytes.new(png)))
+        self.qr_picture.set_visible(True)
+        self.label.set_text(caption)
+        self.label.remove_css_class("code")
+        self.label.add_css_class("caption")
+        Gtk4LayerShell.set_anchor(self.win, Gtk4LayerShell.Edge.BOTTOM, False)  # a code to scan sits in the middle
+        self.win.present()
+        if self.hide_id:
+            GLib.source_remove(self.hide_id)
+        self.hide_id = GLib.timeout_add(seconds * 1000, self.hide)
+
     def show(self, text: str, ms: int, css: str | None = None) -> None:
-        assert self.win is not None and self.label is not None
+        assert self.win is not None and self.label is not None and self.qr_picture is not None
+        self.qr_picture.set_visible(False)
+        self.label.remove_css_class("caption")
+        Gtk4LayerShell.set_anchor(self.win, Gtk4LayerShell.Edge.BOTTOM, True)
         self.label.set_text(text)
         for c in ("code",):
             self.label.remove_css_class(c)
@@ -119,6 +144,14 @@ class Overlay(Gtk.Application):
 
             tick()
             self.countdown_id = GLib.timeout_add_seconds(1, tick)
+        elif t == "qr":
+            try:
+                png = base64.b64decode(str(m.get("png", "")), validate=True)
+            except ValueError:
+                return False
+            if png.startswith(b"\x89PNG"):
+                seconds = max(1, min(300, int(m.get("seconds", 60))))  # type: ignore[call-overload]
+                self.show_qr(png, str(m.get("caption", "")), seconds)
         elif t == "clear":
             self.hide()
         return False

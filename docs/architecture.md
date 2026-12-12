@@ -128,7 +128,7 @@ hub/src/pitv_hub/
 | `AudioBackend` | `volume()`, `set_volume(pct)`, `step(delta)`, `set_mute(bool)`, `sinks()`, `set_default_sink(id)` |
 | `CecBackend` | `power_status()`, `wake()`, `standby()`, `make_active_source()`; events: `remote_key(key)` |
 | `ProcessBackend` | `spawn(argv, env, name)`, `is_running(name)`, `terminate(name)`; events: `exited(name, code)` |
-| `OverlayBackend` | `toast(text, level, ms)`, `volume(pct, muted)`, `loading(text)`, `pairing_code(code, seconds)`, `clear()` |
+| `OverlayBackend` | `toast(text, level, ms)`, `volume(pct, muted)`, `loading(text)`, `pairing_code(code, seconds)`, `qr(rows, caption, seconds)` (E15-S12: the modules as rows of `0`/`1`, drawn centred by the overlay; the hub encodes it in `qr.py`, so the Pi needs no QR library), `clear()` |
 | `MirrorBackend` | `airplay_set(enabled)`, `airplay_status()`, `android_pair(host, port, code)`, `android_connect(host, port)`, `android_start(serial)`, `android_stop()` |
 | `SystemBackend` | `reboot()`, `shutdown()`, `status()` |
 

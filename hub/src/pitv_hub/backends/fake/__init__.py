@@ -519,6 +519,11 @@ class FakeOverlay(Recorder):
         super().__init__()
         self.pairing: tuple[str, int] | None = None
         self.toasts: list[tuple[str, ToastLevel]] = []
+        self.qrs: list[tuple[tuple[str, ...], str, int]] = []
+
+    async def qr(self, rows: Sequence[str], caption: str, seconds: int) -> None:
+        self._rec("qr", tuple(rows), caption, seconds)
+        self.qrs.append((tuple(rows), caption, seconds))
 
     async def toast(self, text: str, level: ToastLevel = "info", ms: int = 3000) -> None:
         self._rec("toast", text, level, ms)

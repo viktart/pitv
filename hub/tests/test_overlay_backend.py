@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import shutil
 import tempfile
 from pathlib import Path
 
+from pitv_hub import qr
 from pitv_hub.backends.overlay import OverlaySocketBackend
 
 
@@ -45,6 +47,30 @@ async def test_sends_json_lines_and_reconnects_and_is_quiet_when_absent() -> Non
     await asyncio.sleep(0.1)
     assert got and got[0]["text"] == "again"
     server2.close()
+    if b._writer:
+        b._writer.close()
+    shutil.rmtree(d, ignore_errors=True)
+
+
+async def test_a_qr_code_goes_out_as_a_png_the_overlay_can_show_unchanged() -> None:
+    d = Path(tempfile.mkdtemp(prefix="pitv-ov-", dir="/tmp"))
+    sock = d / "overlay.sock"
+    got: list[dict[str, object]] = []
+
+    async def handle(reader: asyncio.StreamReader, _w: asyncio.StreamWriter) -> None:
+        while line := await reader.readline():
+            got.append(json.loads(line))
+
+    server = await asyncio.start_unix_server(handle, str(sock))
+    b = OverlaySocketBackend(sock)
+    matrix = qr.encode("http://pitv.local:8765/")
+    await b.qr(qr.to_rows(matrix), "http://pitv.local:8765/", 60)
+    await asyncio.sleep(0.1)
+    [msg] = got
+    assert msg["t"] == "qr" and msg["caption"] == "http://pitv.local:8765/" and msg["seconds"] == 60
+    assert base64.b64decode(str(msg["png"]), validate=True) == qr.to_png(matrix)
+    assert "rows" not in msg
+    server.close()
     if b._writer:
         b._writer.close()
     shutil.rmtree(d, ignore_errors=True)

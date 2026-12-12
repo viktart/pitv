@@ -12,7 +12,7 @@ import secrets
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from ..api import models as m
 from ..api.commands import CommandContext
@@ -35,6 +35,7 @@ class Builtin:
     icon: str
     confirm: bool
     handler: Callable[[HubContext], Awaitable[str]]
+    output: Literal["toast", "none"] = "toast"  # "none": silent on success (the action puts its own thing on the TV), a failure still shows
 
 
 async def _update_ytdlp(hub: HubContext) -> str:
@@ -74,6 +75,13 @@ async def _tv_off(hub: HubContext) -> str:
     return "TV off"
 
 
+async def _web_qr(hub: HubContext) -> str:
+    from .webqr import show_web_qr
+
+    await show_web_qr(hub)
+    return ""  # and the action is declared output="none": a toast would replace the QR code on the TV at once
+
+
 BUILTINS = [
     Builtin("sys.update-ytdlp", "Update yt-dlp", "sync", False, _update_ytdlp),
     Builtin("sys.restart-hub", "Restart Pi TV hub", "restart_alt", True, _restart_hub),
@@ -81,6 +89,7 @@ BUILTINS = [
     Builtin("sys.shutdown", "Shut down Pi", "power_settings_new", True, _shutdown),
     Builtin("sys.airplay-toggle", "Toggle AirPlay", "cast", False, _airplay_toggle),
     Builtin("sys.tv-off", "TV off", "tv_off", False, _tv_off),
+    Builtin("sys.web-qr", "Show web remote QR", "qr_code_2", False, _web_qr, output="none"),
 ]
 
 
@@ -102,7 +111,7 @@ class ActionService:
         cfg = self.hub.config.bundle.config.actions
         hidden = set(cfg.hide_builtins)
         out = [
-            m.Action(id=b.id, title=b.title, icon=b.icon, confirm=b.confirm, output="toast", group="System")
+            m.Action(id=b.id, title=b.title, icon=b.icon, confirm=b.confirm, output=b.output, group="System")
             for b in BUILTINS
             if b.id not in hidden
         ]
@@ -151,6 +160,7 @@ class ActionService:
         code, output, mode = 0, "", "toast"
         try:
             if isinstance(action, Builtin):
+                mode = action.output
                 try:
                     output = await action.handler(self.hub)
                 except Exception as exc:
@@ -172,11 +182,16 @@ class ActionService:
             self._runs.pop(run_id, None)
         dur = int((time.monotonic() - t0) * 1000)
         log.info("action finished", extra={"action": run.action_id, "run": run_id, "code": code, "dur_ms": dur})
-        tail = output.encode("utf-8", "replace")[-EVENT_TAIL_BYTES:].decode("utf-8", "ignore") if mode != "none" else None
+        failed_quiet_builtin = code != 0 and isinstance(action, Builtin) and action.output == "none"  # nothing else is on screen: say why
+        tail = (
+            output.encode("utf-8", "replace")[-EVENT_TAIL_BYTES:].decode("utf-8", "ignore")
+            if mode != "none" or failed_quiet_builtin
+            else None
+        )
         self.hub.bus.publish(
             "action_finished", m.ActionFinished(run_id=run_id, id=run.action_id, exit_code=code, duration_ms=dur, output_tail=tail)
         )
-        if mode == "toast":
+        if mode == "toast" or failed_quiet_builtin:
             line = next((ln.strip() for ln in output.splitlines() if ln.strip()), "")
             text = line[:120] if code == 0 and line else ("Done" if code == 0 else f"Failed ({code})")
             try:

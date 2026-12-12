@@ -10,6 +10,7 @@ import os
 import signal
 import socket
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import uvicorn
@@ -46,6 +47,13 @@ class ConsoleOverlay(FakeOverlay):
         await super().toast(text, level, ms)
         print(f"  [toast:{level}] {text}", flush=True)
 
+    async def qr(self, rows: Sequence[str], caption: str, seconds: int) -> None:
+        await super().qr(rows, caption, seconds)
+        pad = ["0" * (len(rows[0]) + 4)] * 2
+        grid = [*pad, *("00" + r + "00" for r in rows), *pad]  # a quiet zone of two modules, enough for a terminal
+        art = "\n".join("  " + "".join("  " if c == "1" else "██" for c in row) for row in grid)  # dark on a light block, as on the TV
+        print(f"\n{art}\n  {caption}  (shown for {seconds} s)\n", flush=True)
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="pitv-hub", description="Pi TV hub")
@@ -61,6 +69,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 async def serve(hub: HubContext, host: str, port: int, admin_socket: Path | None, advertise: bool) -> None:
+    hub.listen_port = port
     loop = asyncio.get_running_loop()
     servers: list[uvicorn.Server] = []
 

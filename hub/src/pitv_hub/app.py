@@ -116,6 +116,7 @@ class HubContext:
     mirror_watcher: MirrorSessionWatcher | None = None
     windows_service: WindowService | None = None
     started_monotonic: float = field(default_factory=time.monotonic)
+    listen_port: int | None = None  # set by the server when it binds (a --port override is not in the config)
     background: list[asyncio.Task[None]] = field(default_factory=list)
 
     # -- identity

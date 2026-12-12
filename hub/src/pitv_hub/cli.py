@@ -24,7 +24,9 @@ from . import __version__, paths
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Control the Pi TV hub.")
 devices_app = typer.Typer(no_args_is_help=True, help="Paired devices.")
 launcher_app = typer.Typer(no_args_is_help=True, help="TV launcher.")
+web_app = typer.Typer(no_args_is_help=True, help="The browser remote (E15).")
 app.add_typer(devices_app, name="devices")
+app.add_typer(web_app, name="web")
 app.add_typer(launcher_app, name="launcher")
 
 JsonOpt = Annotated[bool, typer.Option("--json", help="machine-readable output")]
@@ -205,6 +207,12 @@ def launch(app_id: str) -> None:
 def action(action_id: str, confirm: Annotated[bool, typer.Option("--confirm")] = False) -> None:
     """Run an action from actions.yaml."""
     _run(lambda: _print(_cmd("action", id=action_id, confirm=confirm)))
+
+
+@web_app.command("qr")
+def web_qr() -> None:
+    """Show a QR code with the web client's address on the TV for 60 seconds."""
+    _run(lambda: _print(_cmd("action", id="sys.web-qr", confirm=False)))
 
 
 @app.command()

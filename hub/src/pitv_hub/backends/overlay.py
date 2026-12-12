@@ -7,12 +7,15 @@ blocks or fails because of it. One reconnect attempt per call.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from .. import qr
 from .base import ToastLevel
 
 log = logging.getLogger("pitv.overlay")
@@ -55,6 +58,13 @@ class OverlaySocketBackend:
 
     async def pairing_code(self, code: str, seconds: int) -> None:
         await self._send({"t": "pairing_code", "code": code, "seconds": seconds})
+
+    async def qr(self, rows: Sequence[str], caption: str, seconds: int) -> None:
+        """A QR code (rows of 0 and 1, dark = 1) and a line of text under it. It goes out as a PNG: the overlay shows a picture,
+        which needs no drawing library on the Pi (pycairo is not installed there)."""
+        matrix = [[c == "1" for c in row] for row in rows]
+        png = base64.b64encode(qr.to_png(matrix)).decode("ascii")
+        await self._send({"t": "qr", "png": png, "caption": caption, "seconds": seconds})
 
     async def pairing_locked(self, seconds: int) -> None:
         await self._send({"t": "toast", "text": f"Pairing locked for {seconds} s", "level": "warn", "ms": 5000})

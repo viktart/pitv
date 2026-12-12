@@ -120,6 +120,13 @@ def apps(x: float, y: float) -> float:
     return _union(*(_box(x, y, cx, cy, 0.14, 0.14, 0.04) for cx in (0.31, 0.69) for cy in (0.31, 0.69)))
 
 
+def qr_code_2(x: float, y: float) -> float:
+    finders = (_ring(_box(x, y, cx, cy, 0.15, 0.15, 0.02), 0.07) for cx, cy in ((0.3, 0.3), (0.7, 0.3), (0.3, 0.7)))
+    cores = (_box(x, y, cx, cy, 0.04, 0.04) for cx, cy in ((0.3, 0.3), (0.7, 0.3), (0.3, 0.7)))
+    dots = (_box(x, y, cx, cy, 0.04, 0.04) for cx, cy in ((0.6, 0.6), (0.78, 0.6), (0.6, 0.78), (0.78, 0.78), (0.69, 0.69)))
+    return _union(*finders, *cores, *dots)
+
+
 GLYPHS: dict[str, Shape] = {
     "smart_display": smart_display,
     "public": public,
@@ -130,6 +137,7 @@ GLYPHS: dict[str, Shape] = {
     "desktop_windows": desktop_windows,
     "sync": sync,
     "apps": apps,
+    "qr_code_2": qr_code_2,
 }
 
 
