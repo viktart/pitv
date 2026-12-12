@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 and S08 done; S04–S07, S09, S11 and S12 awaiting phone checks; S10 awaiting the owner's go/no-go)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 and S08 done; S04–S07, S09, S11 and S12 awaiting phone checks; S10 closed as Won't)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -285,7 +285,7 @@ Acceptance criteria:
 - [ ] Settings shows a "Send to Pi TV" bookmarklet that opens `/send` with the current page, plus steps for adding it to Safari and Chrome bookmarks. It works from a YouTube page in each browser. `[phone]`
 - [ ] The user guide describes an iOS Shortcut for the share sheet that only *opens* `http://<hub>/send?url=<Shortcut Input>`. The Shortcut holds no token: the browser's session does the auth. Unlike the native share extension, it leaves the source app. `[phone]`
 
-### E15-S10 — Should: installable app over trusted TLS (only if S01 says go)
+### E15-S10 — Should: installable app over trusted TLS (only if S01 says go) — WON'T (closed 2026-12-12)
 
 Browser status: iOS Safari ☐ · Android Chrome ☐
 
@@ -301,7 +301,7 @@ Acceptance criteria:
   - A share POST that carries the session cookie may play in the remembered mode in one tap.
   - A request without the cookie (e.g. a cross-site form post) gets the confirm page.
   - `[fake]`, `[phone]`
-- [ ] If S01 says no-go, close this story as Won't and record the reason in ADR-015.
+- [x] If S01 says no-go, close this story as Won't and record the reason in ADR-015. The owner said no-go on 2026-12-12; the reason is recorded in ADR-015. The other three criteria are not built.
 
 ### E15-S11 — Tests, accessibility and docs
 
@@ -442,3 +442,4 @@ Acceptance criteria:
   - **Trigger:** built-in action `sys.web-qr` ("Show web remote QR", glyph `qr_code_2`) and `pitvctl web qr`. The id has a hyphen like the other built-ins (the criterion said underscore). Built-ins can now declare `output="none"`: this one is silent on success, because the usual "Done" toast replaced the code on the TV within milliseconds (found on the TV, not in the tests, which then got an assertion for it); a failure (for example `web.enabled: false`) still toasts.
   - **Verified on the TV:** deployed to the Pi, `pitvctl web qr`, TV screenshot: the code is centred over the launcher with both addresses under it, and CoreImage decoded the screenshot to `http://pitv.local:8765/`. Hub: 553 tests pass (plus the 25 browser tests), ruff and mypy strict clean.
   - **Not verified:** each phone's camera opening the web client from the code (`[phone]`).
+- **2026-12-12 · E15-S10 closed as Won't** on the owner's no-go. Reason and what the web client does without a secure context are in ADR-015. Nothing was built.

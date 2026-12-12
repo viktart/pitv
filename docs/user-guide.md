@@ -41,7 +41,7 @@ The hub also serves a remote that runs in any phone browser, for a guest, a phon
 | Mirror the phone to the TV | yes | no |
 | Stay connected with the screen off | reconnects at once on wake | same: the page sleeps with the phone and reconnects within about 2 seconds when you come back |
 | Haptic feedback on button presses | iPhone and Android | Android Chrome only (Safari has no vibration) |
-| Keep the screen on while the remote is open | yes | only over HTTPS, which the hub does not offer yet |
+| Keep the screen on while the remote is open | yes | no: a browser only allows it over trusted HTTPS, which the hub does not offer (decided 2026-12-12) |
 | Encrypted connection with a pinned certificate | optional (`pitvctl tls on`) | not yet: plain `http` on your home network, like the apps without TLS |
 | Pairing survives | until you remove it | until you remove it, or the browser's site data is cleared |
 
