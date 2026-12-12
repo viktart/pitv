@@ -26,9 +26,26 @@
 
 The hub also serves a remote that runs in any phone browser, for a guest, a phone without the app, or a quick try. It is a smaller twin of the app: D-pad, touch and trackpad surfaces, keyboard, playback, volume, Apps, Actions, TV & audio, Settings and *Send a link*. It never replaces an app feature. *(unverified on phones)*
 
-1. On a phone on the same Wi-Fi open `http://pitv.local:8765/` (or `http://<the Pi's address>:8765/`).
+1. On a phone on the same Wi-Fi open `http://pitv.local:8765/` (or `http://<the Pi's address>:8765/`). To get the address onto a phone without typing it, run the action *Show web remote QR* (Actions in the app or in the browser remote, or `pitvctl web qr`): the TV shows a QR code for 60 seconds, with the address under it. Point the phone's camera at it. The code holds the address only; the phone still has to pair with the code the TV shows.
 2. Tap *Show the code on the TV*, then type the 6-digit code from the TV. The browser stays paired (a cookie), so next time it opens straight on the remote. Remove it any time under Settings → Paired devices, or with *Forget this TV*.
 3. Optional: *Add to Home Screen* (Safari: Share → Add to Home Screen; Chrome: menu → Add to Home screen) for an icon that opens without browser bars.
+
+### What the browser remote cannot do
+
+| | Native app | Browser remote |
+|---|---|---|
+| Find the TV by itself | yes (Bonjour / NSD) | no: type `pitv.local:8765` or the Pi's address, or bookmark it |
+| Send to Pi TV from the share sheet | yes, stays in the app you shared from | no: the *Send link* box, a bookmark or an iPhone Shortcut (these open the remote and leave the app you were in) |
+| Siri, Shortcuts actions, Android home-screen shortcuts | yes | no |
+| Phone volume keys control the TV, playback notification | Android app | no: a web page cannot read the volume keys or post notifications |
+| Mirror the phone to the TV | yes | no |
+| Stay connected with the screen off | reconnects at once on wake | same: the page sleeps with the phone and reconnects within about 2 seconds when you come back |
+| Haptic feedback on button presses | iPhone and Android | Android Chrome only (Safari has no vibration) |
+| Keep the screen on while the remote is open | yes | only over HTTPS, which the hub does not offer yet |
+| Encrypted connection with a pinned certificate | optional (`pitvctl tls on`) | not yet: plain `http` on your home network, like the apps without TLS |
+| Pairing survives | until you remove it | until you remove it, or the browser's site data is cleared |
+
+If something here matters to you, use the app; the browser remote is the guest and no-install option.
 
 ### Send a link from the browser
 

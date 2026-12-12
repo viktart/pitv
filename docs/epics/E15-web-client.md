@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 and S08 done; S04–S07 and S09 awaiting phone checks)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 and S08 done; S04–S07, S09, S11 and S12 awaiting phone checks; S10 awaiting the owner's go/no-go)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -309,18 +309,20 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 Acceptance criteria:
 
-- [ ] `tools/test-web.sh` runs:
+- [x] `tools/test-web.sh` runs:
   - `deno task check` and `deno task test`
   - the contract test
-  - browser UI tests with Playwright for Python (dev group `web-e2e` in `hub/`) against the fake hub, with WebKit (iPhone) and Chromium (Pixel) emulation
+  - browser UI tests against the fake hub with phone-sized Chrome (iPhone-sized and Pixel-sized screens, touch input). **Changed from Playwright:** a driver for the Chrome that is already installed (`hub/tests/web_ui/cdp.py`, DevTools protocol over the `websockets` package the hub already depends on), because Playwright's browsers are a download that was not approved. See the next item and `docs/owner-todo.md`.
 
   The UI tests cover the pairing states, remote commands, trackpad gestures (synthetic touches → `m`/`s`/`b`), keyboard Live and Compose, apps, actions, settings, the offline and reconnecting banner, `/send` requiring a tap, and revocation. `[fake]`
-- [ ] Every control has an accessible name (checked by a UI test). VoiceOver (Safari) and TalkBack (Chrome) can drive the Remote. `[fake]`, `[phone]`
+- [ ] WebKit (iPhone) emulation for the same tests: needs Playwright's WebKit, a download that waits for the owner's approval. `[fake]`
+- [x] Every control has an accessible name (checked by a UI test over Chrome's accessibility tree on every screen and sheet). `[fake]`
+- [ ] VoiceOver (Safari) and TalkBack (Chrome) can drive the Remote. `[phone]`
+- [x] `tools/perf/idle.py` exists (CPU % and peak RSS of the hub over a window, optionally with idle browser-like sessions held open) and the load-time check is automated (loaded in under 1 s in headless Chrome against a local hub). `[fake]`
 - [ ] Performance:
-  - the page is interactive ≤1 s after opening it on the LAN, on both phones
-  - with one web client connected for 10 minutes, hub idle CPU and RSS stay within NFR-PERF-05 (`tools/perf/idle.py` from `testing.md` §4; write it here if it doesn't exist yet)
-  - `[device]`, `[phone]`
-- [ ] Docs updated:
+  - the page is interactive ≤1 s after opening it on the LAN, on both phones `[phone]`
+  - with one web client connected for 10 minutes, hub idle CPU and RSS stay within NFR-PERF-05: `idle.py --clients 1` on the Pi, which needs a paired device's token (`tools/wsclient.py pair`, a real pairing, so it waits for the owner) `[device]`
+- [x] Docs updated:
   - `testing.md`: test levels, and a §5.5 web checklist for Safari, Chrome and Brave
   - `user-guide.md`: "Use Pi TV from a browser", with the limits table
   - `CLAUDE.md`: commands table
@@ -332,8 +334,9 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 Acceptance criteria:
 
-- [ ] `pitvctl web qr` and a built-in action `sys.web_qr` show a QR code of the canonical web client address on the TV for 60 s through the overlay, via a new `OverlayBackend.qr(text, seconds)` with a fake. The QR code holds the address only, never a code or a token. `[fake]`, `[manual]`
-- [ ] QR encoding uses no heavy dependency: a small pure-Python encoder or `segno`, decided in this story and noted below. Each phone's camera opens the web client from the QR code. `[phone]`
+- [x] `pitvctl web qr` and a built-in action `sys.web-qr` (hyphen, like the other built-in ids) show a QR code of the canonical web client address on the TV for 60 s through the overlay, via a new `OverlayBackend.qr(text, seconds)` with a fake. The QR code holds the address only, never a code or a token. `[fake]`, `[manual]`
+- [x] QR encoding uses no heavy dependency: a small pure-Python encoder or `segno`, decided in this story and noted below. `[fake]`
+- [ ] Each phone's camera opens the web client from the QR code. `[phone]`
 
 ## Implementation notes
 
@@ -424,3 +427,18 @@ Acceptance criteria:
   - **Shortcut:** the `#` form was added so an iPhone Shortcut needs no URL-encoding action: **Open URLs** `http://pitv.local:8765/send#<Shortcut Input>`. The query form from the criterion works as well. The user guide has the recipe (and a new section on using the remote from a browser).
   - **Verified:** 169 Deno tests pass on the Pi (new: link finding incl. brackets, punctuation, other schemes, length; query and hash routes; play request; sentences; bookmarklet code and refused origins) and `deno task check` passes on 71 files. Hub: `/send` serves the page (same bytes as `/`, headers, HEAD, only that exact path, 403 for strangers, 404 on the admin socket). In the built-in browser at phone size against a fake hub: `/send?url=` while unpaired showed the pairing screen, then returned to the link with nothing sent; the four buttons posted `auto`, `now`, `queue` and `browser` with the right body and showed the right sentence; the default mode and SponsorBlock came from stored preferences and highlighted *Add to queue*; `?text=` with surrounding words found the link; `javascript:` found none; the sheet refused text without a link, showed the 422 as "cannot play that link", kept the text, reported an unreachable hub, and cleared and closed after a send; a link with `&`, `%20` and a `#` fragment arrived intact through the bookmarklet's URL; after the device was revoked on the hub, a send went to the pairing screen with "Pair this browser first, then send the link again."
   - **Not verified:** the two `[phone]` criteria (bookmark in Safari and Chrome on a YouTube page; the Shortcut), including that Safari's bookmark editor accepts a `javascript:` address on the owner's iOS version and that Chrome on Android lets a bookmark with a `javascript:` URL run (it does from the bookmarks list, but not when typed in the address bar on some versions; the guide says to open it from Bookmarks). The built-in browser blocks `eval` under the page's CSP, so the bookmarklet code itself was not run; its target address was.
+- **2026-12-12 · E15-S11 done except what needs a phone, an approval or a pairing.** Tests, accessibility, performance and docs.
+  - **Browser UI tests (`hub/tests/web_ui/`, 25 tests, about a minute):** a real hub (fake backends, real clock, background tasks running, so the pointer pump and polls behave as on the Pi) and a headless Chrome per test with a phone-sized screen, touch emulation and an iPhone or Pixel user agent. `cdp.py` is a 250-line DevTools driver (navigate, evaluate, touch and key input, accessibility tree, screenshots), found through `$PITV_CHROME` or the usual install paths; the tests skip with a note when there is no Chrome, and skip unless `PITV_WEB_UI=1` (set by `tools/test-web.sh`) because each starts a browser. What is checked is what the fake TV received: keys, pointer motion, button down/up, scroll, typed text, spawned apps, process runs, player calls, audio steps. Covered: pairing (wrong code keeps the pairing, the right one finishes it; stays paired after a reload; a removed browser goes back to pairing), the offline banner and recovery (emulated offline plus the hub closing the socket), every remote button on both phone sizes, hold-to-repeat and the stop on lift, touch-surface swipes and taps, trackpad (one finger, tap, two-finger scroll, two-finger tap, hold-then-drag, the four buttons), keyboard Live and Compose with Polish text and an emoji, special keys and combos, Apps launch, Actions with and without confirmation, Settings (remove a device after Cancel, forget this TV), `/send` (never plays without a tap, text and hash forms, non-web links ignored, the sheet's errors and recovery, a revoked browser sent to pairing), the cookie (HttpOnly, SameSite=Strict, `Path=/api/v1`, not in `document.cookie`, the HTML or localStorage), an accessible name on every control of the pairing steps, the remote with a playing queue and each of its seven sheets on both phone sizes, and load time under 1 s.
+  - **What the tests found:** nothing in the app. They did find two mistakes of mine in the tests first (a tap on a button that had already gone because the sixth digit submits the code; a hub whose clock never ticked so the pointer pump never ran), which says the harness is honest about timing.
+  - **Not covered:** WebKit (needs the approval above); anything a real thumb does that touch emulation does not (iOS rubber-banding, edge swipes, the keyboard covering the page); the DOM under `prefers-reduced-motion` and large text.
+  - **`tools/test-web.sh [--pi]`:** Deno check and tests (locally, or `--pi` rsyncs to the Pi and runs them there when the Mac has no Deno), the hub's web tests, the contract test (skipped with `--pi`; it was run on the Pi by hand: pass), and the browser UI tests. shellcheck clean. Last run: Deno 169 passed, hub web tests 99 passed, UI tests 25 passed.
+  - **`tools/perf/idle.py`:** reads the hub process's CPU time and RSS, optionally holds N idle sessions that ping every 5 s like the page does. **Measured on the Pi, hub as deployed, no web client connected, 600 s: average CPU 0.67 % of one core, peak RSS 59.8 MB: within NFR-PERF-05 (<1 %, <100 MB).** The same with one web client needs a token (a real pairing) and waits for the owner. First load is 70.4 KB compressed (budget 150 KB).
+  - **Docs:** `testing.md` (a Web UI level, the perf row, a §5.5 checklist for Safari, Chrome and Brave), the user guide (a section on the browser remote, sending links, and a table of what it cannot do), the CLAUDE.md commands table.
+- **2026-12-12 · E15-S10 not started: it needs the owner's decision.** The spike never showed that the phones trust a certificate, and the hub's certificate has no subject-alternative-name, so no browser could trust it by name. Turning TLS on also makes every native app pair again. The facts and a recommendation (no-go for now) are in `docs/owner-todo.md`. Nothing was built, because no feature may require a secure context until this is decided (ADR-015).
+- **2026-12-12 · E15-S12 done except the phone check.** The TV shows a QR code for the web client.
+  - **QR encoder:** `hub/src/pitv_hub/qr.py`, pure Python, byte mode, level M, versions 1 to 9 (up to 180 bytes), mask chosen by the standard's penalty rules. No dependency (`segno` was not needed and nothing was downloaded). **Checked against an independent decoder:** 165 codes (every version, every mask, short and full-capacity text, UTF-8) rendered to PNG and read back by macOS CoreImage, all exact; the format and version information bits equal the standard's tables; every Reed-Solomon block has zero syndromes. `tests/test_qr.py` (24 tests) keeps golden hashes of codes that decoder read.
+  - **Overlay:** `OverlayBackend.qr(rows, caption, seconds)`. The socket backend sends the code as a base64 PNG (`{"t":"qr","png":…,"caption":…,"seconds":…}`) because the Pi has no pycairo (my first version drew with Cairo and GTK refused: "Couldn't find foreign struct converter for 'cairo.Context'"), and `pitv_overlay.py` shows it in a `Gtk.Picture` at its own pixel size, centred, with a quiet zone, for `seconds`. The fake overlay records it; the fake hub's terminal overlay prints it as block art.
+  - **What it holds:** only the canonical address `http(s)://<hostname>.local:<port>/` (the host name the hub advertises; the spike showed it opens on both phones). The caption under the code also gives the numeric address (`http://192.168.1.128:8765/`) for a network where `.local` does not resolve. No pairing code, no token (tested).
+  - **Trigger:** built-in action `sys.web-qr` ("Show web remote QR", glyph `qr_code_2`) and `pitvctl web qr`. The id has a hyphen like the other built-ins (the criterion said underscore). Built-ins can now declare `output="none"`: this one is silent on success, because the usual "Done" toast replaced the code on the TV within milliseconds (found on the TV, not in the tests, which then got an assertion for it); a failure (for example `web.enabled: false`) still toasts.
+  - **Verified on the TV:** deployed to the Pi, `pitvctl web qr`, TV screenshot: the code is centred over the launcher with both addresses under it, and CoreImage decoded the screenshot to `http://pitv.local:8765/`. Hub: 553 tests pass (plus the 25 browser tests), ruff and mypy strict clean.
+  - **Not verified:** each phone's camera opening the web client from the code (`[phone]`).

@@ -85,7 +85,7 @@ These are created during E02/E03. Keep this list accurate as they appear.
 | Device smoke test | `tools/smoke-test.sh` |
 | Mobile contract test (fake hub + iOS client) | `tools/test-mobile-contract.sh` |
 | iOS UI tests against the fake hub | `tools/test-ui.sh` |
-| Web client (E15) | `cd web && deno task check && deno task test` (Deno 2: `brew install deno` on the Mac, or `~/.deno/bin/deno` on the Pi) · `tools/test-web-contract.sh` (fake hub + web client contract test) · the hub serves it at `/` on port 8765, `tools/run-fake-hub.sh` prints the URL |
+| Web client (E15) | `tools/test-web.sh` runs everything (`--pi` runs the Deno part on the Pi) · `cd web && deno task check && deno task test` (Deno 2: `brew install deno` on the Mac, or `~/.deno/bin/deno` on the Pi) · `tools/test-web-contract.sh` (fake hub + web client contract test) · `cd hub && PITV_WEB_UI=1 uv run pytest tests/web_ui` (headless Chrome UI tests, skipped without `PITV_WEB_UI=1` or a Chrome) · the hub serves it at `/` on port 8765, `tools/run-fake-hub.sh` prints the URL |
 | iOS | `cd ios && xcodegen generate` · `cd ios/PiTVKit && swift test` · `xcodebuild -project ios/PiTV.xcodeproj -scheme PiTV -destination 'platform=iOS Simulator,name=<available sim>' test` |
 | Android | `cd android && ./gradlew ktlintCheck lint test` · `./gradlew installDebug` |
 

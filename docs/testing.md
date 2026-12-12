@@ -8,6 +8,7 @@
 | Contract | Mac / CI | `protocol/fixtures/*.json` validated by pydantic, Swift and Kotlin; `tools/test-mobile-contract.sh` against the fake hub | Python ↔ Swift ↔ Kotlin protocol compatibility (ADR-011) |
 | Web unit | Mac / Pi | `cd web && deno task check && deno task test` (Deno 2; on the Pi it is `~/.deno/bin/deno`); the hub-side serving, headers, traversal and size-budget tests are in `hub/tests/test_web_client.py` | Pure client modules (protocol parsing, gestures, …); static serving and its security properties |
 | Web contract | Mac / Pi | `tools/test-web-contract.sh`: fake hub + `HubClient` over a real WebSocket with the session cookie and the page's Origin (needs Deno) | Cookie pairing → connect → `play` → `evt playback` → logout |
+| Web UI | Mac | `hub/tests/web_ui/` (run by `tools/test-web.sh`, or `cd hub && PITV_WEB_UI=1 uv run pytest tests/web_ui`): headless Chrome or Chromium (found automatically, or `PITV_CHROME`) with a phone-sized screen, touch emulation and an iPhone or Pixel user agent, driven over the DevTools protocol by `tests/web_ui/cdp.py`, against a real hub with fake backends on the real clock. The tests assert on what the fake TV received (keys, pointer motion, clicks, typed text, spawned apps, player calls), not on the page's own bookkeeping | Pairing (wrong code, reload, revoked), the remote buttons and hold-to-repeat, touch surface, trackpad gestures (one finger, tap, two-finger scroll and tap, hold-then-drag), keyboard Live and Compose with Polish text and emoji, Apps, Actions with confirmation, Settings (remove a device, forget this TV), `/send` never playing without a tap, the offline banner and recovery, the cookie never visible to scripts, an accessible name on every control of every screen and sheet, load time. **Not covered:** WebKit/Safari (Playwright's WebKit needs a download that has not been approved; see `docs/owner-todo.md`) |
 | UI | Mac | XCUITest (iOS simulator); Compose UI tests (emulator) | Main screens in connected / reconnecting / offline states; large text; each iOS layout (see below) |
 | Integration (fake) | Mac / CI | Hub in fake mode + httpx + websockets client | Full API flows: pair → connect → play → events → revoke |
 | Device smoke | Pi via SSH | `tools/smoke-test.sh` | Real mpv, uinput, wlrctl, CEC, overlay; screenshots |
@@ -50,7 +51,7 @@ A story is **Done** only when every acceptance criterion is checked with its tag
 | `latency.py` | WS `key` command RTT + hub-side processing time (from logs) over 500 samples | NFR-PERF-01 |
 | `pointer.py` | 2-minute pointer stream at 120 Hz; hub receive→emit p95; dropped/coalesced counts | NFR-PERF-02 |
 | `share_to_frame.py` | `POST /play` → first `playing` event, 10 runs | NFR-PERF-03 |
-| `idle.py` | Hub/launcher CPU% and RSS over 10 minutes idle | NFR-PERF-05 |
+| `idle.py` | Hub CPU% and RSS over 10 minutes idle, with `--clients N` idle browser-like sessions held open (E15) | NFR-PERF-05 |
 | `home.py` | `nav home` from mpv/Brave/desktop → launcher focused | NFR-PERF-07 |
 | boot timing | `systemd-analyze --user` + hub log "launcher visible" timestamp after reboot (ask the user before rebooting) | NFR-PERF-06 |
 
@@ -90,6 +91,22 @@ Record results in the table in §6 with the date and commit.
 - [ ] Stopping mirroring returns to the previous screen.
 - [ ] Android guided pairing works. scrcpy is full-screen with audio (Android 11+).
 - [ ] Netflix in the mirrored phone shows black: expected, and documented in the user guide.
+
+### 5.5 Web client (browser remote, E15), on iPhone Safari, Android Chrome and Brave
+
+Open `http://pitv.local:8765/` on the phone. The automated browser tests cover the logic in Chrome only; this list is what they cannot see. Do it once per browser.
+
+- [ ] Pairing: the code on the TV is accepted; the page lands on the remote and stays paired after closing the tab and opening it again.
+- [ ] Add to Home Screen: the "Pi TV" icon opens a bar-less app. Note whether it needs pairing again.
+- [ ] Remote: D-pad, OK, Back, Home, volume and mute answer without a noticeable delay; holding an arrow repeats and stops the moment you lift.
+- [ ] Vibration on press (Android Chrome only; Safari has none).
+- [ ] Trackpad for two minutes: the pointer follows the finger smoothly, tap clicks, two fingers scroll, two-finger tap right-clicks, hold-then-move drags; the page never scrolls, zooms or goes back.
+- [ ] Keyboard Live and Compose: "zażółć gęślą jaźń" and an emoji arrive in Brave's address bar on the TV.
+- [ ] Lock the phone for a minute and unlock: "Connected" is back within 2 seconds. Same after airplane mode on and off.
+- [ ] Apps, Actions (one that asks first), TV & audio, Settings: each does what it says; Forget this TV returns to the pairing screen.
+- [ ] Send a link: paste a YouTube link and play it; the bookmark and the iPhone Shortcut open `/send` with the link ready and nothing plays until you tap (user guide, "Send a link from the browser").
+- [ ] VoiceOver (Safari) or TalkBack (Chrome) can reach and operate every button of the Remote.
+- [ ] With the Pi's hub restarted (`systemctl --user restart pitv-hub`) the open page reconnects by itself.
 
 ## 6. Results log
 

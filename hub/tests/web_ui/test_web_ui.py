@@ -1,0 +1,402 @@
+"""The web client in a real browser (E15-S11): headless Chrome with a phone-sized screen and touch input, against a real hub
+with fake backends. What the page does is checked where it matters: in what the hub's fake TV received."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from .cdp import IPHONE, PIXEL
+from .conftest import Web
+
+BOTH_PHONES = pytest.mark.parametrize("device", [IPHONE, PIXEL], ids=lambda d: d.name)
+
+
+def keys(web: Web) -> list[str]:
+    return [args[0] for name, args in web.live.hub.backends.input.events if name == "key"]
+
+
+async def settle(seconds: float = 0.4) -> None:
+    await asyncio.sleep(seconds)
+
+
+async def pad_centre(web: Web, selector: str) -> tuple[float, float]:
+    x, y, w, h = await web.page.eval(
+        f"(() => {{ const r = document.querySelector({selector!r}).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }})()"
+    )
+    return x + w / 2, y + h / 2
+
+
+# ------------------------------------------------------------------------------------------------------------ pairing
+
+
+@BOTH_PHONES
+async def test_pairing_then_the_remote(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    assert await page.exists("Up") and await page.exists("Volume up")
+    device = web.live.hub.devices.list()[0]
+    assert device.platform == "web" and device.name == "Test browser"
+    assert "Pair with Pi TV" not in await page.text()
+
+
+async def test_a_wrong_code_keeps_the_pairing_and_the_right_one_finishes_it(web: Web) -> None:
+    page = web.page
+    await page.goto(web.url)
+    await page.wait_text("Pair with Pi TV")
+    await page.fill("This device's name", "Guest phone")
+    await page.tap("Show the code on the TV")
+    await page.wait_for_control("6-digit code from the TV")
+    code = web.live.overlay.pairing[0]
+    wrong = "000000" if code != "000000" else "111111"
+    await page.fill("6-digit code from the TV", wrong)
+    await page.wait_text("Wrong code")
+    assert "Connected" not in await page.text() and not web.live.hub.devices.list()
+    await page.fill("6-digit code from the TV", code)
+    await page.wait_text("Connected")
+    assert [d.name for d in web.live.hub.devices.list()] == ["Guest phone"]
+
+
+async def test_the_browser_stays_paired_after_a_reload(web: Web) -> None:
+    await web.open_remote()
+    await web.page.goto(web.url)
+    await web.page.wait_text("Connected")
+    assert "Pair with Pi TV" not in await web.page.text()
+    assert len(web.live.hub.devices.list()) == 1
+
+
+async def test_a_removed_browser_is_taken_back_to_pairing(web: Web) -> None:
+    await web.open_remote()
+    web.live.hub.devices.revoke(web.live.hub.devices.list()[0].id)
+    await web.page.wait_text("This browser was removed from the TV")
+    await web.page.wait_text("Pair with Pi TV")
+
+
+async def test_losing_the_hub_shows_a_banner_and_the_remote_comes_back(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    await page.send("Network.enable")
+    await page.send("Network.emulateNetworkConditions", offline=True, latency=0, downloadThroughput=-1, uploadThroughput=-1)
+    web.live.hub.sessions.close_device(web.live.hub.devices.list()[0].id, 1012)
+    await page.wait_text("Reconnecting")
+    await page.wait_text("Lost the TV")
+    await page.send("Network.emulateNetworkConditions", offline=False, latency=0, downloadThroughput=-1, uploadThroughput=-1)
+    await page.wait_text("Connected", timeout=8)
+    await page.wait_no_text("Lost the TV")
+
+
+# ------------------------------------------------------------------------------------------------------------- remote
+
+
+@BOTH_PHONES
+async def test_remote_buttons_reach_the_tv(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.open_remote()
+    for name in ("Up", "Down", "Left", "Right", "OK", "Back"):
+        await page.tap(name)
+    await page.tap("Volume up")
+    await page.tap("Mute")
+    await page.tap("Play/Pause")
+    await page.tap("Home")
+    await settle()
+    assert keys(web) == ["KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT", "KEY_ENTER", "KEY_ESC", "KEY_PLAYPAUSE"]
+    assert hub.backends.audio.called("step") == [(5,)] and hub.backends.audio.called("set_mute") == [(True,)]
+    assert ("focus", ("pitv-launcher",)) in hub.backends.windows.calls
+    await page.wait_text("Muted")
+
+
+async def test_holding_an_arrow_repeats_it_and_lifting_stops(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    x, y = await page.centre("Down")
+    await page.touch_start([(x, y)])
+    await settle(1.1)
+    await page.touch_end()
+    pressed = keys(web).count("KEY_DOWN")
+    assert pressed >= 3, f"held for 1.1 s but only {pressed} presses"
+    await settle(0.6)
+    assert keys(web).count("KEY_DOWN") == pressed, "kept repeating after the finger lifted"
+
+
+async def test_touch_surface_swipes_move_and_a_tap_selects(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    await page.tap("Touch")
+    cx, cy = await pad_centre(web, ".touch-surface")
+    await page.drag((cx - 60, cy), (cx + 60, cy))
+    await settle()
+    assert "KEY_RIGHT" in keys(web) and "KEY_LEFT" not in keys(web)
+    web.live.hub.backends.input.events.clear()
+    await page.tap_at(cx, cy)
+    await settle()
+    assert keys(web) == ["KEY_ENTER"]
+
+
+# ---------------------------------------------------------------------------------------------------------- trackpad
+
+
+async def test_trackpad_gestures_become_motion_clicks_and_scrolling(web: Web) -> None:
+    page = web.page
+    events = web.live.hub.backends.input.events
+    await web.open_remote()
+    await page.tap("Trackpad")
+    cx, cy = await pad_centre(web, ".trackpad")
+
+    await page.drag((cx, cy), (cx + 100, cy + 40))  # one finger moves the pointer
+    await settle(0.5)
+    moves = [a for n, a in events if n == "pointer"]
+    assert moves and sum(dx for dx, _ in moves) > 60 and sum(dy for _, dy in moves) > 20 and not [n for n, _ in events if n == "button"]
+
+    events.clear()
+    await page.tap_at(cx, cy)  # tap clicks
+    await settle(0.6)
+    assert [(n, a) for n, a in events if n == "button"] == [("button", ("left", "down")), ("button", ("left", "up"))]
+
+    events.clear()
+    await page.drag((cx, cy), (cx, cy + 120), fingers=2)  # two fingers scroll
+    await settle(0.5)
+    assert any(n == "scroll" for n, _ in events) and not any(n == "pointer" for n, _ in events)
+
+    events.clear()
+    await page.touch_start([(cx, cy), (cx + 40, cy)])  # two-finger tap right-clicks
+    await settle(0.05)
+    await page.touch_end()
+    await settle(0.6)
+    assert ("button", ("right", "down")) in events and ("button", ("right", "up")) in events
+
+    events.clear()
+    await page.touch_start([(cx, cy)])  # hold, then move: drag
+    await settle(0.7)
+    await page.touch_move([(cx + 30, cy)])
+    await settle(0.05)
+    await page.touch_move([(cx + 70, cy + 10)])
+    await settle(0.1)
+    await page.touch_end()
+    await settle(0.4)
+    order = [a for n, a in events if n == "button"]
+    assert order == [("left", "down"), ("left", "up")] and any(n == "pointer" for n, _ in events)
+    assert [n for n, _ in events].index("pointer") > [n for n, _ in events].index("button"), "moved before the button was down"
+
+    events.clear()
+    for name in ("Click", "Right click", "Scroll down"):
+        await page.tap(name)
+    await settle()
+    assert [a for n, a in events if n == "button"] == [("left", "down"), ("left", "up"), ("right", "down"), ("right", "up")]
+    assert any(n == "scroll" for n, _ in events)
+
+
+# --------------------------------------------------------------------------------------------------------- keyboard
+
+
+async def test_keyboard_live_compose_and_special_keys(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.open_remote()
+    await page.tap("Keyboard")
+    await page.focus("Type here: it appears on the TV as you type")
+    await page.type_keys("tv ")
+    await settle(0.5)
+    assert hub.backends.text.typed == ["t", "v", " "]
+
+    await page.tap("Compose")
+    await page.fill("Write here, then tap Send", "zażółć gęślą jaźń 😀")
+    await page.tap("Send")
+    await settle(0.6)
+    assert hub.backends.text.typed[-1] == "zażółć gęślą jaźń 😀"
+
+    hub.backends.input.events.clear()
+    await page.tap("Escape")
+    await page.tap("Control L")
+    await settle()
+    events = hub.backends.input.events
+    assert ("key", ("KEY_ESC", "tap")) in events
+    assert any(n == "combo" and a[0] == ("KEY_LEFTCTRL", "KEY_L") for n, a in events), events
+
+
+# ------------------------------------------------------------------------------------------------ apps and actions
+
+
+async def test_apps_launch_from_the_grid(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.open_remote()
+    await page.tap("Apps")
+    for name in ("YouTube", "Browser", "Desktop"):
+        await page.wait_for_control(name)
+    await page.tap("YouTube")
+    await settle(0.8)
+    assert hub.backends.process.called("spawn")[-1][1] == "app:youtube"
+    assert not await page.exists("YouTube"), "the sheet should close after a launch"
+
+
+async def test_actions_run_and_dangerous_ones_ask_first(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+
+    def runs(argv: tuple[str, ...]) -> int:
+        return sum(1 for a in hub.backends.process.called("run") if a[0] == argv)
+
+    await web.open_remote()
+    await page.tap("Actions")
+    await page.tap("Say hello")
+    await page.wait_text("Say hello: done")
+    assert runs(("echo", "hello from the fake hub")) == 1
+
+    await page.tap("Fake dangerous thing")
+    await page.wait_text("Run “Fake dangerous thing” on the TV?")
+    await page.tap("Cancel")
+    await settle(0.5)
+    assert runs(("true",)) == 0, "cancelling must not run it"
+
+    await page.tap("Fake dangerous thing")
+    await page.wait_text("Run “Fake dangerous thing” on the TV?")
+    await page.tap("Run", within="dialog.confirm")
+    await settle(0.8)
+    assert runs(("true",)) == 1
+
+
+# ---------------------------------------------------------------------------------------------------------- settings
+
+
+async def test_settings_remove_a_device_and_forget_this_tv(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    other, _ = hub.devices.add("Old iPad", "ios")
+    await web.open_remote()
+    await page.tap("Settings")
+    await page.wait_text("Old iPad")
+    await page.tap("Remove Old iPad")
+    await page.wait_text("Remove Old iPad?")
+    await page.tap("Cancel")
+    await settle(0.3)
+    assert hub.devices.get(other.id) is not None
+    await page.tap("Remove Old iPad")
+    await page.tap("Remove", within="dialog.confirm")
+    await page.wait_no_text("Old iPad")
+    assert hub.devices.get(other.id) is None
+
+    await page.tap("Forget this TV")
+    await page.tap("Forget", within="dialog.confirm")
+    await page.wait_text("This browser was forgotten")
+    await page.wait_text("Pair with Pi TV")
+    assert hub.devices.list() == []
+
+
+# ------------------------------------------------------------------------------------------------------ send a link
+
+
+async def test_a_link_handed_to_send_is_never_played_without_a_tap(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.pair("/send?url=https%3A%2F%2Fyoutu.be%2Fabc%3Fsi%3Dx")  # unpaired: pairs first, then returns to the link
+    await page.wait_text("Send to Pi TV")
+    await page.wait_text("https://youtu.be/abc?si=x")
+    await settle(1)
+    assert hub.backends.player.called("load") == [] and hub.backends.player.calls == []
+    await page.tap("Play now")
+    await page.wait_text("Playing on the TV.")
+    assert hub.backends.player.calls, "nothing reached the player after the tap"
+
+
+@pytest.mark.parametrize(
+    ("query", "shown"),
+    [
+        ("?text=Great%20video!%20https%3A%2F%2Fyoutu.be%2Fq1w2e3.", "https://youtu.be/q1w2e3"),
+        ("#https://www.youtube.com/watch?v=abc&list=PL1&t=30s", "https://www.youtube.com/watch?v=abc&list=PL1&t=30s"),
+    ],
+)
+async def test_send_finds_the_link_in_text_and_after_the_hash(web: Web, query: str, shown: str) -> None:
+    await web.pair("/send" + query)
+    await web.page.wait_text(shown)
+
+
+async def test_send_ignores_anything_that_is_not_a_web_link(web: Web) -> None:
+    page = web.page
+    await web.pair("/send?url=javascript%3Aalert(1)")
+    await page.wait_text("No link was found in this address")
+    assert await page.is_disabled("Play now") and await page.is_disabled("Add to queue")
+
+
+async def test_send_sheet_reports_what_the_hub_says(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    await page.tap("Send link")
+    await page.fill("Link to send", "no link in this text")
+    await page.wait_text("No link found in that text.")
+    assert await page.is_disabled("Play now")
+    await page.fill("Link to send", "Have a look (https://www.example.org/watch/42), it is great.")
+    await page.wait_text("Will send: https://www.example.org/watch/42")
+    await page.tap("Play now")  # an ordinary website cannot be played, only opened
+    await page.wait_text("The TV cannot play that link")
+    assert await page.exists("Link to send"), "the sheet stays open so another choice can be made"
+    await page.tap("Open in browser")
+    await page.wait_text("Opened in the browser on the TV.")
+    await page.wait_no_text("Will send")
+
+
+async def test_a_revoked_browser_sending_a_link_is_sent_to_pairing(web: Web) -> None:
+    page = web.page
+    await web.pair("/send?url=https%3A%2F%2Fyoutu.be%2Fabc")
+    await page.wait_text("https://youtu.be/abc")
+    web.live.hub.devices.revoke(web.live.hub.devices.list()[0].id)
+    await page.tap("Play now")
+    await page.wait_text("Pair this browser first, then send the link again.")
+
+
+# ----------------------------------------------------------------------------------------- accessibility and speed
+
+
+@BOTH_PHONES
+async def test_every_control_has_an_accessible_name(web: Web) -> None:
+    page, live = web.page, web.live
+    await page.goto(web.url)
+    await page.wait_text("Pair with Pi TV")
+    assert await page.unnamed_controls() == [], "pairing: name step"
+    await page.fill("This device's name", "Screen reader test")
+    await page.tap("Show the code on the TV")
+    await page.wait_for_control("6-digit code from the TV")
+    assert await page.unnamed_controls() == [], "pairing: code step"
+    await page.fill("6-digit code from the TV", live.overlay.pairing[0])
+    await page.wait_text("Connected")
+
+    # something playing, so the player and queue controls exist too
+    _, token = await live.pair("Helper", "ios")
+    async with live.client(token) as c:
+        r = await c.post("/api/v1/play", json={"url": "https://youtu.be/abc", "mode": "now", "source": "test"})
+        assert r.status_code == 202, r.text
+        await c.post("/api/v1/play", json={"url": "https://youtu.be/def", "mode": "queue", "source": "test"})
+    await page.wait_for_control("Now playing")
+
+    async def check(label: str) -> None:
+        bad = await page.unnamed_controls()
+        assert bad == [], f"{label}: controls without a name: {bad}"
+
+    await check("remote, d-pad")
+    for surface in ("Touch", "Trackpad", "D-pad"):
+        await page.tap(surface)
+        await check(f"remote, {surface}")
+    for opener in ("Now playing", "Keyboard", "Apps", "Actions", "TV & audio", "Send link", "Settings"):
+        await page.tap(opener)
+        await settle(0.5)
+        await check(opener)
+        await page.tap("Close")
+        await settle(0.2)
+
+
+async def test_the_page_is_interactive_within_a_second_on_the_lan(web: Web) -> None:
+    page = web.page
+    await page.goto(web.url)
+    await page.wait_text("Pair with Pi TV")
+    timing: dict[str, Any] = await page.eval(
+        "(() => { const n = performance.getEntriesByType('navigation')[0]; return {interactive: n.domInteractive, loaded: n.loadEventEnd, resources: performance.getEntriesByType('resource').length}; })()"
+    )
+    assert timing["loaded"] < 1000, timing
+
+
+async def test_the_session_cookie_is_http_only_and_the_page_never_sees_a_token(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    assert await page.eval("document.cookie") == ""
+    cookies = (await page.send("Network.getAllCookies"))["cookies"]
+    session = next(c for c in cookies if c["name"] == "pitv_session")
+    assert session["httpOnly"] is True and session["sameSite"] == "Strict" and session["path"] == "/api/v1"
+    token = session["value"]
+    assert token not in await page.eval("document.documentElement.outerHTML")
+    assert token not in str(await page.eval("JSON.stringify(Object.entries(localStorage))"))
