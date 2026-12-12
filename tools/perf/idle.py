@@ -49,12 +49,13 @@ def sample(pid: int) -> tuple[float, float]:
     return seconds, int(out[1]) / 1024
 
 
-async def hold_session(host: str, token: str, stop: asyncio.Event) -> None:
+async def hold_session(host: str, token: str, stop: asyncio.Event, ready: asyncio.Event) -> None:
     """A page that is open and idle: connected, answering the hub, pinging every 5 s."""
     from websockets.asyncio.client import connect  # only needed with --clients, so the plain idle run works with bare python3
 
     async with connect(f"ws://{host}/api/v1/ws", additional_headers={"Authorization": f"Bearer {token}"}, ping_interval=None) as ws:
         await ws.recv()  # hello
+        ready.set()
 
         async def drain() -> None:
             async for _ in ws:
@@ -86,7 +87,15 @@ async def main() -> int:
         sys.exit("--clients needs a token: run tools/wsclient.py pair first, or pass --token")
 
     stop = asyncio.Event()
-    sessions = [asyncio.create_task(hold_session(args.host, token, stop)) for _ in range(args.clients)] if args.clients else []
+    readies = [asyncio.Event() for _ in range(args.clients)]
+    sessions = [asyncio.create_task(hold_session(args.host, token, stop, ready)) for ready in readies] if args.clients else []
+    for task, ready in zip(sessions, readies, strict=True):  # a session that cannot connect must not pass for a measurement with one
+        waiter = asyncio.create_task(ready.wait())
+        await asyncio.wait({task, waiter}, timeout=15, return_when=asyncio.FIRST_COMPLETED)
+        if not ready.is_set():
+            waiter.cancel()
+            why = repr(task.exception()) if task.done() and not task.cancelled() else "no hello from the hub within 15 s"
+            sys.exit(f"could not hold a session: {why}")
     await asyncio.sleep(2 if sessions else 0)  # let the sessions settle before measuring
     cpu0, rss = sample(pid)
     t0 = time.monotonic()
@@ -94,6 +103,9 @@ async def main() -> int:
     while time.monotonic() - t0 < args.seconds:
         await asyncio.sleep(min(5, max(0.1, args.seconds - (time.monotonic() - t0))))
         peak = max(peak, sample(pid)[1])
+        dropped = [t for t in sessions if t.done()]
+        if dropped:
+            sys.exit(f"a session ended during the measurement: {dropped[0].exception()!r}")
     cpu1, _ = sample(pid)
     wall = time.monotonic() - t0
     stop.set()
