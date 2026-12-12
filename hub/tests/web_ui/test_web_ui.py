@@ -1,5 +1,6 @@
-"""The web client in a real browser (E15-S11): headless Chrome with a phone-sized screen and touch input, against a real hub
-with fake backends. What the page does is checked where it matters: in what the hub's fake TV received."""
+"""The web client in a real browser (E15-S11): Playwright with WebKit as an iPhone and Chromium as a Pixel, phone-sized screens
+and touch input, against a real hub with fake backends. What the page does is checked where it matters: in what the hub's fake
+TV received."""
 
 from __future__ import annotations
 
@@ -8,10 +9,7 @@ from typing import Any
 
 import pytest
 
-from .cdp import IPHONE, PIXEL
 from .conftest import Web
-
-BOTH_PHONES = pytest.mark.parametrize("device", [IPHONE, PIXEL], ids=lambda d: d.name)
 
 
 def keys(web: Web) -> list[str]:
@@ -32,7 +30,6 @@ async def pad_centre(web: Web, selector: str) -> tuple[float, float]:
 # ------------------------------------------------------------------------------------------------------------ pairing
 
 
-@BOTH_PHONES
 async def test_pairing_then_the_remote(web: Web) -> None:
     page = web.page
     await web.open_remote()
@@ -77,12 +74,11 @@ async def test_a_removed_browser_is_taken_back_to_pairing(web: Web) -> None:
 async def test_losing_the_hub_shows_a_banner_and_the_remote_comes_back(web: Web) -> None:
     page = web.page
     await web.open_remote()
-    await page.send("Network.enable")
-    await page.send("Network.emulateNetworkConditions", offline=True, latency=0, downloadThroughput=-1, uploadThroughput=-1)
+    await page.set_offline(True)
     web.live.hub.sessions.close_device(web.live.hub.devices.list()[0].id, 1012)
     await page.wait_text("Reconnecting")
     await page.wait_text("Lost the TV")
-    await page.send("Network.emulateNetworkConditions", offline=False, latency=0, downloadThroughput=-1, uploadThroughput=-1)
+    await page.set_offline(False)
     await page.wait_text("Connected", timeout=8)
     await page.wait_no_text("Lost the TV")
 
@@ -90,7 +86,6 @@ async def test_losing_the_hub_shows_a_banner_and_the_remote_comes_back(web: Web)
 # ------------------------------------------------------------------------------------------------------------- remote
 
 
-@BOTH_PHONES
 async def test_remote_buttons_reach_the_tv(web: Web) -> None:
     page, hub = web.page, web.live.hub
     await web.open_remote()
@@ -343,7 +338,6 @@ async def test_a_revoked_browser_sending_a_link_is_sent_to_pairing(web: Web) -> 
 # ----------------------------------------------------------------------------------------- accessibility and speed
 
 
-@BOTH_PHONES
 async def test_every_control_has_an_accessible_name(web: Web) -> None:
     page, live = web.page, web.live
     await page.goto(web.url)
@@ -394,9 +388,31 @@ async def test_the_session_cookie_is_http_only_and_the_page_never_sees_a_token(w
     page = web.page
     await web.open_remote()
     assert await page.eval("document.cookie") == ""
-    cookies = (await page.send("Network.getAllCookies"))["cookies"]
+    cookies = await page.cookies()
     session = next(c for c in cookies if c["name"] == "pitv_session")
     assert session["httpOnly"] is True and session["sameSite"] == "Strict" and session["path"] == "/api/v1"
     token = session["value"]
     assert token not in await page.eval("document.documentElement.outerHTML")
     assert token not in str(await page.eval("JSON.stringify(Object.entries(localStorage))"))
+
+
+async def test_the_accessibility_check_itself_notices_an_unnamed_control(web: Web) -> None:
+    """The check above must be able to fail: a button, a field and a link without names are all reported."""
+    page = web.page
+    await page.goto(web.url)
+    await page.wait_text("Pair with Pi TV")
+    assert await page.unnamed_controls() == []
+    await page.eval(
+        "document.body.insertAdjacentHTML('beforeend', '<button></button><input><a href=\"#\"></a><button aria-label=\"Named\"></button>')"
+    )
+    unnamed = await page.unnamed_controls()
+    assert sorted(line.split()[1].rstrip(":") for line in unnamed) == ["button", "link", "textbox"], unnamed
+
+
+async def test_each_test_runs_in_the_engine_it_names(web: Web, device: object) -> None:
+    """A WebKit run must really be WebKit (and a Chromium run Chromium), or half the suite would prove nothing."""
+    ua = await web.page.eval("navigator.userAgent")
+    chromium = "Chrome/" in ua
+    assert chromium == (web.page.engine == "chromium"), ua
+    assert ("iPhone" in ua) == (web.page.engine == "webkit"), ua
+    assert await web.page.eval("matchMedia('(pointer: coarse)').matches"), "a touch device"

@@ -1,4 +1,4 @@
-"""Fixtures for the web client's browser tests: a real hub (fake backends) and a headless Chrome on a phone-sized screen."""
+"""Fixtures for the web client's browser tests: a real hub (fake backends) and Playwright browsers on phone-sized screens."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import pytest
 from pitv_hub.app import HubContext, build_context
 
 from ..conftest import Live
-from .cdp import IPHONE, Chrome, Device, Page, find_chrome
+from .browser import IPHONE, PIXEL, Device, Page
 
 
 @pytest.fixture
@@ -26,26 +26,14 @@ async def hub(dirs: tuple[Path, Path]) -> AsyncIterator[HubContext]:
         await context.stop_background()
 
 
-@pytest.fixture
-async def chrome() -> AsyncIterator[Chrome]:
-    executable = find_chrome()
-    if executable is None:
-        pytest.skip("no Chrome or Chromium found (set PITV_CHROME) for the web UI tests")
-    browser = await Chrome.launch(executable)
-    try:
-        yield browser
-    finally:
-        await browser.close()
-
-
-@pytest.fixture
-def device() -> Device:
-    """The phone the page runs on. Tests that must hold on both parametrize this fixture with IPHONE and PIXEL."""
-    return IPHONE
+@pytest.fixture(params=[IPHONE, PIXEL], ids=lambda d: d.name)
+def device(request: pytest.FixtureRequest) -> Device:
+    """The phone the page runs on: every test runs on iPhone-style WebKit and on Pixel-style Chromium."""
+    return request.param  # type: ignore[no-any-return]
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Browser tests start Chrome for every test (about a second each): run them with PITV_WEB_UI=1 (tools/test-web.sh does)."""
+    """Browser tests start a browser for every test (a second or two each): run them with PITV_WEB_UI=1 (tools/test-web.sh does)."""
     if os.environ.get("PITV_WEB_UI") == "1":
         return
     skip = pytest.mark.skip(reason="browser tests: set PITV_WEB_UI=1 or run tools/test-web.sh")
@@ -55,10 +43,27 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture
-async def page(chrome: Chrome, device: Device) -> AsyncIterator[Page]:
-    p = await chrome.page(device)
-    yield p
-    assert not p.errors, f"the page raised errors: {p.errors}"
+async def page(device: Device) -> AsyncIterator[Page]:
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError:
+        pytest.skip("Playwright is not installed: cd hub && uv sync --group web-e2e && .venv/bin/playwright install webkit chromium")
+    async with async_playwright() as pw:
+        engine = getattr(pw, device.engine)
+        try:
+            browser = await engine.launch()
+        except Exception as exc:
+            pytest.skip(
+                f"{device.engine} is not installed for Playwright ({str(exc).splitlines()[0]}): .venv/bin/playwright install webkit chromium"
+            )
+        context = await browser.new_context(**pw.devices[device.descriptor])
+        p = Page(await context.new_page(), context, device.engine)
+        try:
+            yield p
+            assert not p.errors, f"the page raised errors: {p.errors}"
+        finally:
+            await context.close()
+            await browser.close()
 
 
 class Web:

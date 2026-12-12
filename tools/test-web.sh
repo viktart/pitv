@@ -3,8 +3,9 @@
 #   1. Deno: type check, lint, format check, unit tests          (web/)
 #   2. hub tests of what the hub serves and how it pairs a browser (hub/tests/test_web_*.py)
 #   3. contract test: the web client's own HubClient against a fake hub (tools/test-web-contract.sh)
-#   4. browser UI tests: headless Chrome or Chromium with a phone-sized screen and touch input, against a fake hub
-#      (hub/tests/web_ui/, skipped with a note when no Chrome is found; set PITV_CHROME to point at one)
+#   4. browser UI tests: Playwright with WebKit as an iPhone and Chromium as a Pixel, phone-sized screens and touch input,
+#      against a fake hub (hub/tests/web_ui/; skipped with a note until `cd hub && uv sync --group web-e2e &&
+#      .venv/bin/playwright install webkit chromium`)
 # Needs Deno for 1 and 3. `--pi` runs step 1 on the Pi (rsync, then `~/.deno/bin/deno`) and skips step 3, for a Mac without Deno.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

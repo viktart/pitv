@@ -15,7 +15,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [ ] OQ-08 (full rights or a guest role for web sessions) and OQ-09 (web client on by default): defaults (full rights, on) are used until you answer.
 - [x] E15-S01 closed by your sign-off on 2026-12-11. Touch, keyboard, Home Screen and TLS were never measured; they come back as `[phone]` checks in E15-S07 and S10.
-- [ ] **E15-S11, Playwright and WebKit (needs your OK to download):** the browser UI tests drive the Chrome already on this Mac over its DevTools port (`hub/tests/web_ui/`, no download), so they cover Chromium behaviour only. iPhone Safari (WebKit) is covered only by the phone checks below. If you approve it, Claude will add Playwright as the dev group `web-e2e` (`uv add --group web-e2e playwright`, then `playwright install webkit chromium`, roughly 300 MB in `~/Library/Caches/ms-playwright`) and swap the small driver `tests/web_ui/cdp.py` for it; the tests themselves stay as they are. Say "approve Playwright" or "stay with Chrome only".
+- [x] **E15-S11, Playwright and WebKit:** approved 2026-12-12 and installed (968 MB in `~/Library/Caches/ms-playwright`, more than the ~300 MB I estimated; delete it with `rm -rf ~/Library/Caches/ms-playwright` if you need the space, the browser tests then skip with a note).
 - [x] **E15-S10:** no-go (your answer, 2026-12-12). Closed as Won't in the epic and ADR-015.
 
 ## Housekeeping notices
