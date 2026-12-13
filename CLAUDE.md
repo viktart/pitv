@@ -131,5 +131,5 @@ These are created during E02/E03. Keep this list accurate as they appear.
 - **KDE Connect remote input does not work on labwc.** That's why the hub uses uinput.
 - Flex Launcher supports Wayland, but its author recommends X11. Treat it as unproven until spike E06-S01.
 - Netflix and similar services are about 720p in Linux browsers. DRM apps show black when mirrored. Brave arm64 DRM is unverified (E13-S02).
-- iOS: free provisioning expires every 7 days (max 3 apps). Local Network permission and `NSBonjourServices` are required. Use ATS `NSAllowsLocalNetworking` for http on the LAN.
+- iOS: free provisioning would expire every 7 days (max 3 apps), but the owner has a paid developer account (OQ-03), so builds last a year. Local Network permission and `NSBonjourServices` are required. Use ATS `NSAllowsLocalNetworking` for http on the LAN.
 - `uinput` needs a udev rule plus membership in the `input` group. libinput may accelerate the virtual pointer (check in E05-S01).
