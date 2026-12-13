@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <application
         android:label="Pi TV"
+        android:icon="@mipmap/ic_tv_phone_signal"
+        android:roundIcon="@mipmap/ic_tv_phone_signal_round"
         android:usesCleartextTraffic="true"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
