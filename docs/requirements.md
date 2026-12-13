@@ -122,7 +122,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-INPUT-06 | Pointer sensitivity, scroll speed and natural scrolling SHOULD be adjustable in the app. | Should | E10 |
 | FR-INPUT-07 | The TV's own remote (HDMI-CEC) MAY navigate the launcher and control playback. | Could | E07 |
 | FR-INPUT-08 | Held keys and buttons MUST be released automatically when the controlling client disconnects. | Must | E05 |
-| FR-INPUT-09 | While a seekable video plays in mpv, a horizontal drag on the D-pad touch surface SHOULD scrub the playback position continuously, like the Apple TV remote or a phone's video scrubber: the TV shows the target time while the finger moves and the seek happens when it lifts. A swipe MUST NOT be turned into Left/Right key taps (±10 s) in this case. Taps stay OK (play/pause) and the D-pad buttons and the ±10 s transport buttons are unchanged. | Should | E10, E15 |
+| FR-INPUT-09 | While a seekable video plays in mpv, a horizontal drag on the D-pad touch surface SHOULD scrub the playback position continuously, like the Apple TV remote or a phone's video scrubber: the TV shows the target time while the finger moves and the seek happens when it lifts. A swipe MUST NOT be turned into Left/Right key taps (±10 s) in this case. Like the Siri Remote's ring, a tap near the left or right edge of the surface SHOULD seek back or forward 10 s, like the transport buttons; a tap in the middle stays OK (play/pause). The D-pad buttons and the ±10 s transport buttons are unchanged. | Should | E10, E15 |
 
 ### 5.5 Share to TV — FR-SHARE
 

@@ -132,7 +132,7 @@ Acceptance criteria:
 
 Platform status: iOS ☐ · Android ☐ · Hub ☐
 
-**Story.** As a viewer holding the phone like a Siri Remote, when a video plays on the TV I want to rest my thumb on the touch surface and slide it left or right to move through the video, watching the time (and, where it is fast enough, the picture) follow my thumb, and have the video continue from there when I lift. A swipe must not be a stand-in for tapping Left or Right: ±10 s jumps stay on the D-pad buttons, the transport row and the TV's own Left/Right keys (FR-INPUT-02).
+**Story.** As a viewer holding the phone like a Siri Remote, when a video plays on the TV I want to rest my thumb on the touch surface and slide it left or right to move through the video, watching the time (and, where it is fast enough, the picture) follow my thumb, and have the video continue from there when I lift. A swipe must not be a stand-in for tapping Left or Right. Quick ±10 s jumps come from tapping the left or right edge of the surface, as on the Siri Remote's ring, and stay on the D-pad buttons, the transport row and the TV's own Left/Right keys (FR-INPUT-02).
 
 **Today.** The touch surface turns every swipe into arrow keys (iOS: one arrow per drag; Android and web: one arrow per 28 px, held past an edge repeats). In mpv an arrow is `seek ±10`, so a long swipe is a burst of 10 s jumps with no sense of where it will land.
 
@@ -142,12 +142,15 @@ Platform status: iOS ☐ · Android ☐ · Hub ☐
 
 | Touch | Result |
 |---|---|
-| Quick tap | OK (play/pause), as today |
+| Quick tap in the middle half of the surface | OK (play/pause), as today |
+| Quick tap in the left or right quarter | `playback seek -10` / `+10`, the same as the −10 s / +10 s buttons. Taps in a row add up (three right taps = +30 s); there is no double-tap wait, each tap sends at once |
 | Finger down, then mostly horizontal movement past a small slop (~10 pt) | Scrub starts. From here the finger's horizontal travel moves a target time; vertical wobble is ignored |
 | Moving while scrubbing | Target moves relatively from where the scrub started (the pad is not a timeline). Speed-sensitive gain, like the pointer's: a slow drag is fine (about 1 s per 8 pt), a fast one coarse; a slow drag across the whole surface ≈ 1 min, a fast one ≈ 10 min. Clamped to 0 … duration − 1 s |
 | Lift | Seek to the target. If it was playing before the scrub, it plays again |
 | Drag back to within ±1 s of the start, then lift | Nothing happens (cancel) |
 | Mostly vertical drag | Up/Down as today (mpv shows progress) |
+
+A "quick tap" is a touch shorter than ~250 ms that moves less than the slop; anything else is a drag. Edge zones apply only in the player: elsewhere a tap anywhere is OK, as today.
 
 **Acceptance criteria:**
 
@@ -155,12 +158,13 @@ Platform status: iOS ☐ · Android ☐ · Hub ☐
 - [ ] **Hub, behavior:** `begin` remembers the position and paused state and pauses. `move` shows a TV-sized OSD line with a bar, e.g. `12:34 / 45:00  (+2:10)`, and previews the frame with `seek <t> absolute+keyframes`, coalesced so that at most one seek is in flight and only the latest target is sent next. `end` seeks `absolute+exact` to the final position and restores the paused state. `cancel` returns to the remembered position and state. One scrub at a time: a `begin` from another client takes over. A scrub ends by itself (as `end` at the last target) if its client disconnects or sends nothing for 3 s, like FR-INPUT-08. Unit-tested on the fake player, including coalescing and the timeout. `[fake]`
 - [ ] **Spike, recorded in `decisions.md`:** on the Pi, measure the keyframe-seek time of a 1080p YouTube stream (avc1) and a local file during a scrub (30 moves/s for 5 s). If the median is over 400 ms for YouTube, previews are skipped for network streams (only the OSD target moves; the seek happens on `end`) and the ADR says so. `[device]`
 - [ ] **Clients:** in Touch surface mode the gesture table above works while a seekable video plays, and the surface behaves exactly as today otherwise. Messages: `begin` once, `move` at most 30/s (inside the 50 commands/s limit), `end` or `cancel` once. The gain curve and the mode rule are pure functions in `PiTVKit` / `:core`, unit-tested with the same table of cases on both platforms. `[fake]`
+- [ ] **Clients, edge taps:** in the player a quick tap in the left or right quarter sends one `playback seek` with `-10` / `+10` (as the transport buttons do) and a tap in the middle sends OK; a tap that turns into a drag sends nothing until it is classified. The surface flashes `−10` / `+10` on that side (adding up while taps keep coming, e.g. `+30`) and gives a light haptic. Zone classification is a pure function in `PiTVKit` / `:core` with the same test cases on both platforms (zone boundaries, RTL layouts keep left = back). `[fake]`
 - [ ] **Clients, feedback:** while scrubbing, the surface shows the target time large (`12:34`) and the change from the start (`+2:10` / `−0:45`); the Now Playing scrubber follows the target. A light haptic tick each 10 s crossed and a stronger one at the start or end of the video (haptics toggle respected). `[fake]` (view tests), `[phone]`
-- [ ] **Accessibility:** with VoiceOver/TalkBack the surface offers adjustable actions (increment/decrement = `seek ±seek_step_s`) while a video plays. `[phone]`
-- [ ] **On the TV:** with a 20-minute YouTube video and a local file, a 3-second slow drag lands within ±2 s of the time shown on the phone at lift, playback resumes within 1.5 s (YouTube, 5 GHz Wi-Fi), and a tap still pauses and plays. Leave the player (Back): swipes are arrows again in the launcher. `[device]`, `[phone]`
-- [ ] It feels like the Apple TV remote to the owner: no accidental scrubs from taps, fine control near the target, and a full-video jump takes no more than three drags on a 2-hour video. `[manual]`
+- [ ] **Accessibility:** with VoiceOver/TalkBack the surface offers adjustable actions (increment/decrement = `seek ±10`) while a video plays. `[phone]`
+- [ ] **On the TV:** with a 20-minute YouTube video and a local file, a 3-second slow drag lands within ±2 s of the time shown on the phone at lift, playback resumes within 1.5 s (YouTube, 5 GHz Wi-Fi), and a tap in the middle still pauses and plays, and three quick taps on the right edge move +30 s. Leave the player (Back): swipes are arrows again in the launcher. `[device]`, `[phone]`
+- [ ] It feels like the Apple TV remote to the owner: no accidental scrubs from taps, no play/pause from an edge tap aimed at a skip, fine control near the target, and a full-video jump takes no more than three drags on a 2-hour video. `[manual]`
 
-Out of scope: thumbnail strips (no preview images exist for yt-dlp streams); scrubbing when Brave or another app plays the video (that stays arrows, which those apps map themselves); edge taps on the surface for ±10 s (Siri Remote ring clicks) — the buttons already do it.
+Out of scope: thumbnail strips (no preview images exist for yt-dlp streams); scrubbing or edge taps when Brave or another app plays the video (swipes stay arrows there, which those apps map themselves); press-and-hold on an edge for continuous fast-forward/rewind.
 
 ## Android: open items and owner steps
 

@@ -343,9 +343,9 @@ Depends on E10-S11's hub and protocol part.
 
 Acceptance criteria:
 
-- [ ] `web/app/core/swipe.js` switches to scrub mode under the same rule and gesture table as E10-S11 (seekable video in mpv in front: horizontal drag scrubs, lift seeks, drag back to cancel, tap = OK, vertical = Up/Down; elsewhere unchanged), with the gain curve in a pure module (`scrub.js`) tested in Deno against the same cases as the native apps. `[fake]`
-- [ ] The surface shows the target time and the change while scrubbing; `navigator.vibrate` ticks where it exists. `[fake]`
-- [ ] Playwright (WebKit and Chromium): a drag on the surface while the fake hub plays a seekable item sends one `begin`, ≤30 `move`/s and one `end` whose position the fake player receives; with the launcher in front the same drag sends arrows. `[fake]`
+- [ ] `web/app/core/swipe.js` switches to scrub mode under the same rule and gesture table as E10-S11 (seekable video in mpv in front: horizontal drag scrubs, lift seeks, drag back to cancel, tap in the left/right quarter = `seek ∓10`, tap in the middle = OK, vertical = Up/Down; elsewhere unchanged), with the gain curve and tap zones in a pure module (`scrub.js`) tested in Deno against the same cases as the native apps. `[fake]`
+- [ ] The surface shows the target time and the change while scrubbing, and flashes `−10` / `+10` (adding up) on edge taps; `navigator.vibrate` ticks where it exists. `[fake]`
+- [ ] Playwright (WebKit and Chromium): a drag on the surface while the fake hub plays a seekable item sends one `begin`, ≤30 `move`/s and one `end` whose position the fake player receives; a tap on the right edge sends `seek +10` and one in the middle `playpause`; with the launcher in front the same drag sends arrows and an edge tap sends OK. `[fake]`
 - [ ] Feels right in Safari and Chrome on the phones, with no page scroll or back-swipe during a scrub. `[phone]`
 
 ## Implementation notes
