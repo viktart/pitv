@@ -237,6 +237,25 @@ apt_install_if_missing() {
     || die "apt could not install: ${missing[*]} (check the package name on Debian Trixie and your apt sources)"
 }
 
+# ------------------------------------------------------------- downloads ---
+
+sha256_of() {
+  if have sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+# fetch_verified <url> <sha256> <dest>: download over HTTPS and keep the file only if its SHA-256 matches.
+# Returns 1 (and leaves no file) on a failed download or a mismatch, with a warning saying which.
+fetch_verified() {
+  local url=$1 want=$2 dest=$3 got
+  if ! curl -fsSL --proto '=https,file' --max-time 300 -o "${dest}" "${url}"; then
+    rm -f "${dest}"; warn "download failed: ${url}"; return 1
+  fi
+  got=$(sha256_of "${dest}")
+  if [ "${got}" != "${want}" ]; then
+    rm -f "${dest}"; warn "checksum mismatch for ${url}: expected ${want}, got ${got}"; return 1
+  fi
+}
+
 # ------------------------------------------------------------- misc --------
 
 # user_in_group <user> <group>

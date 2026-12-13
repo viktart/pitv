@@ -102,5 +102,5 @@ Left, and why it needs you or the Pi:
 
 - **CEC skipped (2026-12-08):** the owner's TV (Philips-style menu, no EasyLink/CEC option found) does not support HDMI-CEC. E07-S02 and the CEC checks are N/A; power/input control stays manual. The `cec.device` doctor warning is expected.
 
-- **Flex Launcher 2.2** was installed on the Pi from its GitHub .deb (`sudo apt-get install /tmp/flex-launcher.deb`); remove with `sudo apt remove flex-launcher`. The installer does not install it yet (E06 follow-up). `sudo` on the Pi is not passwordless: it only worked earlier through a cached login from the Pi's own terminal.
+- **Flex Launcher 2.2** was installed on the Pi from its GitHub .deb (`sudo apt-get install /tmp/flex-launcher.deb`); remove with `sudo apt remove flex-launcher`. The installer's `launcher` step now installs the same pinned .deb (SHA-256 checked) on a fresh Pi and keeps an existing install (2026-12-13). `sudo` on the Pi is not passwordless: it only worked earlier through a cached login from the Pi's own terminal.
 - **Steam Link first run (E13-S04):** on the Pi, run `steamlink` once in a terminal and type your sudo password when it asks to install its udev rules (the tile otherwise stops at that prompt). Then try the tile with a Steam PC on the network.

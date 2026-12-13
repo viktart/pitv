@@ -67,14 +67,25 @@ tools/deploy.sh --full        # syncs the repo and runs pi/install.sh (asks for 
 | Step | Changes | Needs sudo |
 |---|---|---|
 | `config` | seeds `~/.config/pitv/config.yaml` with a stable hub id | no |
-| `packages` | apt: mpv, wtype, wlrctl, v4l-utils, grim, wl-clipboard, jq, curl, uxplay, scrcpy, adb, libnotify-bin, gir1.2-gtk-4.0, python3-gi, gir1.2-gtk4layershell-1.0, libgtk4-layer-shell0, python3-yaml, avahi-daemon, pipewire-bin, wireplumber | yes |
+| `packages` | apt: mpv, wtype, wlrctl, v4l-utils, grim, wl-clipboard, jq, curl, libnotify-bin, gir1.2-gtk-4.0, python3-gi, gir1.2-gtk4layershell-1.0, libgtk4-layer-shell0, python3-yaml, avahi-daemon, pipewire-bin, wireplumber | yes |
+| `launcher` | Flex Launcher 2.2 (the home screen) from its GitHub arm64 .deb, SHA-256 checked; an installed version is kept | yes |
 | `uv`, `deno` | official installers into `~/.local/bin`, `~/.deno/bin` (no shell profile edits) | no |
 | `ytdlp` | `uv tool install --prerelease-package yt-dlp=allow "yt-dlp[default]"` | no |
+| `hub` | the hub's Python environment: `uv sync --frozen --no-dev --extra linux` in `~/pitv/hub` (or the checkout with `--dev`) | no |
 | `uinput` | udev rule, `modules-load.d`, user added to group `input` | yes |
-| `session` | marked block in `~/.config/labwc/autostart` that starts `pitv-session.target` | no |
+| `session` | marked blocks in `~/.config/labwc/autostart` (starts `pitv-session.target`) and `rc.xml` | no |
 | `units` | user units from `pi/systemd/` into `~/.config/systemd/user/`, yt-dlp update timer | no |
+| `cli` | `pitvctl` links in `~/.local/bin` and `/usr/local/bin` | yes |
+| `mpv` | marked blocks in `~/.config/mpv/mpv.conf` and `input.conf` | no |
+| `tls` | self-signed certificate, only when `hub.tls: true` | no |
 | `display` | `raspi-config nonint do_blanking 1` (no screen blanking) | yes |
 | `audio` | HDMI sink becomes the PipeWire default | no |
 | `avahi` | `/etc/avahi/services/pitv.service` (`_pitv._tcp`) | yes |
+| `brave` | Brave's apt repository and `brave-browser`, set as the default browser | yes |
+| `mirroring` | apt: uxplay, scrcpy, adb when apt has them (scrcpy is not in Trixie; a warning, not a failure) | yes |
+| `streaming` | apt: steamlink. Moonlight is not installed (warning with the official instructions) | yes |
+| `vacuumtube` | VacuumTube arm64 .deb from its latest GitHub release | yes |
+
+Not installed by any step: Moonlight (its official setup pipes a script to a root shell, so you run it once), scrcpy (not packaged for Trixie), and Chromium with Widevine for the DRM tiles (the Pi OS desktop image already has it). Steam Link asks for the sudo password on its first run to install its controller rules: run `steamlink` once in a terminal on the Pi. After the first install, reboot (or log out and in) so the `input` group applies.
 
 Nothing in `/boot/firmware/` is touched. Logs go to `~/.local/state/pitv/install.log`.

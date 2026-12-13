@@ -4,7 +4,7 @@
 #   pi/install.sh [--only step[,step]] [--skip step[,step]] [--dry-run] [--dev] [--list]
 #
 # Runs as the desktop user. sudo is used only inside the steps that need it
-# (packages, uinput, display, avahi) and the password is asked once up front.
+# (packages, launcher, uinput, display, avahi, ...) and the password is asked once up front.
 # System changes live only in this script (CLAUDE.md). Edits to user files go
 # inside "# >>> pitv >>>" marker blocks so uninstall can remove them.
 set -euo pipefail
@@ -15,10 +15,10 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 # shellcheck source=lib/common.sh
 . "${SCRIPT_DIR}/lib/common.sh"
 
-# Ordered list of steps. Later epics append here (mpv, launcher, overlay, ...).
-STEPS=(config packages uv deno ytdlp uinput session units cli mpv tls display audio avahi brave mirroring streaming vacuumtube)
+# Ordered list of steps. Later epics append here.
+STEPS=(config packages launcher uv deno ytdlp hub uinput session units cli mpv tls display audio avahi brave mirroring streaming vacuumtube)
 # Steps that call sudo (so we can ask for the password once, up front).
-SUDO_STEPS=(packages cli uinput display avahi brave vacuumtube)
+SUDO_STEPS=(packages launcher cli uinput display avahi brave vacuumtube)
 
 ONLY=""
 SKIP=""
@@ -120,6 +120,28 @@ step_packages() {
   apt_install_if_missing "${PACKAGES[@]}"
 }
 
+# launcher (E06-S01): Flex Launcher, the TV home screen the hub starts and supervises. Pinned to the release verified on
+# the Pi (2.2, the latest as of 2026-12-13); the .deb is checked against its SHA-256 before apt sees it. Any installed
+# version is kept, so a newer one the owner installed by hand is not downgraded.
+FLEX_LAUNCHER_VERSION=2.2
+FLEX_LAUNCHER_URL="https://github.com/complexlogic/flex-launcher/releases/download/v${FLEX_LAUNCHER_VERSION}/flex-launcher_${FLEX_LAUNCHER_VERSION}_arm64.deb"
+FLEX_LAUNCHER_SHA256=3142b6a6818eb42f0e53a83983cfcb612802a6c4f32d76082888e59ba61e4e36
+step_launcher() {
+  pkg_installed flex-launcher && return 0
+  mark_changed
+  announce "install Flex Launcher ${FLEX_LAUNCHER_VERSION} (arm64 .deb from github.com/complexlogic/flex-launcher, SHA-256 checked)"
+  [ "${DRY_RUN}" = 1 ] && return 0
+  local tmp
+  tmp=$(mktemp -d)
+  chmod 0755 "${tmp}"   # apt reads local .debs as the _apt user
+  if ! fetch_verified "${FLEX_LAUNCHER_URL}" "${FLEX_LAUNCHER_SHA256}" "${tmp}/flex-launcher.deb"; then
+    rm -rf "${tmp}"; die "could not get Flex Launcher; the TV would have no home screen"
+  fi
+  chmod 0644 "${tmp}/flex-launcher.deb"
+  run_sudo apt-get install -y "${tmp}/flex-launcher.deb" || { rm -rf "${tmp}"; die "apt could not install Flex Launcher"; }
+  rm -rf "${tmp}"
+}
+
 step_uv() {
   if have uv || [ -x "${HOME}/.local/bin/uv" ]; then return 0; fi
   mark_changed
@@ -159,6 +181,23 @@ step_ytdlp() {
   if ! yt-dlp -v 2>&1 | grep -qi 'js runtimes:.*deno'; then
     warn "yt-dlp does not report Deno as JS runtime; YouTube extraction may fail (check ~/.deno/bin is on PATH)"
   fi
+}
+
+# hub (E02): the hub's Python environment in ${PITV_ROOT}/hub/.venv, from the committed uv.lock. tools/deploy.sh also
+# runs this after every quick deploy; doing it here makes install.sh complete on its own (on ~/pitv, or a clone with --dev).
+step_hub() {
+  local dir="${PITV_ROOT}/hub" uvbin=uv
+  have uv || uvbin="${HOME}/.local/bin/uv"
+  local args=(sync --frozen --no-dev --extra linux)
+  if [ ! -f "${dir}/pyproject.toml" ]; then
+    [ "${DRY_RUN}" = 1 ] || die "${dir}/pyproject.toml not found: copy the repo to ${PITV_ROOT} (tools/deploy.sh) or run install.sh --dev from a clone"
+  elif (cd "${dir}" && "${uvbin}" "${args[@]}" --check) >/dev/null 2>&1; then
+    return 0   # --check changes nothing, so it also runs in a dry run
+  fi
+  mark_changed
+  announce "uv ${args[*]} in ${dir}"
+  [ "${DRY_RUN}" = 1 ] && return 0
+  (cd "${dir}" && "${uvbin}" "${args[@]}") || die "uv sync failed in ${dir}"
 }
 
 step_uinput() {

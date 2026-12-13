@@ -75,6 +75,20 @@ trap 'rm -rf "${SANDBOX}"' EXIT
   [ -z "$(yaml_get "${SANDBOX}/c.yaml" hub.missing)" ]
 ) && ok "yaml_get reads the seed config" || fail "yaml_get"
 
+(
+  export HOME="${SANDBOX}/home7"; mkdir -p "${HOME}"
+  export PITV_LOG_FILE="${SANDBOX}/log"
+  . "${PI_DIR}/lib/common.sh"
+  printf 'payload\n' >"${SANDBOX}/src.bin"
+  want=$(sha256_of "${SANDBOX}/src.bin")
+  fetch_verified "file://${SANDBOX}/src.bin" "${want}" "${SANDBOX}/good.bin"
+  cmp -s "${SANDBOX}/src.bin" "${SANDBOX}/good.bin" || { echo "matching download not kept"; exit 1; }
+  ! fetch_verified "file://${SANDBOX}/src.bin" "0000${want#0000}x" "${SANDBOX}/bad.bin" 2>/dev/null || { echo "mismatch accepted"; exit 1; }
+  [ ! -e "${SANDBOX}/bad.bin" ] || { echo "mismatched file left behind"; exit 1; }
+  ! fetch_verified "file://${SANDBOX}/missing.bin" "${want}" "${SANDBOX}/gone.bin" 2>/dev/null || { echo "failed download accepted"; exit 1; }
+  [ ! -e "${SANDBOX}/gone.bin" ] || { echo "failed download left a file"; exit 1; }
+) && ok "fetch_verified keeps a matching file and drops a mismatch or failed download" || fail "fetch_verified"
+
 # ---- installer: user-level steps are idempotent -------------------------
 export PITV_TEST_MODE=1
 H="${SANDBOX}/home4"; mkdir -p "${H}/.config/labwc"
@@ -99,6 +113,9 @@ H2="${SANDBOX}/home5"; mkdir -p "${H2}"
 HOME="${H2}" "${PI_DIR}/install.sh" --dry-run >"${SANDBOX}/dry.txt" 2>&1 || { cat "${SANDBOX}/dry.txt"; fail "dry-run exit"; }
 check "dry-run prints the plan" grep -q 'DRY RUN' "${SANDBOX}/dry.txt"
 [ -z "$(find "${H2}" -type f 2>/dev/null)" ] && ok "dry-run created no files" || fail "dry-run wrote files"
+check "dry-run plans the Flex Launcher install" grep -q 'install Flex Launcher' "${SANDBOX}/dry.txt"
+check "dry-run plans the hub's uv sync" grep -q 'uv sync --frozen --no-dev --extra linux in' "${SANDBOX}/dry.txt"
+check "hub environment comes after uv and before the pitvctl link" bash -c "'${PI_DIR}/install.sh' --list | tr '\n' ' ' | grep -q ' uv .* hub .* cli '"
 
 check "unknown step is rejected" bash -c "! '${PI_DIR}/install.sh' --dry-run --only nope"
 check "--list names the steps" bash -c "'${PI_DIR}/install.sh' --list | grep -qx uinput"
