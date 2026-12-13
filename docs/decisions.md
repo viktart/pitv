@@ -383,7 +383,7 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 **Decision (proposed).** The phone does **not** pretend to play.
 
 - **Android:** keep ADR-014's foreground service and media session, and switch the session to remote playback with a `VolumeProvider` bound to the Pi's volume. That is the system's own model for "this phone controls playback elsewhere".
-- **iOS:** use a Live Activity with interactive buttons, with the progress driven by timer dates so it moves on its own. Accept the update gaps and show a stale state instead of a wrong one.
+- **iOS:** use a Live Activity with interactive buttons, with the progress driven by timer dates so it moves on its own. Accept the update gaps: the card marks itself stale 5 minutes after the last confirmed state (or at the predicted end, if sooner), so a pause, seek or stop made elsewhere shows as "not updated" rather than staying wrong for the rest of the video.
 - **Fallback:** option A only if the Live Activity spike fails, and only with the owner's agreement.
 
 **Consequences.**

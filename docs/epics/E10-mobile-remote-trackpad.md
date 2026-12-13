@@ -245,7 +245,7 @@ Requirements: FR-APP-12 (with FR-APP-09, FR-CTRL-02). Decision: ADR-016 (propose
   - before Android 13, the notification's own actions keep −10 s · Play/Pause · +10 s in the compact view
   - all five work on the lock screen
   - `[fake]`, `[phone]`
-- [ ] **[iOS]** A Widget extension (`PiTVLiveActivity`, declared in `ios/project.yml`, `NSSupportsLiveActivities` in the app's Info.plist, shared App Group for artwork files) shows the lock-screen card and a compact Dynamic Island view. Progress uses `ProgressView(timerInterval:)` while playing and a fixed value while paused, so it moves without updates. `[fake]` (view tests on the content model), `[phone]`
+- [ ] **[iOS]** A Widget extension (`PiTVLiveActivity`, declared in `ios/project.yml`, `NSSupportsLiveActivities` in the app's Info.plist, shared App Group for artwork files) shows the lock-screen card and a compact Dynamic Island view. Progress uses `ProgressView(timerInterval:)` while playing and a fixed value while paused, so it moves without updates. The system's timer text counts real seconds, so at speeds other than 1× the bar's interval is scaled by the speed and the text shows the end time ("ends 21:43") instead of elapsed time. `[fake]` (view tests on the content model), `[phone]`
 - [ ] **[iOS]** The five buttons are `LiveActivityIntent`s:
   - each sends its command through the existing `OneShot` client (Keychain token, as the Shortcuts intents do)
   - after the command it reads the hub's state and updates that activity, found by its id
@@ -255,13 +255,14 @@ Requirements: FR-APP-12 (with FR-APP-09, FR-CTRL-02). Decision: ADR-016 (propose
   - the app starts the activity when it is in the foreground and something is playing (also right after a share from the app)
   - the app updates it on every state change while it runs and for the ~30 s of background time after leaving
   - the app ends it when the hub goes `idle`
-  - `staleDate` is the predicted end time plus 30 s; a stale card is dimmed and reads "Open Pi TV to refresh" instead of showing a wrong time
+  - `staleDate` is the earlier of the predicted end plus 30 s and **5 minutes after the last confirmed state** (one constant; the spike tunes it). Without push the card can't learn about a pause, seek or stop made elsewhere, so this caps how long it can be wrong
+  - a stale card keeps its title and buttons, greys out the progress and reads "Not updated for 5 min · open Pi TV"; any button tap or opening the app makes it current again
   - `[fake]`, `[phone]`
 - [ ] **Both:** the content shown (title, source, elapsed/remaining, live, paused, stale) comes from one pure function per platform (`PiTVKit`, `:core`), tested with the same cases: playing, paused, live, no artwork, speed 1.5×, queue advancing to the next item, idle. `[fake]`
 - [ ] **On the devices:**
   - **Both phones:** play a YouTube video from each phone, lock it, and use all five buttons from the lock screen; the TV reacts each time.
   - **[Android]** The volume keys change the Pi's volume while locked.
-  - **[iOS]** After pausing from the TV's own remote and waiting 2 minutes, the card is either right or marked stale, never confidently wrong.
+  - **[iOS]** After pausing from the TV's own remote, the card goes stale within 5 minutes, and is right again within 2 s of tapping any of its buttons.
   - **Both:** when the video ends, the card goes (Android at once; iOS on the next refresh or at `staleDate`).
   - `[phone]`, `[manual]`
 - [ ] `user-guide.md` says what the lock screen shows on each phone, that iPhones update the card only when the app has run recently, and how to turn it off. `[manual]`
