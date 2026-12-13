@@ -1,7 +1,7 @@
 # E10 — Mobile remote, now playing, trackpad & keyboard
 
 **Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** Awaiting verification (iOS and Android both have the three-layout trial; Android's fake-hub criteria are checked on an emulator; phone checks and the open items under *Android: open items and owner steps* remain)
-**Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-INPUT-09, FR-CTRL-01…06, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
+**Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-INPUT-09, FR-CTRL-01…06, FR-CTRL-09, FR-CTRL-10, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
 
 ## Goal
 
@@ -165,6 +165,47 @@ A "quick tap" is a touch shorter than ~250 ms that moves less than the slop; any
 - [ ] It feels like the Apple TV remote to the owner: no accidental scrubs from taps, no play/pause from an edge tap aimed at a skip, fine control near the target, and a full-video jump takes no more than three drags on a 2-hour video. `[manual]`
 
 Out of scope: thumbnail strips (no preview images exist for yt-dlp streams); scrubbing or edge taps when Brave or another app plays the video (swipes stay arrows there, which those apps map themselves); press-and-hold on an edge for continuous fast-forward/rewind.
+
+### E10-S12 — TV power by infrared when the TV has no HDMI-CEC (Android)
+
+Platform status: iOS ☐ (hiding only) · Android ☐ · Web ☐ (hiding only, see E15-S08)
+
+**Story.** As the owner of a TV without HDMI-CEC, I want my Android phone's infrared emitter to turn the TV on and off, so I don't need the TV's own remote. If neither HDMI-CEC nor infrared can reach the TV, I don't want to see TV buttons that do nothing: the app hides them and Settings says why in one line.
+
+**Why.** The owner's TV (Philips-style menu) has no CEC (`owner-todo.md`, 2026-12-08), so the hub's `tv` commands can't work. Today the apps still show a TV tile reading "No HDMI-CEC" and an Input tile on Home, and Settings shows TV on / TV standby buttons that fail. The web client greys its TV buttons out with a note. Many Android phones (Xiaomi, Redmi, POCO, some Honor and Huawei) have an IR emitter, and `ConsumerIrManager` can transmit with no special permission prompt.
+
+**Choosing the method (FR-CTRL-10), per phone, per TV function:**
+
+| Hub `state.tv.cec_available` | Phone IR emitter + code set | Method | Shown |
+|---|---|---|---|
+| true | any | HDMI-CEC through the hub (today's behavior) | TV tile with On/Standby, Input tile |
+| false | yes, set up | Infrared from the phone | TV tile "Power" (no on/off state: IR is one-way), Input tile only if the code set has an input key |
+| false | yes, not set up | none yet | No TV tiles. Settings → TV: "Set up infrared control" |
+| false | no (iOS, web, Android without IR) | none | No TV tiles. Settings → TV: "TV control isn't available: the TV doesn't answer HDMI-CEC and this phone has no infrared." |
+
+The method is worked out again when `state.tv` changes, so a TV that starts answering CEC takes over from infrared by itself. Infrared works without the hub, so the Power tile stays usable while the app is offline.
+
+**Infrared code sets.** Bundled with the app, offline (NFR-PRIV-01): a small table of brands → candidate code sets, each a protocol plus device/command numbers (Philips RC5 and RC6, NEC and NECx used by LG, Samsung, TCL, Hisense and Xiaomi, Sony SIRC, Panasonic/Kaseikyo, Sharp). Each set has `power` (toggle), and where known `power_on`, `power_off` and `input`. `:core` turns them into `ConsumerIrManager.transmit(frequency, pattern)` timings. The data's source and licence are recorded in `decisions.md` before any third-party table is copied; a hand-written table from public protocol specs is the fallback.
+
+**Setup (Settings → TV → Set up infrared control):** pick the brand (Philips first for the owner), point the phone at the TV, tap "Send power". "Did the TV turn off?" Yes saves that code set for this hub; No tries the next. A final "Turn it back on" check. "Other brand" walks through every set. A "Forget infrared setup" row undoes it.
+
+**Acceptance criteria:**
+
+- [ ] **Spike:** on the owner's Android phone, record whether `hasIrEmitter()` is true, the carrier frequency ranges, and whether a Philips RC6 power code turns the owner's TV off and on. Record which code set worked in this epic's notes. If the phone has no emitter, the IR part waits for a phone that has one; the hiding part still ships. `[phone]`, `[manual]`
+- [ ] **[Android]** `:core` encodes RC5, RC6, NEC/NECx, SIRC (12/15/20-bit), Kaseikyo and Sharp into timing patterns, unit-tested against reference timings, including RC5/RC6 toggle bits flipping between presses, patterns under the 2 s transmit limit, and a frequency the emitter does not support being rejected. `[fake]`
+- [ ] **[Android]** IR sits behind an interface (`IrTransmitter`) with a fake that records what was sent; the manifest declares `TRANSMIT_IR` and `<uses-feature android:name="android.hardware.consumerir" android:required="false"/>`, so phones without IR can still install the app. `[fake]`
+- [ ] **[Android]** The setup flow saves a code set per paired hub (DataStore), can be redone or forgotten, and is reachable only when the phone has an emitter and CEC is unavailable. UI-tested with the fake transmitter. `[fake]`
+- [ ] **All clients:** method choice is a pure function (`PiTVKit`, `:core`, `web/app/core/`) tested with the four table rows. With no method, Home/Remote show no TV power or Input tiles and Settings → TV shows the one-line reason instead of buttons. Audio output and AirPlay tiles are unaffected. `[fake]`
+- [ ] **[Android]** With IR: the Power tile sends the code set's `power`. It gives haptic feedback and briefly shows "Sent". There is no on/off state, because IR can't read the TV back. The Input tile appears only when the set has `input`. `[fake]`, `[phone]`
+- [ ] **On the owner's TV:** the Power tile turns the TV off and on from the couch at 3 m, and works with the hub stopped. The TV tiles are gone on the iPhone and in the web client, and Settings explains why. `[phone]`, `[manual]`
+
+**Could (not needed to close the story):**
+
+- When the code set has a discrete `power_on`, "Send to Pi TV" from the share sheet also sends it, like FR-PLAY-15 does with CEC. Never with a toggle code, which would switch a TV that is already on off.
+- TV volume and mute by infrared, as an alternative volume target (like FR-CTRL-08 for CEC).
+- Store the chosen code set on the hub so a second Android phone doesn't repeat the setup. This needs a protocol field, so it would be its own change.
+
+Out of scope: learning codes from the TV's remote (`ConsumerIrManager` can only transmit); IR on iOS or the web (no hardware or API); an IR blaster on the Pi (would be a separate hub backend story).
 
 ## Android: open items and owner steps
 
