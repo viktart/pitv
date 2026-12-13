@@ -208,7 +208,7 @@ The method is worked out again when `state.tv` changes, so a TV that starts answ
 - When the code set has a discrete `power_on`, "Send to Pi TV" from the share sheet also sends it, like FR-PLAY-15 does with CEC. Never with a toggle code, which would switch a TV that is already on off.
 - TV volume and mute by infrared, as an alternative volume target (like FR-CTRL-08 for CEC).
 
-Out of scope: learning codes from the TV's remote (`ConsumerIrManager` can only transmit); IR on iOS or the web (no hardware or API); an IR blaster on the Pi (would be a separate hub backend story).
+Out of scope: learning codes from the TV's remote (`ConsumerIrManager` can only transmit); IR on iOS or the web (no hardware or API); an IR transmitter on the Pi (USB blaster or GPIO LED), which would also cover iPhones and browsers: declined by the owner on 2026-12-13 to keep the project simple.
 
 ## Android: open items and owner steps
 
