@@ -38,3 +38,14 @@ android/local.properties
 .swiftpm/
 *.xcodeproj
 ios/Config/Signing.xcconfig
+
+# Secrets and private data: this repository is public (see CLAUDE.md, "Public repository")
+*.pem
+*.key
+*.p12
+*.mobileprovision
+.env
+.env.*
+admin.token
+devices.json
+google-services.json

@@ -23,6 +23,18 @@ The repository currently holds the **specification only**. You will build it sto
 6. **Keep the Pi light.** No browser or Electron in always-on components. Hub idle <1% CPU, <100 MB RSS.
 7. **Hardware behind interfaces.** Every OS/hardware call goes through a backend with a fake, so everything is testable on the Mac (ADR-011).
 
+## Public repository (read before every commit)
+
+The repository is **public** (github.com/viktart/pitv): everything committed is readable by anyone, and git history is permanent. A secret that was committed once has to be treated as leaked, even if the next commit deletes it.
+
+- **Never commit:** an Apple Team ID or the bundle prefix (they live in the git-ignored `ios/Config/Signing.xcconfig`; the tracked xcconfig files hold placeholders), device or admin tokens, pairing codes, session cookies, private keys, certificates or keystores (`hub-key.pem`, `*.p12`, `*.jks`, `*.mobileprovision`), `~/.config/pitv/` contents, `admin.token`, `devices.json`, SSH keys or `~/.ssh/config`, Wi-Fi names or passwords, passwords, API keys, `.env` files, or the owner's real email address.
+- **Use placeholders in docs, fixtures and tests:** example addresses (`192.168.1.40`, `pitv.local`), made-up device ids and names, `example.com`. Real LAN addresses, phone models and device ids belong in `tmp/`, not in committed text. Do not paste secrets into commit messages, docs or issue text either.
+- **Scratch stays in `tmp/`** (git-ignored): screenshots (they can show private content), measurement output, tokens used by tools (`tmp/wsclient.json`). Delete a token file when its device is revoked.
+- **Before every commit** read `git status` and `git diff --cached` for anything above. Add files by explicit path, never `git add -A` or `git add .` on the whole tree.
+- Commits use the owner's GitHub no-reply address; do not change the git identity.
+- **If something sensitive got committed or staged:** stop, do not push, and tell the owner at once. Removing it from history, rotating the secret and the decision to force-push are the owner's.
+- Pushing, opening pull requests or publishing anything is done only when the owner asks.
+
 ## Repository layout (target)
 
 ```
