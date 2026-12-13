@@ -15,7 +15,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [x] OQ-04: local media comes from a USB drive and plays in mpv (your answer, 2026-12-13).
 - [x] OQ-05: Home pauses video and keeps the place (your answer, 2026-12-13); built, tested and checked on the TV. Resume from the phone brings it back; 30-minute auto-stop; music keeps playing.
 - [x] OQ-06: Bluetooth audio is covered by the app's output picker (your answer, 2026-12-13). Pairing new devices from the app and audio settings are a new epic, E16 (added at your request, 2026-12-13); its first story is a spike that needs you to put your speaker or headphones into pairing mode. Bluetooth is running on the Pi and a paired speaker already shows up as an output; new devices are paired once in the Pi's desktop Bluetooth settings.
-- [ ] OQ-07: which streaming services matter most. The default is used until you answer.
+- [x] OQ-07: no streaming services in use now (your answer, 2026-12-13). Installing them from the app is parked in `docs/maybe-someday.md`. E13-S02 can still run the public Widevine test streams without any account.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [x] OQ-08: web sessions have full rights, like every paired device (your answer, 2026-12-13).
 - [x] OQ-09: the web client stays on by default (your answer, 2026-12-13).
@@ -23,7 +23,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [x] **E15-S11, Playwright and WebKit:** approved 2026-12-12 and installed (968 MB in `~/Library/Caches/ms-playwright`, more than the ~300 MB I estimated; delete it with `rm -rf ~/Library/Caches/ms-playwright` if you need the space, the browser tests then skip with a note).
 - [x] **E15-S10:** no-go (your answer, 2026-12-12). Closed as Won't in the epic and ADR-015.
 
-Deferred checks that block nothing are in `docs/check-later.md`.
+Deferred checks that block nothing are in `docs/check-later.md`; parked ideas are in `docs/maybe-someday.md`.
 
 ## Housekeeping notices
 
