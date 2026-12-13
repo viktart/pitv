@@ -175,6 +175,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 |---|---|---|---|
 | FR-STREAM-01 | A Steam Link tile SHOULD be available, returning to the launcher on exit. | Should | E13 |
 | FR-STREAM-02 | A Moonlight tile SHOULD be available, using HEVC hardware decoding. | Should | E13 |
+| FR-STREAM-03 | A retro games tile (an EmulationStation-style frontend over RetroArch, like Batocera but as an app on Pi OS) MAY be available, opt-in at install time, playable with a gamepad and browsable with the phone D-pad. The user supplies ROMs and BIOS files. | Could | E13 |
 
 ### 5.10 Mobile app — FR-APP
 

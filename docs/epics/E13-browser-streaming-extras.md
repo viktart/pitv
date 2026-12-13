@@ -1,11 +1,11 @@
 # E13 — Browser, DRM, streaming apps & extras
 
 **Milestone:** M3 · **Depends on:** E06 · **Status:** Todo
-**Requirements:** FR-WEB-01…04, FR-STREAM-01, FR-STREAM-02, FR-PLAY-16, FR-TV-02
+**Requirements:** FR-WEB-01…04, FR-STREAM-01…03, FR-PLAY-16, FR-TV-02
 
 ## Goal
 
-Brave is the everyday browser with ad blocking and extensions. Streaming services play in a DRM-capable browser. Steam Link and Moonlight are one tile away.
+Brave is the everyday browser with ad blocking and extensions. Streaming services play in a DRM-capable browser. Steam Link, Moonlight and (opt-in) retro games are one tile away.
 
 ## Stories
 
@@ -57,6 +57,19 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [ ] A native-messaging host (ff2mpv-compatible manifest in Brave's `NativeMessagingHosts`) calls `pitvctl play <url>`. A browser extension or context-menu entry sends the current page/link (FR-PLAY-16). `[device]`
+
+### E13-S09 — Could: Retro games tile (ES-DE + RetroArch)
+
+Batocera is a whole operating system, so it can't run inside Pi OS. Its two main parts can: EmulationStation (the controller-driven game library) and RetroArch with libretro cores (the emulators). ES-DE (EmulationStation Desktop Edition) is the desktop build of that frontend. Do not use RetroPie's EmulationStation: it wants the bare console (KMS/DRM), outside any desktop session. The user supplies ROM and BIOS files.
+
+Acceptance criteria:
+
+- [ ] **Spike first.** On the Pi, in the labwc session: does ES-DE's arm64 build (AppImage or package; which one is recorded) start full-screen on Wayland? Is X11/XWayland needed? Same check for RetroArch from Debian (`apt install retroarch`). Record which cores Debian ships, whether RetroArch's online core updater works in that build, and where the missing cores come from (official libretro arm64 buildbot or Debian `libretro-*` packages). Findings go into a new ADR in `docs/decisions.md`. Drop the story if either app needs X11 (ADR-001). `[device]`
+- [ ] Installer step `retro-games` is opt-in: a plain `install.sh` run skips it and `install.sh --only retro-games` runs it. The installer has no opt-in steps yet (every step in `STEPS` runs by default and `--only` accepts only those), so adding that is part of this story, with an offline test. The step installs RetroArch and the cores the spike chose plus ES-DE. It creates `~/ROMs/<system>/` and `~/ROMs/bios/` and points ES-DE at them. No ROMs or BIOS files are downloaded. Idempotent; `uninstall.sh` removes what the step added but never `~/ROMs`. `[device]`
+- [ ] A `retro-games` tile in the default `apps.yaml` (commented out or disabled while the step is off) launches ES-DE. The window `app_id` is recorded and the hub reports it as the foreground app. Leaving ES-DE (its Quit menu, or Home from the phone) returns to the launcher. `[device]`
+- [ ] ES-DE's menus can be used with the phone D-pad (uinput arrow keys, Enter, Back = Esc). Conflicts between hub keys and ES-DE/RetroArch bindings are recorded (e.g. Esc quitting RetroArch). `[device]`, `[manual]`
+- [ ] With a Bluetooth or USB gamepad: ES-DE and RetroArch pick it up with no manual mapping. A game from one 8/16-bit system and one PS1 game run at full speed at 1080p (note any dropped frames and CPU use). RetroArch's exit returns to ES-DE and then to the launcher. `[manual]`
+- [ ] While ES-DE is running the hub stays within its idle budget, and nothing from this stack is always on (only the tile starts it). `[device]`
 
 ### E13-S08 — Backlog (Won't v1): YouTube cast receiver
 

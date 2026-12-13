@@ -61,6 +61,7 @@ flowchart LR
 | TV | Kernel CEC via `cec-ctl` (v4l-utils) | Wake, standby, active source, optional remote passthrough |
 | Mirroring | UxPlay (AirPlay), scrcpy + adb (Android) | Screen mirroring |
 | Game streaming | `steamlink`, `moonlight-qt` | Launched as tiles |
+| Retro games (opt-in, planned E13-S09) | ES-DE frontend + RetroArch with libretro cores | Launched as a tile; nothing always-on |
 | Discovery | Avahi static service file | Advertise `_pitv._tcp` (ADR-007) |
 | Screenshots | `grim` | Debug screenshots of the TV |
 | Web client files | Static ES modules from `web/app/`, served by the hub itself (ADR-015) | Browser remote for phones that have no app: `GET /` and `GET /app/*` on the hub's LAN port, no extra process |
