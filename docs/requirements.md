@@ -293,7 +293,7 @@ Added with ADR-015 (accepted 2026-12-11). "Must" means required for E15 to be Do
 | OQ-06 | Is Bluetooth audio (headphones/soundbar) needed? | FR-CTRL-03 |
 | OQ-07 | Which streaming services matter most (for the DRM spike)? | E13-S02 |
 | OQ-08 | Should web client sessions have full rights, or a guest role without Actions, power controls and device revocation? Default: full rights, like every paired device (§7). A guest role is a protocol change. **Answered by the owner 2026-12-13: full rights.** | FR-WCL-05, E15 |
-| OQ-09 | Should the web client be on by default? Default: yes (`web.enabled: true`). Pairing still needs the code on the TV. | FR-WCL-01, E15-S02 |
+| OQ-09 | Should the web client be on by default? Default: yes (`web.enabled: true`). Pairing still needs the code on the TV. **Answered by the owner 2026-12-13: on by default.** | FR-WCL-01, E15-S02 |
 
 ## 10. Glossary
 

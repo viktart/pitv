@@ -14,7 +14,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [x] OQ-08: web sessions have full rights, like every paired device (your answer, 2026-12-13).
-- [ ] OQ-09 (web client on by default): the default (on) is used until you answer. It costs nothing measurable when unused.
+- [x] OQ-09: the web client stays on by default (your answer, 2026-12-13).
 - [x] E15-S01 closed by your sign-off on 2026-12-11. Touch, keyboard, Home Screen and TLS were never measured; they come back as `[phone]` checks in E15-S07 and S10.
 - [x] **E15-S11, Playwright and WebKit:** approved 2026-12-12 and installed (968 MB in `~/Library/Caches/ms-playwright`, more than the ~300 MB I estimated; delete it with `rm -rf ~/Library/Caches/ms-playwright` if you need the space, the browser tests then skip with a note).
 - [x] **E15-S10:** no-go (your answer, 2026-12-12). Closed as Won't in the epic and ADR-015.
