@@ -33,7 +33,7 @@ Deferred checks that block nothing are in `docs/check-later.md`.
 
 ## Verify when convenient (Mac, no Pi needed)
 
-- [ ] Install Deno on the Mac for the web client checks: `brew install deno` (E15). Until then Claude runs `deno task check`/`test` on the Pi.
+- [x] Deno on the Mac: installed 2026-12-13 with your approval, from Deno's official release (`~/.deno/bin/deno`, 2.9.9; `brew install deno` tried to build Python from source, so it was stopped). `tools/test-web.sh` now runs everything here; remove with `rm -rf ~/.deno`.
 - [ ] Open `http://pitv.local:8765/` on both phones: it should show "Pi TV · hub 0.1.0 · API 1" (E15-S02, optional).
 
 - [x] Run `tools/run-fake-hub.sh` (without `--no-advertise`) and `dns-sd -B _pitv._tcp` in another terminal; "Pi TV" should be listed (E02-S06/E03-S05). Checked 2026-12-13 with `dns-sd -B _pitv._tcp` from the Mac: the Pi's real hub "Pi TV" is listed. Something on this network also advertises changing "Pi TV test <id>" instances; it is not a process on this Mac (probably another machine or a simulator running tests), so ignore it unless it keeps appearing.

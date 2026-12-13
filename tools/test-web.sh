@@ -23,7 +23,7 @@ else
   [ -z "${deno_bin}" ] && [ -x "${HOME}/.deno/bin/deno" ] && deno_bin="${HOME}/.deno/bin/deno"
   [ -n "${deno_bin}" ] || { echo "deno not found: brew install deno, or run tools/test-web.sh --pi" >&2; exit 2; }
   step "1. Deno checks and tests"
-  (cd "${root}/web" && PATH="$(dirname "${deno_bin}"):${PATH}" deno task check && deno task test)
+  (cd "${root}/web" && PATH="$(dirname "${deno_bin}"):${PATH}" && export PATH && deno task check && deno task test)
 fi
 
 if [ -x "${root}/hub/.venv/bin/python" ]; then py=("${root}/hub/.venv/bin/python"); else py=(uv run python); fi
