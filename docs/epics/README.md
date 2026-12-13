@@ -17,12 +17,12 @@ Update the Status column as work progresses: `Todo` · `In progress` · `Awaitin
 | [E07](E07-system-controls.md) | System controls (volume, CEC, power, status) | M1 | E02, E06-S07 | In progress |
 | [E08](E08-quick-actions.md) | Quick actions | M3 | E02 | In progress |
 | [E09](E09-mobile-foundation.md) | Native mobile foundation: iOS (SwiftUI) + Android (Compose); scaffold, discovery, pairing, connection | M2 | E02, E03-S05 | In progress |
-| [E10](E10-mobile-remote-trackpad.md) | Mobile remote, now playing, trackpad & keyboard | M2 | E09, E04, E05, E06, E07 | Awaiting verification |
+| [E10](E10-mobile-remote-trackpad.md) | Mobile remote, now playing, trackpad & keyboard | M2 | E09, E04, E05, E06, E07 | Awaiting verification (S11 scrubbing: Todo) |
 | [E11](E11-share-to-tv.md) | Share to TV (iOS extension, Android share target) | M2 | E09-S04, E09-S07, E04-S05 | Awaiting verification |
 | [E12](E12-mirroring.md) | Screen mirroring (AirPlay, Android) | M3 | E02, E06 | In progress |
 | [E13](E13-browser-streaming-extras.md) | Browser, DRM, streaming apps & extras | M3 | E06 | Todo |
 | [E14](E14-hardening-release.md) | Hardening, packaging & release | M4 | all | Todo |
-| [E15](E15-web-client.md) | Web client for phones: browser remote served by the hub (secondary to the native apps) | M2c | E02, E03-S05, E04–E08; S10 also E14-S02 | In progress (S01–S03, S08, S11, S12 built; S04–S07, S09, S11, S12 await phone checks; S10 won't be built) |
+| [E15](E15-web-client.md) | Web client for phones: browser remote served by the hub (secondary to the native apps) | M2c | E02, E03-S05, E04–E08; S10 also E14-S02 | In progress (S01–S03, S08, S11, S12 built; S04–S07, S09, S11, S12 await phone checks; S10 won't be built; S13 scrubbing: Todo) |
 
 Milestone exit criteria:
 

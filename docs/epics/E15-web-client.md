@@ -52,7 +52,7 @@ Like E09's platform status. Under each story heading keep `Browser status: iOS S
 
 ## Story order
 
-S01 → S02 → S03 → S04 → S05 → S06…S09 (any order) → S11. S10 starts only after S01 says go and E14-S02 is done. S12 can follow S02 at any time.
+S01 → S02 → S03 → S04 → S05 → S06…S09 (any order) → S11. S10 starts only after S01 says go and E14-S02 is done. S12 can follow S02 at any time. S13 follows S06 and the hub part of E10-S11.
 
 ## Stories
 
@@ -334,6 +334,19 @@ Acceptance criteria:
 - [x] `pitvctl web qr` and a built-in action `sys.web-qr` (hyphen, like the other built-in ids) show a QR code of the canonical web client address on the TV for 60 s through the overlay, via a new `OverlayBackend.qr(text, seconds)` with a fake. The QR code holds the address only, never a code or a token. `[fake]`, `[manual]`
 - [x] QR encoding uses no heavy dependency: a small pure-Python encoder or `segno`, decided in this story and noted below. `[fake]`
 - [ ] Each phone's camera opens the web client from the QR code. `[phone]`
+
+### E15-S13 — Touch surface scrubs video (parity with E10-S11)
+
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+Depends on E10-S11's hub and protocol part.
+
+Acceptance criteria:
+
+- [ ] `web/app/core/swipe.js` switches to scrub mode under the same rule and gesture table as E10-S11 (seekable video in mpv in front: horizontal drag scrubs, lift seeks, drag back to cancel, tap = OK, vertical = Up/Down; elsewhere unchanged), with the gain curve in a pure module (`scrub.js`) tested in Deno against the same cases as the native apps. `[fake]`
+- [ ] The surface shows the target time and the change while scrubbing; `navigator.vibrate` ticks where it exists. `[fake]`
+- [ ] Playwright (WebKit and Chromium): a drag on the surface while the fake hub plays a seekable item sends one `begin`, ≤30 `move`/s and one `end` whose position the fake player receives; with the launcher in front the same drag sends arrows. `[fake]`
+- [ ] Feels right in Safari and Chrome on the phones, with no page scroll or back-swipe during a scrub. `[phone]`
 
 ## Implementation notes
 
