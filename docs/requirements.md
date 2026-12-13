@@ -296,7 +296,7 @@ Added with ADR-015 (accepted 2026-12-11). "Must" means required for E15 to be Do
 | OQ-03 | Paid Apple developer account (1-year installs) or free (weekly reinstall)? | E09 distribution **Answered by the owner 2026-12-13: paid account.** |
 | OQ-04 | Local media source: USB drive, SMB/NAS, Jellyfin? Player: mpv, Kodi, Jellyfin Media Player? | E13-S06 **Answered by the owner 2026-12-13: a USB drive, played in mpv (no Kodi, no Jellyfin, no NAS).** |
 | OQ-05 | Should Home stop video or keep it playing in the background? Default: stop. **Answered by the owner 2026-12-13: pause** (video pauses behind the launcher and resumes from the phone; stopped for good after 30 minutes; music keeps playing). | FR-TV-04 |
-| OQ-06 | Is Bluetooth audio (headphones/soundbar) needed? | FR-CTRL-03 |
+| OQ-06 | Is Bluetooth audio (headphones/soundbar) needed? | FR-CTRL-03 **Answered by the owner 2026-12-13: yes, and the app's audio output picker already covers it. Checked on the Pi: Bluetooth is active and a paired speaker is listed as an output. Pairing a new Bluetooth device is done once in the Pi's desktop Bluetooth settings, not from the phone.** |
 | OQ-07 | Which streaming services matter most (for the DRM spike)? | E13-S02 |
 | OQ-08 | Should web client sessions have full rights, or a guest role without Actions, power controls and device revocation? Default: full rights, like every paired device (§7). A guest role is a protocol change. **Answered by the owner 2026-12-13: full rights.** | FR-WCL-05, E15 |
 | OQ-09 | Should the web client be on by default? Default: yes (`web.enabled: true`). Pairing still needs the code on the TV. **Answered by the owner 2026-12-13: on by default.** | FR-WCL-01, E15-S02 |
