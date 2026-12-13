@@ -9,7 +9,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 
 ## Decisions / answers needed (docs/requirements.md §9)
 
-- [ ] OQ-01: phone models/OS and which platform first. Claude is assuming the default (**iOS first**, then Android).
+- [x] OQ-01: iOS first, then Android (your answer, 2026-12-13); matches what was assumed.
 - [ ] OQ-03: paid Apple developer account or free (weekly reinstall)? Affects E09 distribution only.
 - [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
