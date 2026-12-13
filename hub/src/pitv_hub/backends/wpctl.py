@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
+import time
 
 from ..api.models import ApiError
 from .base import ProcessBackend, SinkInfo, VolumeInfo
+
+DEFAULT_SINK_TTL_S = 10.0  # how long the default output is remembered between volume reads
 
 SINK = "@DEFAULT_AUDIO_SINK@"
 MAX_VOLUME = 100
@@ -45,6 +48,8 @@ class WpctlBackend:
     def __init__(self, process: ProcessBackend, binary: str = "wpctl") -> None:
         self._p = process
         self._bin = binary
+        self._default_sink: SinkInfo | None = None
+        self._default_sink_at: float | None = None
 
     async def _run(self, *args: str) -> str:
         res = await self._p.run([self._bin, *args], timeout=TIMEOUT_S)
@@ -54,8 +59,12 @@ class WpctlBackend:
 
     async def volume(self) -> VolumeInfo:
         level, muted = parse_volume(await self._run("get-volume", SINK))
-        sinks = await self.sinks()
-        return VolumeInfo(level, muted, next((s for s in sinks if s.default), None))
+        now = time.monotonic()
+        if self._default_sink_at is None or now - self._default_sink_at > DEFAULT_SINK_TTL_S:
+            sinks = await self.sinks()  # a second process; the default output rarely changes, so not on every poll
+            self._default_sink = next((s for s in sinks if s.default), None)
+            self._default_sink_at = now
+        return VolumeInfo(level, muted, self._default_sink)
 
     async def set_volume(self, pct: int) -> VolumeInfo:
         await self._run("set-volume", SINK, f"{max(0, min(MAX_VOLUME, pct))}%")
@@ -76,4 +85,5 @@ class WpctlBackend:
         if not any(s.id == sink_id for s in await self.sinks()):
             raise ApiError("not_found", f"No audio output '{sink_id}'")
         await self._run("set-default", sink_id)
+        self._default_sink_at = None
         return await self.volume()

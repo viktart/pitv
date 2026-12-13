@@ -285,7 +285,7 @@ sequenceDiagram
 
 - **Home:** if mpv is running and `home_behavior=stop`, stop it. Minimize the focused non-launcher window. Focus the launcher and make it full-screen. Done in ≤1 s (NFR-PERF-07).
 - **Desktop:** minimize the launcher and any full-screen app windows, leaving the normal Pi OS desktop.
-- The hub tracks the foreground app through `WindowBackend.focused()`, polled at 2 Hz while clients are connected and refreshed after each command. It publishes `evt foreground`.
+- The hub tracks the foreground app through `WindowBackend.focused_app_id()` (the cheap form of `focused()`: one `wlrctl` process when nothing changed, a scan only when the focus moved) and the volume through `AudioBackend.volume()` (the default output is looked up every 10 s, not on every read). Both are polled only while a client is connected, and at a pace that follows what the clients do (`activity.py`, E15-S11 follow-up for NFR-PERF-05): every 0.5 s (foreground) and 1 s (volume) for 20 s after any client command, pointer motion, connection or foreground change, and every 3 s and 8 s while the clients only sit connected. The first action after a quiet spell wakes the pollers at once, so the phone still sees fresh state. It publishes `evt foreground` and `evt volume`.
 
 ### 4.4 Trackpad stream
 

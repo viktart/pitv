@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import __version__, paths
+from .activity import Activity
 from .api import models as m
 from .api.auth import Principal
 from .api.commands import CommandRegistry, register_stubs
@@ -103,6 +104,7 @@ class HubContext:
     commands: CommandRegistry
     metrics: Metrics
     clock: Clock
+    activity: Activity
     sessions: SessionRegistry
     hooks: Hooks
     fake: bool
@@ -267,6 +269,7 @@ def build_context(
         commands=CommandRegistry(),
         metrics=Metrics(),
         clock=clock,
+        activity=Activity(clock),
         sessions=SessionRegistry(),
         hooks=Hooks(),
         fake=fake,

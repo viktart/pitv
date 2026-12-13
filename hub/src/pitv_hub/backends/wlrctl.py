@@ -30,6 +30,7 @@ class WlrctlBackend:
     def __init__(self, process: ProcessBackend, binary: str = "wlrctl") -> None:
         self._p = process
         self._bin = binary
+        self._last_focused: str | None = None
 
     async def _run(self, *args: str) -> tuple[bool, str]:
         res = await self._p.run([self._bin, "toplevel", *args], timeout=TIMEOUT_S)
@@ -58,6 +59,25 @@ class WlrctlBackend:
 
     async def focused(self) -> WindowInfo | None:
         return next((w for w in await self.list() if w.focused), None)
+
+    async def focused_app_id(self) -> str | None:
+        """Which app has the focus, in as few processes as possible (this is what the hub asks every second or two).
+
+        Nothing changed since the last look is the common case and costs one `find`; otherwise one `list` and a `find` per
+        window until one is focused, where `list()` would run three `find`s for every window.
+        """
+        last = self._last_focused
+        if last is not None and await self._state(last, "focused"):
+            return last
+        self._last_focused = None
+        ok, out = await self._run("list")
+        if not ok:
+            return None
+        for app_id in dict.fromkeys(app for app, _ in parse_list(out)):
+            if await self._state(app_id, "focused"):
+                self._last_focused = app_id
+                return app_id
+        return None
 
     async def focus(self, app_id: str) -> bool:
         ok, _ = await self._run("focus", f"app_id:{app_id}")

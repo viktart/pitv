@@ -81,6 +81,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         return
 
     await websocket.accept()
+    hub.activity.touch()  # someone opened the remote: poll closely for a while
     await hub.refresh_live_state()  # before subscribing to the event bus, so the hello stays the first frame
     sid = "s_" + secrets.token_hex(6)
     queue = hub.bus.subscribe(label=sid)
@@ -159,6 +160,7 @@ async def _handle_text(hub: HubContext, session: WsSession, limiter: RateLimiter
         await _run_command(hub, session, limiter, msg)
     else:
         hub.metrics.record_pointer()
+        hub.activity.touch()
         if hub.hooks.pointer is not None:
             await hub.hooks.pointer(session, msg)
 

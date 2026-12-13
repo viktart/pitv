@@ -64,6 +64,7 @@ class CommandRegistry:
             args = entry.args_model.model_validate(raw_args)
         except ValidationError as exc:
             raise m.ApiError("invalid_args", f"Invalid arguments for {name!r}", details=validation_details(exc)) from exc
+        ctx.hub.activity.touch()
         t0 = time.perf_counter()
         try:
             return await entry.handler(ctx, args)

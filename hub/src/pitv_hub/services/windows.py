@@ -21,7 +21,8 @@ log = logging.getLogger("pitv.windows")
 
 LAUNCHER_APP_ID = "pitv-launcher"
 MPV_APP_ID = "mpv"
-POLL_S = 0.5
+POLL_S = 0.5  # while clients are busy
+QUIET_POLL_S = 3.0  # while they only sit connected: foreground changes show up a little late, the CPU stays low
 Mode = Literal["tv", "desktop"]
 
 
@@ -54,16 +55,17 @@ class WindowService:
 
     async def poll_once(self) -> None:
         try:
-            win = await self.hub.backends.windows.focused()
+            app_id = await self.hub.backends.windows.focused_app_id()
         except Exception as exc:
-            log.debug("focused() failed: %s", exc)
+            log.debug("focused_app_id() failed: %s", exc)
             return
-        fg = self.classify(win.app_id if win else None)
+        fg = self.classify(app_id)
         key = (fg.app, fg.app_id)
         if key != self._last:
             self._last = key
             self.hub.state.set_foreground(fg)
-        await self._no_dead_ends(win.app_id if win else None)
+            self.hub.activity.touch()  # something is happening on the TV: keep looking closely for a while
+        await self._no_dead_ends(app_id)
 
     async def _no_dead_ends(self, focused: str | None) -> None:
         """If nothing visible is focused (an app just exited), return to the current mode's home."""
@@ -74,10 +76,11 @@ class WindowService:
             await self.hub.backends.windows.focus(LAUNCHER_APP_ID)
 
     async def _loop(self) -> None:
+        wake = self.hub.activity.waiter()
         while True:
             if self.hub.bus.subscriber_count > 0 or self._last is None:
                 await self.poll_once()
-            await asyncio.sleep(POLL_S)
+            await self.hub.activity.nap(wake, POLL_S, QUIET_POLL_S)
 
     def start(self) -> None:
         if self._task is None:

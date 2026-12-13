@@ -311,6 +311,10 @@ class FakeWindows(Recorder):
             windows if windows is not None else [WindowInfo("pitv-launcher", "Pi TV", focused=True, fullscreen=True)]
         )
 
+    async def focused_app_id(self) -> str | None:
+        self._rec("focused_app_id")
+        return next((w.app_id for w in self.windows if w.focused), None)
+
     def open(self, app_id: str, title: str = "") -> None:
         """Simulate a new window taking focus."""
         self.windows = [self._with(w, focused=False) for w in self.windows]

@@ -16,7 +16,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("pitv.audio")
 
-POLL_S = 1.0
+POLL_S = 1.0  # while clients are busy
+QUIET_POLL_S = 8.0  # while they only sit connected
 DEFAULT_STEP = 5
 
 
@@ -99,10 +100,11 @@ class AudioService:
 
     async def _loop(self) -> None:
         await self.poll_once()  # state.volume must hold the real level before the first client asks (it showed 0% after a restart)
+        wake = self.hub.activity.waiter()
         while True:
             if self.hub.bus.subscriber_count > 0:
                 await self.poll_once()
-            await asyncio.sleep(POLL_S)
+            await self.hub.activity.nap(wake, POLL_S, QUIET_POLL_S)
 
     def start(self) -> None:
         if self._task is None:

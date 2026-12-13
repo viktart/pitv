@@ -51,7 +51,7 @@ A story is **Done** only when every acceptance criterion is checked with its tag
 | `latency.py` | WS `key` command RTT + hub-side processing time (from logs) over 500 samples | NFR-PERF-01 |
 | `pointer.py` | 2-minute pointer stream at 120 Hz; hub receive→emit p95; dropped/coalesced counts | NFR-PERF-02 |
 | `share_to_frame.py` | `POST /play` → first `playing` event, 10 runs | NFR-PERF-03 |
-| `idle.py` | Hub CPU% and RSS over 10 minutes idle, with `--clients N` idle browser-like sessions held open (E15) | NFR-PERF-05 |
+| `idle.py` | Hub CPU% and RSS over a window (10 minutes for the record), with `--clients N` idle sessions held open, over a paired device's token or `--admin` (the local admin socket, no device needed); run it ON the Pi with `hub/.venv/bin/python`. Last result: no client 0.71 %, one session 0.80 %, 61 MB (E15, 2026-12-13) | NFR-PERF-05 |
 | `home.py` | `nav home` from mpv/Brave/desktop → launcher focused | NFR-PERF-07 |
 | boot timing | `systemd-analyze --user` + hub log "launcher visible" timestamp after reboot (ask the user before rebooting) | NFR-PERF-06 |
 
