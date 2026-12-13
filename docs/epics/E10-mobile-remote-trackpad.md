@@ -1,7 +1,7 @@
 # E10 — Mobile remote, now playing, trackpad & keyboard
 
 **Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** Awaiting verification (iOS and Android both have the three-layout trial; Android's fake-hub criteria are checked on an emulator; phone checks and the open items under *Android: open items and owner steps* remain)
-**Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-INPUT-09, FR-CTRL-01…06, FR-CTRL-09, FR-CTRL-10, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
+**Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-INPUT-09, FR-CTRL-01…06, FR-CTRL-09, FR-CTRL-10, FR-APP-12, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
 
 ## Goal
 
@@ -209,6 +209,69 @@ The method is worked out again when `state.tv` changes, so a TV that starts answ
 - TV volume and mute by infrared, as an alternative volume target (like FR-CTRL-08 for CEC).
 
 Out of scope: learning codes from the TV's remote (`ConsumerIrManager` can only transmit); IR on iOS or the web (no hardware or API); an IR transmitter on the Pi (USB blaster or GPIO LED), which would also cover iPhones and browsers: declined by the owner on 2026-12-13 to keep the project simple.
+
+### E10-S13 — Lock-screen now playing with volume, on both phones
+
+Platform status: iOS ☐ · Android ☐
+
+Requirements: FR-APP-12 (with FR-APP-09, FR-CTRL-02). Decision: ADR-016 (proposed; the spike below confirms it).
+
+**Story.** As a viewer whose phone is locked in my lap, I want the phone's lock screen to show what is playing on the TV with play/pause, ±10 s and the Pi's volume, so I can pause or turn it down without unlocking and opening the app.
+
+**Should the phone pretend to play? No (ADR-016).**
+- **iOS:** the system Now Playing controls only appear for an app that is actually playing audio, so iOS gets a **Live Activity** instead.
+- **Android:** the existing media notification (E10-S10, ADR-014) becomes a **remote-playback** media session, the same thing a Cast sender uses. Then the volume keys control the Pi.
+
+**Today.**
+- **Android:** a media notification with back 10 s, play/pause and forward 10 s, while connected and something is loaded (E10-S10). The phone's volume keys control the Pi only while the app is in the foreground (E10-S08).
+- **iOS:** nothing on the lock screen.
+
+**What the lock screen shows, both platforms:**
+- **Information:** title, source (e.g. "YouTube"), artwork when there is one, a progress bar with elapsed and remaining time (a LIVE badge instead for live streams), and paused/playing.
+- **Buttons:** −10 s · Play/Pause · +10 s · Volume − · Volume +.
+- **Tapping the card:** opens the app on the Remote.
+- **When it goes away:** when the hub reports `idle` (the video and the queue ended, or Stop), when the pairing is revoked, or when the user turns it off in Settings → Remote → "Show on lock screen" (default on).
+
+**Acceptance criteria:**
+
+- [ ] **Spike (record in ADR-016 and this epic's notes):**
+  - **[Android]** On the owner's Android phone: do the volume keys reach a remote `VolumeProvider` on the lock screen and with the screen off? Does the volume panel show the Pi slider? Which notification buttons show in the compact and expanded media controls?
+  - **[iOS]** On an iPhone with iOS 17+: does a `LiveActivityIntent` button run, send a command through `OneShot` and update the activity while the phone is locked, and how long does that take? Can the activity be started from the share extension or the "Send URL to Pi TV" Shortcut, or only from the app? Does free provisioning accept the extra extension (App ID count)?
+  - If a check fails, the ADR says what changes. The silent-audio fallback needs the owner's yes. `[phone]`
+- [ ] **[Android]** `MediaControlService`'s session uses `setPlaybackToRemote` with an absolute `VolumeProviderCompat` (0–100) that sends `volume set`/`volume step` and follows every `volume` event with `setCurrentVolume`. With the notification showing, the volume keys change the Pi's volume, on the lock screen too, without the phone's own volume moving. E10-S08's foreground key handling stays for when no notification is showing. Unit-tested with a fake session and a fake hub. `[fake]`, `[phone]`
+- [ ] **[Android]** Buttons come from `PlaybackState`:
+  - −10 s and +10 s take the back and forward slots
+  - Volume − and Volume + are the two custom actions
+  - before Android 13, the notification's own actions keep −10 s · Play/Pause · +10 s in the compact view
+  - all five work on the lock screen
+  - `[fake]`, `[phone]`
+- [ ] **[iOS]** A Widget extension (`PiTVLiveActivity`, declared in `ios/project.yml`, `NSSupportsLiveActivities` in the app's Info.plist, shared App Group for artwork files) shows the lock-screen card and a compact Dynamic Island view. Progress uses `ProgressView(timerInterval:)` while playing and a fixed value while paused, so it moves without updates. `[fake]` (view tests on the content model), `[phone]`
+- [ ] **[iOS]** The five buttons are `LiveActivityIntent`s:
+  - each sends its command through the existing `OneShot` client (Keychain token, as the Shortcuts intents do)
+  - after the command it reads the hub's state and updates that activity, found by its id
+  - a failure shows "Can't reach Pi TV" on the card, never a crash
+  - `[fake]` (intent logic in `PiTVKit` against a fake hub), `[phone]`
+- [ ] **[iOS]** Freshness without push:
+  - the app starts the activity when it is in the foreground and something is playing (also right after a share from the app)
+  - the app updates it on every state change while it runs and for the ~30 s of background time after leaving
+  - the app ends it when the hub goes `idle`
+  - `staleDate` is the predicted end time plus 30 s; a stale card is dimmed and reads "Open Pi TV to refresh" instead of showing a wrong time
+  - `[fake]`, `[phone]`
+- [ ] **Both:** the content shown (title, source, elapsed/remaining, live, paused, stale) comes from one pure function per platform (`PiTVKit`, `:core`), tested with the same cases: playing, paused, live, no artwork, speed 1.5×, queue advancing to the next item, idle. `[fake]`
+- [ ] **On the devices:**
+  - **Both phones:** play a YouTube video from each phone, lock it, and use all five buttons from the lock screen; the TV reacts each time.
+  - **[Android]** The volume keys change the Pi's volume while locked.
+  - **[iOS]** After pausing from the TV's own remote and waiting 2 minutes, the card is either right or marked stale, never confidently wrong.
+  - **Both:** when the video ends, the card goes (Android at once; iOS on the next refresh or at `staleDate`).
+  - `[phone]`, `[manual]`
+- [ ] `user-guide.md` says what the lock screen shows on each phone, that iPhones update the card only when the app has run recently, and how to turn it off. `[manual]`
+
+Out of scope:
+- **Showing the card when playback starts while the app is closed:** both systems need the app in the foreground to start one. Push would need cloud services.
+- **The iPhone's volume keys on the lock screen:** only possible with the silent-audio trick.
+- **The web client:** the browser's Media Session API also needs a playing audio element.
+- **Scrubbing from the lock screen.**
+- **Home-screen widgets** (FR-APP-11).
 
 ## Android: open items and owner steps
 

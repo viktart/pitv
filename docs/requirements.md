@@ -194,7 +194,8 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-APP-08 | The app MAY keep the phone screen awake in Trackpad mode. | Could | E10 |
 | FR-APP-09 | Android MAY show a media-style notification with playback controls while media plays. | Could | E10 |
 | FR-APP-10 | iOS MAY expose Shortcuts/Siri actions: Send URL, Play/Pause, Home. | Could | E10 |
-| FR-APP-11 | Home-screen widgets and Live Activities are not part of v1. | Won't | — |
+| FR-APP-11 | Home-screen widgets are not part of v1. (A playback Live Activity was moved into scope by FR-APP-12, owner, 2026-12-13.) | Won't | — |
+| FR-APP-12 | While the hub plays something, both apps SHOULD show it on the phone's lock screen with title, progress, play/pause, ±10 s and Pi volume −/+, and keep it until playback ends. The phone MUST NOT play audio of its own to get there (no silent-audio trick) unless ADR-016's spike shows there is no other way and the owner agrees. Android: the media notification of FR-APP-09 with a remote-playback media session, so the phone's volume keys control the Pi's volume. iOS: a Live Activity, updated without push (LAN-only). | Should | E10 |
 
 ### 5.11 Security — FR-SEC
 
@@ -282,7 +283,7 @@ Added with ADR-015 (accepted 2026-12-11). "Must" means required for E15 to be Do
 - Multiple user profiles or per-user permissions.
 - Google Cast (Chromecast) receiver. YouTube "cast button" receiver (yt-cast-receiver) is backlog.
 - App Store / Play Store distribution.
-- HDR output, voice control, widgets, Live Activities.
+- HDR output, voice control, home-screen widgets. (A playback Live Activity is in scope: FR-APP-12.)
 - Local media library management. The "Local media" tile is a placeholder until OQ-04 is answered.
 
 ## 9. Open questions

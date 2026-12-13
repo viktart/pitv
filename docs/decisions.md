@@ -356,3 +356,38 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
   - **S07:** touch and keyboard are verified on both phones in S07's own `[phone]` criteria. The gesture machine works from plain Pointer Events (no `getCoalescedEvents`), and Live typing diffs `input` events by grapheme next to a Compose mode, because the keyboard strategy was never measured.
   - **S10:** stays optional and starts with its own certificate-trust check on both phones; until then no feature may require a secure context.
   - **S10 closed as Won't (owner decision, 2026-12-12).** Why it was not worth it: the hub's certificate has no subject-alternative-name, so browsers cannot trust it by name; a trusted one needs a new certificate installed on every phone, and turning TLS on makes every native app pair again. What the web client does without a secure context: everything except a service worker (no offline shell, so a browser error page shows when the Pi is off), Wake Lock (the phone's screen may sleep while the remote is open) and an Android Web Share Target (sending links stays with the paste box, the bookmark and the iPhone Shortcut). No feature depends on a secure context. Reopen this if keep-screen-on or the Android share entry turns out to matter.
+
+## ADR-016 — Lock-screen now playing for playback on the TV: no fake audio
+
+**Status:** Proposed (2026-12-13), E10-S13 / FR-APP-12. The spike in E10-S13 confirms or changes it on the owner's phones.
+
+**Context.** The owner wants the phones to show what the Pi is playing on the lock screen, with volume buttons if possible. The media plays on the TV, not on the phone. Both systems built their lock-screen media surfaces around media playing on the phone, so the question is whether the phone should pretend to play something.
+
+**What the research found (2026-12-13):**
+
+- **iOS, Now Playing (`MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`):** shows only for the app that holds an active, non-mixable `AVAudioSession` and is actually playing. An Apple engineer, about an app controlling an external streamer: "The audio hardware needs to be engaged" ([forum 760485](https://developer.apple.com/forums/thread/760485)), citing App Review guideline 2.5.4 on background audio. The newer NowPlaying framework (`MediaSession`, `requestToBecomeSystemPrimary()`) only describes "media that's playing on the current device", and must be called in the foreground ([Apple docs](https://developer.apple.com/documentation/nowplaying/publishing-media-sessions)). So on iOS the only way into the system Now Playing controls is to play (silent) audio.
+- **iOS, Live Activities:** since iOS 17, buttons in a Live Activity run `LiveActivityIntent`s in the app's process and can update the activity locally, with no push ([Apple docs](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities)). Look the activity up by id inside the intent; developers report a 1–2 s delay before the update renders ([forum 832213](https://developer.apple.com/forums/thread/832213)). An activity can only be started while the app is in the foreground unless push-to-start is used, and push needs APNs, which NFR-PRIV-01 rules out. `ProgressView(timerInterval:)` and `Text(timerInterval:)` let the system move the progress bar without the app running.
+- **Android, media notification:** since Android 13 the media controls take their buttons from the session's `PlaybackState` (actions and custom actions), not from the notification's actions ([Android docs](https://developer.android.com/media/implement/surfaces/mobile)). A media session does not need local audio; Cast senders use one for remote playback.
+- **Android, volume:** `MediaSession.setPlaybackToRemote(VolumeProvider)` declares remote playback, so the volume keys and the system volume panel adjust the remote device ([`VolumeProvider`](https://developer.android.com/reference/android/media/VolumeProvider)). Android 12 briefly stopped sending volume keys to remote sessions and a later 12.0 patch let them through again, with limits ([Esper](https://blog.esper.io/android-12-cast-volume-changes-explained/)). The spike checks the owner's Android version.
+
+**Options for iOS:**
+
+| | A. Silent-audio player | B. Live Activity (chosen) |
+|---|---|---|
+| Lock screen look | System Now Playing, scrubbing, ±10 s | Own card on the lock screen and in the Dynamic Island |
+| Volume | Only the *phone's* volume slider; volume keys can be observed (`outputVolume`) and forwarded, but they stop at 0 and 100 % and move the phone's real volume | Pi volume −/+ buttons on the card. Phone volume keys untouched |
+| Live updates | Background audio keeps the app and its WebSocket alive | Only when the app runs: button taps, opening the app, ~30 s after leaving it. A pause from the TV or another phone shows on the next refresh |
+| Side effects | Stops the user's music or podcast (non-mixable session is required); battery; against App Review 2.5.4 if ever distributed | One more extension target (another App ID under free provisioning) |
+| Honest | No: the phone pretends to play | Yes |
+
+**Decision (proposed).** The phone does **not** pretend to play.
+
+- **Android:** keep ADR-014's foreground service and media session, and switch the session to remote playback with a `VolumeProvider` bound to the Pi's volume. That is the system's own model for "this phone controls playback elsewhere".
+- **iOS:** use a Live Activity with interactive buttons, with the progress driven by timer dates so it moves on its own. Accept the update gaps and show a stale state instead of a wrong one.
+- **Fallback:** option A only if the Live Activity spike fails, and only with the owner's agreement.
+
+**Consequences.**
+
+- One more permission prompt on iOS (Live Activities can be turned off per app by the user).
+- One more iOS target.
+- Neither platform can make the card appear when playback starts while the app is closed, because both need the app in the foreground to start it (Android 12+ foreground-service rule, iOS ActivityKit without push). It appears the next time the app is opened while something plays, or right after sharing a link from the app.
