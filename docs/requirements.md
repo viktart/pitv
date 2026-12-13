@@ -148,6 +148,8 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-CTRL-08 | Volume MAY target the TV/AVR via HDMI-CEC instead of the Pi's software volume. | Could | E07 |
 | FR-CTRL-09 | When the TV does not answer HDMI-CEC, the Android app SHOULD control TV power (and the input key where the TV's codes have one) through the phone's infrared emitter, using an offline, bundled code set for common TV brands (or a Pronto code the user enters) chosen in a short setup that starts on the brand read from the TV's EDID. The choice MUST be stored on the hub, so every infrared phone paired with it can use it without repeating the setup. This is a hardware exception to FR-APP-01: iOS phones and browsers have no infrared, so they do without it. | Should | E10 |
 | FR-CTRL-10 | Each client MUST pick the TV control method per phone: HDMI-CEC through the hub when the hub reports it, else the phone's infrared when it has an emitter and a set-up code set, else none. With no method, TV power and input controls MUST be hidden from the everyday screens and Settings MUST say in one line why. | Must | E10, E15 |
+| FR-CTRL-11 | The app SHOULD be able to scan for, pair, connect, disconnect and forget Bluetooth audio devices on the Pi, without a keyboard or mouse on the TV. A scan MUST be short-lived and offered only to authenticated clients (FR-SEC-01). | Should | E16 |
+| FR-CTRL-12 | The app SHOULD offer audio settings: a start-up volume, a volume ceiling, a remembered volume per output, and an audio delay per output (for Bluetooth latency). | Should | E16 |
 
 ### 5.7 Apps registry and quick actions — FR-APPS, FR-ACT
 

@@ -14,7 +14,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [x] OQ-02: TV model unknown; no HDMI-CEC detected (`cec=False` on the Pi). Both cases are supported (your answer, 2026-12-13).
 - [x] OQ-04: local media comes from a USB drive and plays in mpv (your answer, 2026-12-13).
 - [x] OQ-05: Home pauses video and keeps the place (your answer, 2026-12-13); built, tested and checked on the TV. Resume from the phone brings it back; 30-minute auto-stop; music keeps playing.
-- [x] OQ-06: Bluetooth audio is covered by the app's output picker (your answer, 2026-12-13). Bluetooth is running on the Pi and a paired speaker already shows up as an output; new devices are paired once in the Pi's desktop Bluetooth settings.
+- [x] OQ-06: Bluetooth audio is covered by the app's output picker (your answer, 2026-12-13). Pairing new devices from the app and audio settings are a new epic, E16 (added at your request, 2026-12-13); its first story is a spike that needs you to put your speaker or headphones into pairing mode. Bluetooth is running on the Pi and a paired speaker already shows up as an output; new devices are paired once in the Pi's desktop Bluetooth settings.
 - [ ] OQ-07: which streaming services matter most. The default is used until you answer.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [x] OQ-08: web sessions have full rights, like every paired device (your answer, 2026-12-13).
