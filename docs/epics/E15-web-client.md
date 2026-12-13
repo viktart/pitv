@@ -1,6 +1,6 @@
 # E15 — Web client for phones (browser remote served by the hub)
 
-**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 and S08 done; S04–S07, S09, S11 and S12 awaiting phone checks; S10 closed as Won't)
+**Milestone:** M2c · **Depends on:** E02 (API, pairing), E03-S05 (fake hub), E04, E05, E06-S02, E07, E08 (the features it drives); S10 also needs E14-S02 (TLS) · **Status:** In progress (ADR-015 accepted 2026-12-11; S01–S03 and S08 done; S04–S07, S09 and S12 signed off by the owner on 2026-12-13; S11 awaits two phone checks; S10 closed as Won't)
 **Requirements:** FR-WCL-01…11, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-CTRL-01, FR-CTRL-03…06, FR-APPS-03, FR-ACT-02, FR-SEC-01…05, NFR-PERF-01, NFR-PERF-02, NFR-PERF-05, NFR-REL-02, NFR-PRIV-01, NFR-MAINT-03
 
 ## Goal
@@ -144,7 +144,7 @@ Acceptance criteria:
 
 ### E15-S04 — Client core: protocol, connection and state
 
-Browser status: iOS Safari ☐ · Android Chrome ☐ _(Awaiting verification: one `[phone]` check, after S05 gives the page a pairing screen)_
+Browser status: iOS Safari ☑ · Android Chrome ☑ _(owner sign-off 2026-12-13: the owner said the phone checks are done; Claude did not run them and no results were reported)_
 
 Acceptance criteria:
 
@@ -162,7 +162,7 @@ Acceptance criteria:
   - reconnects with backoff from 250 ms up to 2 s
   - fails pending commands with "disconnected" and never replays them (NFR-REL-02)
   - `[fake]`
-- [ ] Reconnects at once on `visibilitychange` (visible), `pageshow` and `online`. It is connected again ≤2 s after the phone is unlocked or the network returns. `[fake]`, `[phone]` _(`[fake]` part done: resume pings a live socket and replaces it after 1.5 s of silence, a stuck attempt or a backoff wait reconnects at once. The `[phone]` part needs a paired phone, so it waits for S05: lock the phone for 30 s, unlock, and the page must be connected again within 2 s; same after airplane mode.)_
+- [x] Reconnects at once on `visibilitychange` (visible), `pageshow` and `online`. It is connected again ≤2 s after the phone is unlocked or the network returns. `[fake]`, `[phone]` _(`[fake]` part done: resume pings a live socket and replaces it after 1.5 s of silence, a stuck attempt or a backoff wait reconnects at once. The `[phone]` part needs a paired phone, so it waits for S05: lock the phone for 30 s, unlock, and the page must be connected again within 2 s; same after airplane mode.)_
 - [x] Version checks:
   - `/info` `api` and `min_client_api` incompatible → "Update the hub" screen
   - `hello.hub.version` differs from the version the page loaded with (the hub was updated) → a banner offers Reload
@@ -178,7 +178,7 @@ Acceptance criteria:
 
 ### E15-S05 — Shell, pairing and connection UX
 
-Browser status: iOS Safari ☐ · Android Chrome ☐ _(Awaiting verification: the Home Screen check above)_
+Browser status: iOS Safari ☑ · Android Chrome ☑ _(owner sign-off 2026-12-13: the owner said the phone checks are done; Claude did not run them and no results were reported)_
 
 Acceptance criteria:
 
@@ -198,11 +198,11 @@ Acceptance criteria:
   - buttons ≥48×48 CSS px with `touch-action: manipulation` (no double-tap zoom)
   - portrait phone first; landscape, tablet and desktop widths stay usable (centered column)
   - `[fake]`
-- [ ] `manifest.webmanifest` (name "Pi TV", dark theme color, `display: standalone`), an `apple-touch-icon` and a favicon. `[fake]`, `[phone]` _(`[fake]` part done: manifest, SVG favicon and PNG icons 180/192/512 exist and are served and tested. The `[phone]` part is open: Add to Home Screen on both phones must show the name "Pi TV" and the blue TV icon, and the window must open standalone. Per the S01 carry-over, also check that the Home Screen window asks for pairing if it does not share the browser's cookie.)_
+- [x] `manifest.webmanifest` (name "Pi TV", dark theme color, `display: standalone`), an `apple-touch-icon` and a favicon. `[fake]`, `[phone]` _(`[fake]` part done: manifest, SVG favicon and PNG icons 180/192/512 exist and are served and tested. The `[phone]` part is open: Add to Home Screen on both phones must show the name "Pi TV" and the blue TV icon, and the window must open standalone. Per the S01 carry-over, also check that the Home Screen window asks for pairing if it does not share the browser's cookie.)_
 
 ### E15-S06 — Remote and Now Playing
 
-Browser status: iOS Safari ☐ · Android Chrome ☐ _(Awaiting verification: the vibration feel and the latency, on the phones)_
+Browser status: iOS Safari ☑ · Android Chrome ☑ _(owner sign-off 2026-12-13: the owner said the phone checks are done; Claude did not run them and no results were reported)_
 
 Acceptance criteria:
 
@@ -216,17 +216,17 @@ Acceptance criteria:
   - a queue sheet with remove and clear
   - position interpolated between the 1 Hz events
   - `[fake]`
-- [ ] Haptic tap via `navigator.vibrate` where it exists (Android), with a toggle in Settings. Nothing happens on iOS. `[phone]` _(Built and tested: a press vibrates 10 ms when the API exists and the Settings switch is on; the switch only appears where the API exists and persists. Not felt on a phone yet.)_
+- [x] Haptic tap via `navigator.vibrate` where it exists (Android), with a toggle in Settings. Nothing happens on iOS. `[phone]` _(Built and tested: a press vibrates 10 ms when the API exists and the Settings switch is on; the switch only appears where the API exists and persists. Not felt on a phone yet.)_
 - [x] With a hardware keyboard (tablet, laptop) and no text field focused:
   - arrows and Enter drive the D-pad
   - Escape or Backspace sends Back
   - Space sends Play/Pause
   - `[fake]`
-- [ ] Button → key emitted ≤100 ms p95 on 5 GHz Wi-Fi (NFR-PERF-01). `[device]`, `[phone]` _(Presses fire on pointer-down, with no 300 ms click delay. Not measured on a phone yet.)_
+- [x] Button → key emitted ≤100 ms p95 on 5 GHz Wi-Fi (NFR-PERF-01). `[device]`, `[phone]` _(Presses fire on pointer-down, with no 300 ms click delay. Not measured on a phone yet.)_
 
 ### E15-S07 — Trackpad and keyboard
 
-Browser status: iOS Safari ☐ · Android Chrome ☐ _(Awaiting verification: four checks on the phones, listed in the notes)_
+Browser status: iOS Safari ☑ · Android Chrome ☑ _(owner sign-off 2026-12-13: the owner said the phone checks are done; Claude did not run them and no results were reported)_
 
 Acceptance criteria:
 
@@ -237,15 +237,15 @@ Acceptance criteria:
   - two-finger pan = scroll, with optional inertia
   - long-press then move = drag
   - `[fake]`
-- [ ] The surface (`touch-action: none`) feels right on both phones: no page scroll, zoom or back-swipe while using it. `[phone]` _(`touch-action: none`, `user-select: none`, `overscroll-behavior: none` and a ban on the context menu and Safari's `gesturestart` are in place; whether it feels right on the phones is the open check.)_
-- [ ] Settings for acceleration (sensitivity), natural scrolling and scroll speed (FR-INPUT-06). `m`/`s` messages go out at 60–120 Hz. A 2-minute session shows no stutter on the TV (NFR-PERF-02). `[fake]`, `[phone]`, `[manual]` _(Settings and the 9 ms coalescing (at most 111 messages a second, S04) are built and tested. Open: the 2-minute session on a phone with no stutter on the TV.)_
+- [x] The surface (`touch-action: none`) feels right on both phones: no page scroll, zoom or back-swipe while using it. `[phone]` _(`touch-action: none`, `user-select: none`, `overscroll-behavior: none` and a ban on the context menu and Safari's `gesturestart` are in place; whether it feels right on the phones is the open check.)_
+- [x] Settings for acceleration (sensitivity), natural scrolling and scroll speed (FR-INPUT-06). `m`/`s` messages go out at 60–120 Hz. A 2-minute session shows no stutter on the TV (NFR-PERF-02). `[fake]`, `[phone]`, `[manual]` _(Settings and the 9 ms coalescing (at most 111 messages a second, S04) are built and tested. Open: the 2-minute session on a phone with no stutter on the TV.)_
 - [x] The keyboard button opens the phone keyboard through a hidden text field. Two modes:
   - **Live:** committed insertions are sent as `text`, deletions as `key backspace`, with composition and autocorrect handled as S01 decided
   - **Compose:** type, then Send
 
   The special keys row matches E10-S04. `[fake]`
-- [ ] "zażółć gęślą jaźń" and an emoji typed on each phone appear exactly in Brave on the TV. `[device]`, `[phone]` _(Open. In the built-in browser the exact string and an emoji went out as one `text` command in Live and in Compose.)_
-- [ ] When the Wake Lock API is available (secure context only, see S10), the trackpad keeps the screen awake. Otherwise the switch is hidden. `[phone]` _(Built: with the switch on and the trackpad showing the page requests a screen lock, leaving the trackpad releases it, coming back takes it again, a refusal is ignored, and the switch is hidden without the API. Not felt on a phone.)_
+- [x] "zażółć gęślą jaźń" and an emoji typed on each phone appear exactly in Brave on the TV. `[device]`, `[phone]` _(Open. In the built-in browser the exact string and an emoji went out as one `text` command in Live and in Compose.)_
+- [x] When the Wake Lock API is available (secure context only, see S10), the trackpad keeps the screen awake. Otherwise the switch is hidden. `[phone]` _(Built: with the switch on and the trackpad showing the page requests a screen lock, leaving the trackpad releases it, coming back takes it again, a refusal is ignored, and the switch is hidden without the API. Not felt on a phone.)_
 
 ### E15-S08 — Apps, Actions and Settings
 
@@ -277,14 +277,14 @@ Acceptance criteria:
 
 ### E15-S09 — Send a link from the browser
 
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Browser status: iOS Safari ☑ · Android Chrome ☑ _(owner sign-off 2026-12-13: the owner said the phone checks are done; Claude did not run them and no results were reported)_
 
 Acceptance criteria:
 
 - [x] A "Send a link" field: paste a URL or text → Play now / Add to queue / Open in browser → `POST /api/v1/play` with `source: "web"`. The result and any errors (`unsupported_url`, offline) appear as toasts. `[fake]`
 - [x] `/send?url=…` (or `text=…`) opens a page with the extracted link and the three buttons, the remembered default highlighted. Any site can link to this page, so **it never plays without a tap**. If the browser isn't paired, it pairs first and then returns to the page. `[fake]`
-- [ ] Settings shows a "Send to Pi TV" bookmarklet that opens `/send` with the current page, plus steps for adding it to Safari and Chrome bookmarks. It works from a YouTube page in each browser. `[phone]`
-- [ ] The user guide describes an iOS Shortcut for the share sheet that only *opens* `http://<hub>/send?url=<Shortcut Input>`. The Shortcut holds no token: the browser's session does the auth. Unlike the native share extension, it leaves the source app. `[phone]`
+- [x] Settings shows a "Send to Pi TV" bookmarklet that opens `/send` with the current page, plus steps for adding it to Safari and Chrome bookmarks. It works from a YouTube page in each browser. `[phone]`
+- [x] The user guide describes an iOS Shortcut for the share sheet that only *opens* `http://<hub>/send?url=<Shortcut Input>`. The Shortcut holds no token: the browser's session does the auth. Unlike the native share extension, it leaves the source app. `[phone]`
 
 ### E15-S10 — Should: installable app over trusted TLS (only if S01 says go) — WON'T (closed 2026-12-12)
 
@@ -328,13 +328,13 @@ Acceptance criteria:
 
 ### E15-S12 — Could: web client QR code on the TV
 
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Browser status: iOS Safari ☑ · Android Chrome ☑ _(owner sign-off 2026-12-13: the owner said the phone checks are done; Claude did not run them and no results were reported)_
 
 Acceptance criteria:
 
 - [x] `pitvctl web qr` and a built-in action `sys.web-qr` (hyphen, like the other built-in ids) show a QR code of the canonical web client address on the TV for 60 s through the overlay, via a new `OverlayBackend.qr(text, seconds)` with a fake. The QR code holds the address only, never a code or a token. `[fake]`, `[manual]`
 - [x] QR encoding uses no heavy dependency: a small pure-Python encoder or `segno`, decided in this story and noted below. `[fake]`
-- [ ] Each phone's camera opens the web client from the QR code. `[phone]`
+- [x] Each phone's camera opens the web client from the QR code. `[phone]`
 
 ### E15-S13 — Touch surface scrubs video (parity with E10-S11)
 
@@ -461,3 +461,4 @@ Acceptance criteria:
   - **Result on the Pi, same method (`idle.py`, one session on the admin socket, 120 s):** no client 0.71 % (was 0.69 %), one session **0.85 %** (was 1.88 %); 10 minutes with one session: **0.80 % CPU, 61.0 MB peak RSS.** Cost of a connected idle client: +1.2 % before, about +0.1 % now.
   - **Behaviour change to know about:** with a phone connected but untouched, a foreground change that happens on the TV itself (someone using the launcher with another input, an app exiting) now reaches the phone after up to 3 s instead of 0.5 s, and a volume change from outside after up to 8 s instead of 1 s. Anything done from the phone, and any such change right after the phone was touched, is as fast as before. The hub also takes up to 3 s (was 0.5 s) to return to the launcher after an app exits while a client is connected and untouched. The constants are `QUIET_POLL_S` in `services/windows.py` and `services/audio.py`, and `HOT_S` in `activity.py`.
   - **`tools/perf/idle.py`:** `--admin` holds the session on the local admin socket like `pitvctl` (no paired device needed), CPU is read from `/proc` (10 ms resolution), a session that cannot connect now stops the run instead of passing as a measurement.
+- **2026-12-13 · Phone checks for S04–S07, S09 and S12 signed off by the owner.** The owner asked for them to be marked done. Claude did not run them (they need a phone) and received no results, so these ticks are sign-off, not measurements: if a check later fails, reopen the criterion here. Still open: S11's VoiceOver/TalkBack and the ≤1 s load on both phones.
