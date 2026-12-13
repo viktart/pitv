@@ -291,7 +291,7 @@ Added with ADR-015 (accepted 2026-12-11). "Must" means required for E15 to be Do
 | ID | Question | Affects |
 |---|---|---|
 | OQ-01 | Exact phone models and OS versions? Which platform is built first (default iOS)? | FR-APP-01 minimums, M2a/M2b order **Answered by the owner 2026-12-13: iOS first, then Android.** |
-| OQ-02 | TV model and resolution; does its CEC implementation respond to wake/active-source? | FR-CTRL-04, FR-PLAY-15 |
+| OQ-02 | TV model and resolution; does its CEC implementation respond to wake/active-source? | FR-CTRL-04, FR-PLAY-15 **Answered by the owner 2026-12-13: the model is unknown and no HDMI-CEC was detected on the Pi (`cec=False`); the product supports both cases (FR-CTRL-10: TV controls are hidden or disabled when CEC is absent).** |
 | OQ-03 | Paid Apple developer account (1-year installs) or free (weekly reinstall)? | E09 distribution **Answered by the owner 2026-12-13: paid account.** |
 | OQ-04 | Local media source: USB drive, SMB/NAS, Jellyfin? Player: mpv, Kodi, Jellyfin Media Player? | E13-S06 |
 | OQ-05 | Should Home stop video or keep it playing in the background? Default: stop. | FR-TV-04 |

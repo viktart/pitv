@@ -11,7 +11,8 @@ Claude Code adds items here while working autonomously and leaves them for when 
 
 - [x] OQ-01: iOS first, then Android (your answer, 2026-12-13); matches what was assumed.
 - [x] OQ-03: paid Apple Developer account (your answer, 2026-12-13): installs last a year instead of 7 days, and TestFlight is available for E09 distribution.
-- [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
+- [x] OQ-02: TV model unknown; no HDMI-CEC detected (`cec=False` on the Pi). Both cases are supported (your answer, 2026-12-13).
+- [ ] OQ-04…OQ-07: local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [x] OQ-08: web sessions have full rights, like every paired device (your answer, 2026-12-13).
 - [x] OQ-09: the web client stays on by default (your answer, 2026-12-13).
