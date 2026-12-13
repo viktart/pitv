@@ -385,9 +385,44 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 - **Android:** keep ADR-014's foreground service and media session, and switch the session to remote playback with a `VolumeProvider` bound to the Pi's volume. That is the system's own model for "this phone controls playback elsewhere".
 - **iOS:** use a Live Activity with interactive buttons, with the progress driven by timer dates so it moves on its own. Accept the update gaps: the card marks itself stale 5 minutes after the last confirmed state (or at the predicted end, if sooner), so a pause, seek or stop made elsewhere shows as "not updated" rather than staying wrong for the rest of the video.
 - **Fallback:** option A only if the Live Activity spike fails, and only with the owner's agreement.
+- **Later:** ADR-017 adds opt-in Apple push on top, for owners with a paid developer account.
 
 **Consequences.**
 
 - One more permission prompt on iOS (Live Activities can be turned off per app by the user).
 - One more iOS target.
 - Neither platform can make the card appear when playback starts while the app is closed, because both need the app in the foreground to start it (Android 12+ foreground-service rule, iOS ActivityKit without push). It appears the next time the app is opened while something plays, or right after sharing a link from the app.
+
+## ADR-017 — Opt-in Apple push for the iOS lock-screen card
+
+**Status:** Accepted (2026-12-13, owner). E10-S14 / FR-APP-13. Amends NFR-PRIV-01 and hard constraint 4 in `CLAUDE.md` with one exception.
+
+**Context.**
+- Without push, the iOS Live Activity (ADR-016) updates only when the app runs.
+- A pause, seek or stop made elsewhere therefore shows only as a stale card after up to 5 minutes, and the card can't appear when playback starts with the app closed.
+- iOS has no way for a device on the LAN to wake an app or update a Live Activity:
+  - Local Push Connectivity needs an entitlement Apple grants on request for networks without internet, and it is not known to reach Live Activities.
+  - The only route is Apple's push service (APNs), which needs a paid developer account.
+
+**Decision.**
+
+- **Off by default.** The hub sends nothing to Apple until the owner runs `pitvctl push enable` with an APNs auth key (`.p8`) from their own developer account. `pitvctl push disable` stops it and deletes the key and every stored push token.
+- **What goes to Apple:**
+  - each iPhone's Live Activity push tokens
+  - the app's bundle id
+  - the card's content: playing/paused, position, duration, speed, live flag, volume, and the title and source name
+  - With `--no-titles` the title and source are left out and the card reads "Playing on Pi TV" until the app next runs. Artwork is never pushed.
+  - The content can't be end-to-end encrypted, because iOS must read it to draw the card.
+- **Only Live Activity pushes.** No alert or badge notifications, no other data, and no other feature may use this channel. The hub connects only to `api.push.apple.com` or `api.sandbox.push.apple.com` on port 443.
+- **Two switches, both needed:**
+  - **Pi:** the key is in place (`pitvctl push enable`).
+  - **iOS app:** built with the push entitlement (`PITV_PUSH = YES` in `ios/Config/Signing.xcconfig`).
+  - Free-provisioning builds leave the entitlement out and keep working without push.
+  - Each iPhone can also opt out in Settings.
+- **The fallback stays.** If push is off, fails, or the Pi is offline, the card behaves as in E10-S13, with the 5-minute stale rule as the safety net.
+
+**Consequences.**
+- The README's "LAN only" line gains this exception.
+- A new secret, the APNs key, lives on the Pi (0600, never logged).
+- The hub gains an HTTP/2 client and an ES256 signer as dependencies.
+- E14-S01's outbound-traffic review must list the two Apple hosts as allowed only while push is on.

@@ -18,7 +18,7 @@ The repository currently holds the **specification only**. You will build it sto
 1. **Target:** Raspberry Pi 5 running Raspberry Pi OS 64-bit desktop (Debian 13 Trixie) in its **default labwc Wayland session**. Never switch to X11 or another desktop, and never add a dependency that needs one (ADR-001).
 2. **Video plays in mpv + yt-dlp, never in a browser** (ADR-002). Default 1080p, avc1 → vp9 → av01.
 3. **Phone apps are native, one per platform:** Swift/SwiftUI for iOS and Kotlin/Jetpack Compose for Android. No Flutter, React Native or other cross-platform UI framework, and no web UI as the *primary* remote (ADR-006). Both apps implement the same features and protocol. A *secondary* browser client served by the hub is allowed (E15, ADR-015): static files in `web/`, no build step, no Node/npm on the Pi, and it never replaces a native feature. It is the only web UI allowed.
-4. **LAN-only.** No cloud services, accounts or telemetry (NFR-PRIV-01).
+4. **LAN-only.** No cloud services, accounts or telemetry (NFR-PRIV-01). The one owner-approved exception is opt-in Apple push for the iOS lock-screen card (ADR-017, E10-S14): off by default, turned on only with `pitvctl push enable`, and nothing else may use it.
 5. **No arbitrary command execution from the network.** Only `apps.yaml` entries and `actions.yaml` actions run (FR-SEC-06).
 6. **Keep the Pi light.** No browser or Electron in always-on components. Hub idle <1% CPU, <100 MB RSS.
 7. **Hardware behind interfaces.** Every OS/hardware call goes through a backend with a fake, so everything is testable on the Mac (ADR-011).

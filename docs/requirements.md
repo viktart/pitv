@@ -195,7 +195,8 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-APP-09 | Android MAY show a media-style notification with playback controls while media plays. | Could | E10 |
 | FR-APP-10 | iOS MAY expose Shortcuts/Siri actions: Send URL, Play/Pause, Home. | Could | E10 |
 | FR-APP-11 | Home-screen widgets are not part of v1. (A playback Live Activity was moved into scope by FR-APP-12, owner, 2026-12-13.) | Won't | — |
-| FR-APP-12 | While the hub plays something, both apps SHOULD show it on the phone's lock screen with title, progress, play/pause, ±10 s and Pi volume −/+, and keep it until playback ends. The phone MUST NOT play audio of its own to get there (no silent-audio trick) unless ADR-016's spike shows there is no other way and the owner agrees. Android: the media notification of FR-APP-09 with a remote-playback media session, so the phone's volume keys control the Pi's volume. iOS: a Live Activity, updated without push (LAN-only). | Should | E10 |
+| FR-APP-12 | While the hub plays something, both apps SHOULD show it on the phone's lock screen with title, progress, play/pause, ±10 s and Pi volume −/+, and keep it until playback ends. The phone MUST NOT play audio of its own to get there (no silent-audio trick) unless ADR-016's spike shows there is no other way and the owner agrees. Android: the media notification of FR-APP-09 with a remote-playback media session, so the phone's volume keys control the Pi's volume. iOS: a Live Activity, updated without push (LAN-only); FR-APP-13 adds opt-in push. | Should | E10 |
+| FR-APP-13 | With a paid Apple developer account, the owner MAY turn on Apple push for the iOS lock-screen card with `pitvctl push enable`. It is off by default. Once on, the hub MUST push every playback change to each iPhone's card and MAY start the card when playback begins (push-to-start, iOS 17.2+). Turning it off MUST delete the key and every push token. The README MUST say it is off by default, what leaves the network, and how to turn it on and off. | Could | E10 |
 
 ### 5.11 Security — FR-SEC
 
@@ -255,7 +256,7 @@ Added with ADR-015 (accepted 2026-12-11). "Must" means required for E15 to be Do
 | NFR-REL-02 | App reconnect ≤2 s after network recovery or resume. Commands issued while disconnected are not replayed later. Share requests retry for up to 10 s with user feedback. |
 | NFR-REL-03 | 7 days of continuous uptime without >20% memory growth or latency degradation. |
 | NFR-SEC-01 | Secrets stored with 0600 permissions. Tokens never logged. Dependencies pinned via lockfiles. Commands run with argv lists, never through string-built shells, unless the user's own action config explicitly uses `shell:`. |
-| NFR-PRIV-01 | No cloud services, accounts, analytics or telemetry. Outbound traffic only to content the user requested and to package/update sources. |
+| NFR-PRIV-01 | No cloud services, accounts, analytics or telemetry. Outbound traffic only to content the user requested and to package/update sources. One exception, off by default (ADR-017): after the owner runs `pitvctl push enable`, the hub sends iOS Live Activity updates to Apple's push service (FR-APP-13). |
 | NFR-COMP-01 | Raspberry Pi 5 (4/8 GB recommended, 2 GB best-effort). Raspberry Pi OS 64-bit Trixie desktop, default labwc session. TVs at 1080p and 2160p, 60 Hz. |
 | NFR-COMP-02 | iOS 17+ (iPhone). Android 10+ (API 29); Android mirroring needs Android 11+. Web client (FR-WCL-02): Safari on iOS 17+, Chrome and Brave on Android 10+. |
 | NFR-COMP-03 | Hub fake mode runs on macOS 14+ (Intel and Apple Silicon) and Linux x86-64. |

@@ -1,7 +1,7 @@
 # E10 — Mobile remote, now playing, trackpad & keyboard
 
 **Milestone:** M2 · **Depends on:** E09, E04, E05, E06, E07 · **Status:** Awaiting verification (iOS and Android both have the three-layout trial; Android's fake-hub criteria are checked on an emulator; phone checks and the open items under *Android: open items and owner steps* remain)
-**Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-INPUT-09, FR-CTRL-01…06, FR-CTRL-09, FR-CTRL-10, FR-APP-12, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
+**Requirements:** FR-APP-05…10, FR-INPUT-01, FR-INPUT-03, FR-INPUT-04, FR-INPUT-06, FR-INPUT-09, FR-CTRL-01…06, FR-CTRL-09, FR-CTRL-10, FR-APP-12, FR-APP-13, FR-APPS-03, FR-ACT-02, FR-SEC-04, NFR-UX-01, NFR-PERF-01, NFR-PERF-02
 
 ## Goal
 
@@ -273,6 +273,117 @@ Out of scope:
 - **The web client:** the browser's Media Session API also needs a playing audio element.
 - **Scrubbing from the lock screen.**
 - **Home-screen widgets** (FR-APP-11).
+
+### E10-S14 — Could: live lock-screen card through Apple push (opt-in, off by default; protocol change)
+
+Platform status: iOS ☐ · Hub ☐ · Android: not affected
+
+Requirements: FR-APP-13, NFR-PRIV-01 (exception), NFR-SEC-01. Decision: ADR-017. Depends on E10-S13.
+
+**Story.** As an owner with a paid Apple developer account, I want to turn on Apple push with one command on the Pi. The iPhone's lock-screen card is then always current: it pauses when I pause from the TV remote, changes title when the queue moves on, disappears when playback stops, and appears by itself when something starts playing, even if the Pi TV app hasn't been opened. Without that command nothing leaves my network, exactly as before.
+
+**How it works.**
+1. **The iPhone registers.** With push built in and the hub reporting `push.enabled`, the app sends the hub two kinds of token over the LAN:
+   - its **push-to-start token** (iOS 17.2+), once and whenever it changes
+   - each card's **update token**, when the card starts
+2. **The hub pushes changes.** It watches playback and, on each change, sends one Live Activity push to every registered card. Changes are: status, item, paused, speed, a jump of more than 2 s from the predicted position, and volume.
+   - **Debounced:** pushes go out at most every 500 ms.
+   - **Priority 10:** play/pause, item and stop.
+   - **Priority 5:** volume, plus a refresh every 10 minutes while playing.
+   - **`stale-date`:** each push sets the earlier of the predicted end + 30 s and now + 15 min.
+3. **The hub starts and ends cards.**
+   - **Start:** when playback goes from idle to playing, the hub push-to-starts a card on every opted-in iPhone that has no card yet.
+   - **End:** when the hub goes idle, it ends every card with `dismissal-date` now + 10 s.
+4. **Everything else stays as in E10-S13.** The card's buttons still send commands themselves through `OneShot`. Push only makes the card's display current.
+
+**Acceptance criteria:**
+
+- [ ] **Hub, protocol (change in one commit, per CLAUDE.md):**
+  - `/info` and `hello` gain `push: {"enabled": bool}`.
+  - A new `push` command with `op` ∈ `register` and `unregister`. The args are `{"kind": "start" | "update", "token": "<hex>", "env": "sandbox" | "production", "activity_id": "…"}`; `activity_id` is required for `update` only.
+  - `register` while push is off answers `unavailable`.
+  - Documented in `api-protocol.md` with fixtures, pydantic and `PiTVKit` models. `:core` and the web parsers accept and ignore the new `/info` field.
+  - Optional additions, so `api` is not bumped.
+  - `[fake]`
+- [ ] **Hub, storage and secrets (NFR-SEC-01):**
+  - **Files:** the key at `~/.local/state/pitv/apns/AuthKey.p8` and the settings and tokens in `~/.local/state/pitv/push.json`, both 0600.
+  - **Never logged:** neither push tokens nor the key appear in logs, `doctor` or `status`; logs show only a token's last 6 characters.
+  - **Cleanup:** revoking a device deletes its tokens.
+  - Covered by the existing redaction tests, extended.
+  - `[fake]`
+- [ ] **Hub, sending (`backends/apns.py` behind an interface, with a fake that records pushes):**
+  - **Transport:** HTTP/2 to `api.push.apple.com` (or `api.sandbox.push.apple.com` when the token says `sandbox`).
+  - **Auth:** a token signed with ES256 from the `.p8` key, reused for 40 minutes (Apple rejects tokens older than an hour and refreshes more often than every 20 minutes).
+  - **Headers:** `apns-push-type: liveactivity` and `apns-topic: <bundle id>.push-type.liveactivity`. Payloads use `event` `start` / `update` / `end` with `content-state`, `timestamp`, `stale-date` and `dismissal-date`.
+  - **Errors:**
+    - `410` or `BadDeviceToken` drops the token.
+    - `403` (bad key or team) turns push to `error` in `doctor` and stops sending until `pitvctl push enable` runs again.
+    - Network errors retry once, then wait for the next change.
+  - **Isolation:** sending never blocks playback or the WebSocket.
+  - **Dependencies:** `httpx[http2]` and `cryptography`, pinned in the lockfile.
+  - Unit-tested against the fake and against a local HTTP/2 test server that checks headers, signature and payload.
+  - `[fake]`
+- [ ] **Hub, change detection:** the rules in "How it works" (what triggers a push, debounce, priorities, refresh, `stale-date`, push-to-start on idle → playing, end on idle) are a pure function from old and new state to pushes, tested case by case. A second phone pausing and the queue advancing each produce exactly one update per card. `[fake]`
+- [ ] **CLI:**
+  - `pitvctl push enable --key <path> --key-id <KEYID> --team-id <TEAMID> --bundle-id <bundle id of the iOS app> [--no-titles]`:
+    - validates the key by signing a token
+    - copies the key into the state directory (0600)
+    - tells the user to delete their copy
+    - turns push on without a hub restart
+  - `pitvctl push status`: off / on / error, the bundle id, the number of registered iPhones and cards, and the last push result. Never the key or tokens.
+  - `pitvctl push test`: push-to-starts a "Pi TV push test" card for 30 s on every registered iPhone, and reports per-device results.
+  - `pitvctl push disable`: stops sending, ends open cards with a last push, and deletes the key and every token.
+  - `pitvctl doctor` gains a `push` check: off is OK; on checks key validity and that Apple's host is reachable.
+  - `[fake]`, `[device]`
+- [ ] **iOS build:**
+  - `PITV_PUSH = YES` in `ios/Config/Signing.xcconfig` selects an entitlements file with `aps-environment` (development for Debug, production for Release), and `Signing.example.xcconfig` documents it.
+  - The default (`NO`) builds without the entitlement, so free provisioning keeps working.
+  - `NSSupportsLiveActivitiesFrequentUpdates = YES` in Info.plist.
+  - `[fake]` (both settings build)
+- [ ] **iOS app:**
+  - **When it registers:** with the entitlement built in and `push.enabled` from the hub, it registers its push-to-start token (iOS 17.2+) and each card's update token. It re-registers when either changes and unregisters when the user opts out.
+  - **Settings → Remote:** a "Live lock-screen updates (Apple push)" switch, shown only when both sides support it. Default on once the owner has enabled push on the Pi. The line under it says what goes to Apple.
+  - **Hub-started cards:** a card started by push-to-start is adopted when the app next runs. Its update token is registered and no second card is started.
+  - **Logic:** token handling lives in `PiTVKit`, tested with a fake ActivityKit wrapper.
+  - `[fake]`
+- [ ] **On the devices (paid account, owner's iPhone, real Pi):**
+  1. With push on and the app force-quit, play a video from `pitvctl`: the card appears on the locked iPhone within 5 s.
+  2. Pause from the TV's own remote: the card shows paused within 3 s.
+  3. Let the queue advance: the title changes.
+  4. Stop: the card goes.
+  5. After `pitvctl push disable`, the same steps behave like E10-S13 and `push.json` and the key are gone.
+  6. With the Pi's internet unplugged, playback and the LAN controls still work and the card falls back to the stale rule.
+  - `[device]`, `[phone]`, `[manual]`
+- [ ] **README:**
+  - The "LAN only" bullet gains: "Exception, off by default: live iPhone lock-screen updates through Apple push, see below."
+  - A new section, **"Optional: live iPhone lock-screen updates (Apple push)"**, that says:
+    - it is **off by default** and nothing leaves the network until you turn it on
+    - exactly what is sent to Apple and what `--no-titles` changes
+    - it needs a paid Apple developer account
+    - how to turn it on:
+      1. In the Apple developer portal: Certificates, IDs & Profiles → Keys → +, tick "Apple Push Notifications service (APNs)", download the `.p8` (it can be downloaded only once), and note the Key ID and your Team ID.
+      2. In `ios/Config/Signing.xcconfig` set `PITV_PUSH = YES`, run `cd ios && xcodegen generate`, then build and install the app.
+      3. Copy the key to the Pi and enable push:
+         ```bash
+         scp AuthKey_ABC123XYZ.p8 pitv:/tmp/
+         ssh pitv 'pitvctl push enable --key /tmp/AuthKey_ABC123XYZ.p8 --key-id ABC123XYZ --team-id TEAM123456 --bundle-id com.example.pitv.app && rm /tmp/AuthKey_ABC123XYZ.p8'
+         ```
+      4. Open the Pi TV app once on each iPhone, then check with `ssh pitv pitvctl push test`.
+    - how to turn it off: `ssh pitv pitvctl push disable`; optionally revoke the key in the developer portal.
+  - `[manual]`
+- [ ] **Docs:**
+  - `architecture.md` lists the two new state files.
+  - `user-guide.md` explains the switch on the iPhone.
+  - `api-protocol.md` notes that `push` exists only for this.
+  - E14-S01's outbound-traffic review lists the Apple hosts as allowed only while push is on.
+  - `[manual]`
+
+Out of scope:
+- Alert or badge notifications of any kind.
+- Push for Android, which doesn't need it (ADR-014), and for the web client.
+- Pushing artwork.
+- Local Push Connectivity (ADR-017).
+- A relay server.
 
 ## Android: open items and owner steps
 
