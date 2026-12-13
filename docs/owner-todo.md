@@ -19,6 +19,8 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [x] **E15-S11, Playwright and WebKit:** approved 2026-12-12 and installed (968 MB in `~/Library/Caches/ms-playwright`, more than the ~300 MB I estimated; delete it with `rm -rf ~/Library/Caches/ms-playwright` if you need the space, the browser tests then skip with a note).
 - [x] **E15-S10:** no-go (your answer, 2026-12-12). Closed as Won't in the epic and ADR-015.
 
+Deferred checks that block nothing are in `docs/check-later.md`.
+
 ## Housekeeping notices
 
 - [x] The stale root copy of `E09-mobile-foundation.md` was removed (the live one is `docs/epics/E09-mobile-foundation.md`).

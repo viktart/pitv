@@ -316,10 +316,10 @@ Acceptance criteria:
   - browser UI tests with Playwright for Python (dev group `web-e2e` in `hub/`) against the fake hub, with WebKit (iPhone) and Chromium (Pixel) emulation
   The UI tests cover the pairing states, remote commands, trackpad gestures (synthetic touches → `m`/`s`/`b`), keyboard Live and Compose, apps, actions, settings, the offline and reconnecting banner, `/send` requiring a tap, and revocation. `[fake]`
 - [x] Every control has an accessible name (checked by a UI test over Chrome's accessibility tree on every screen and sheet). `[fake]`
-- [ ] VoiceOver (Safari) and TalkBack (Chrome) can drive the Remote. `[phone]`
+- [ ] VoiceOver (Safari) and TalkBack (Chrome) can drive the Remote. `[phone]` _(deferred by the owner 2026-12-13: tracked in `docs/check-later.md`)_
 - [x] `tools/perf/idle.py` exists (CPU % and peak RSS of the hub over a window, optionally with idle browser-like sessions held open) and the load-time check is automated (loaded in under 1 s in headless Chrome against a local hub). `[fake]`
 - [x] With one web client connected for 10 minutes, hub idle CPU and RSS stay within NFR-PERF-05: `idle.py --clients 1 --admin` on the Pi `[device]`. Measured 2026-12-13 after a fix to the hub's polling (see the notes): **0.80 % CPU, 61.0 MB peak RSS.**
-- [ ] The page is interactive ≤1 s after opening it on the LAN, on both phones `[phone]`
+- [ ] The page is interactive ≤1 s after opening it on the LAN, on both phones `[phone]` _(deferred by the owner 2026-12-13: tracked in `docs/check-later.md`)_
 - [x] Docs updated:
   - `testing.md`: test levels, and a §5.5 web checklist for Safari, Chrome and Brave
   - `user-guide.md`: "Use Pi TV from a browser", with the limits table
