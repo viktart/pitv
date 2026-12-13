@@ -25,7 +25,7 @@ Deferred checks that block nothing are in `docs/check-later.md`.
 
 - [x] The stale root copy of `E09-mobile-foundation.md` was removed (the live one is `docs/epics/E09-mobile-foundation.md`).
 - [x] `git init` was run in the repo by Claude (README step 1) and work is committed locally, per story. Nothing is pushed anywhere. (acknowledged)
-- [ ] `uv` was installed from PyPI into `~/.local/share/pitv-dev-tools/venv` (a `brew install uv` started compiling cmake from source and was cancelled). Install `uv` your preferred way and delete that folder if you like.
+- [x] `uv` lives in `~/.local/share/pitv-dev-tools/venv` and stays as it is (owner, 2026-12-13): it runs `uv add` and `uv sync` for the hub.
 
 ## Needs your approval
 
