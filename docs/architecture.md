@@ -182,7 +182,8 @@ playback:
   seek_step_s: 10
   default_share_mode: auto          # auto | now | queue | browser
   playlist_behavior: video_only     # video_only | whole_playlist (for watch?v=…&list=…)
-  home_behavior: stop               # stop | background
+  home_behavior: pause              # pause | stop | background
+  home_pause_timeout_min: 30        # pause: stop for good after this long (0 = never)
   sponsorblock:
     enabled: true
     categories: [sponsor, selfpromo, interaction]
@@ -284,7 +285,7 @@ sequenceDiagram
 
 ### 4.3 Home / Desktop
 
-- **Home:** if mpv is running and `home_behavior=stop`, stop it. Minimize the focused non-launcher window. Focus the launcher and make it full-screen. Done in ≤1 s (NFR-PERF-07).
+- **Home:** if mpv is running, `home_behavior` decides: `pause` (the default, OQ-05) pauses video and leaves mpv alive behind the launcher, with the position kept; `PlaybackService` remembers that Home caused the pause, so the phone's play or toggle (or sending new media) unpauses and focuses the mpv window again, and `home_pause_timeout_min` (30) stops it for good if nobody comes back. Audio-only media (no selected, non-cover-art video track) keeps playing. `stop` ends playback; `background` leaves it playing. Minimize the focused non-launcher window. Focus the launcher and make it full-screen. Done in ≤1 s (NFR-PERF-07).
 - **Desktop:** minimize the launcher and any full-screen app windows, leaving the normal Pi OS desktop.
 - The hub tracks the foreground app through `WindowBackend.focused_app_id()` (the cheap form of `focused()`: one `wlrctl` process when nothing changed, a scan only when the focus moved) and the volume through `AudioBackend.volume()` (the default output is looked up every 10 s, not on every read). Both are polled only while a client is connected, and at a pace that follows what the clients do (`activity.py`, E15-S11 follow-up for NFR-PERF-05): every 0.5 s (foreground) and 1 s (volume) for 20 s after any client command, pointer motion, connection or foreground change, and every 3 s and 8 s while the clients only sit connected. The first action after a quiet spell wakes the pollers at once, so the phone still sees fresh state. It publishes `evt foreground` and `evt volume`.
 

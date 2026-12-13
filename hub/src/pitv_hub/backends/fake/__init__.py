@@ -74,6 +74,7 @@ class FakePlayer(Recorder):
         self._speed = 1.0
         self._pos = 0.0
         self._loaded = False
+        self.audio_only = False  # what `track-list` reports: music has no video track
         self.last_options: PlayerOptions | None = None
 
     # -- protocol
@@ -175,6 +176,9 @@ class FakePlayer(Recorder):
             "playlist": self._playlist_value(),
             "playlist-pos": self._index,
             "idle-active": not self.running,
+            "track-list": [{"type": "audio", "selected": True}]
+            if self.audio_only
+            else [{"type": "video", "selected": True, "albumart": False}, {"type": "audio", "selected": True}],
         }.get(prop)
 
     async def stop(self) -> None:

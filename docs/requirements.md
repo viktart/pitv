@@ -73,7 +73,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-TV-01 | On power-up the Pi MUST auto-login to the desktop and show the full-screen TV launcher without user interaction. | Must | E01, E06 |
 | FR-TV-02 | The launcher MUST be a native (non-browser), dark-themed, 10-foot UI with large tiles for the entries in the apps registry (FR-APPS-01). | Must | E06 |
 | FR-TV-03 | The launcher MUST be fully navigable with arrow keys, Enter and Back/Escape. It SHOULD also support a gamepad. | Must | E06 |
-| FR-TV-04 | "Home" MUST bring the launcher to the front from any state within 1 s. Active video MUST be stopped or kept in the background according to configuration. | Must | E06 |
+| FR-TV-04 | "Home" MUST bring the launcher to the front from any state within 1 s. Active video MUST be paused (the default, keeping its place), stopped, or kept playing in the background according to configuration; audio-only media keeps playing. | Must | E06 |
 | FR-TV-05 | "Desktop" MUST hide the launcher and full-screen apps to reveal the standard Raspberry Pi OS desktop without logout, reboot or session switch. "Home" MUST restore TV mode. | Must | E06 |
 | FR-TV-06 | When a launched app or the video player exits, the previously visible app or the launcher MUST be visible. There MUST be no empty-desktop dead end while in TV mode. | Must | E06, E04 |
 | FR-TV-07 | The TV MUST be able to show a pairing code on screen, whatever app is in front. | Must | E06 |
@@ -294,7 +294,7 @@ Added with ADR-015 (accepted 2026-12-11). "Must" means required for E15 to be Do
 | OQ-02 | TV model and resolution; does its CEC implementation respond to wake/active-source? | FR-CTRL-04, FR-PLAY-15 **Answered by the owner 2026-12-13: the model is unknown and no HDMI-CEC was detected on the Pi (`cec=False`); the product supports both cases (FR-CTRL-10: TV controls are hidden or disabled when CEC is absent).** |
 | OQ-03 | Paid Apple developer account (1-year installs) or free (weekly reinstall)? | E09 distribution **Answered by the owner 2026-12-13: paid account.** |
 | OQ-04 | Local media source: USB drive, SMB/NAS, Jellyfin? Player: mpv, Kodi, Jellyfin Media Player? | E13-S06 **Answered by the owner 2026-12-13: a USB drive, played in mpv (no Kodi, no Jellyfin, no NAS).** |
-| OQ-05 | Should Home stop video or keep it playing in the background? Default: stop. | FR-TV-04 |
+| OQ-05 | Should Home stop video or keep it playing in the background? Default: stop. **Answered by the owner 2026-12-13: pause** (video pauses behind the launcher and resumes from the phone; stopped for good after 30 minutes; music keeps playing). | FR-TV-04 |
 | OQ-06 | Is Bluetooth audio (headphones/soundbar) needed? | FR-CTRL-03 |
 | OQ-07 | Which streaming services matter most (for the DRM spike)? | E13-S02 |
 | OQ-08 | Should web client sessions have full rights, or a guest role without Actions, power controls and device revocation? Default: full rights, like every paired device (§7). A guest role is a protocol change. **Answered by the owner 2026-12-13: full rights.** | FR-WCL-05, E15 |

@@ -95,6 +95,8 @@ class PlaybackService:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._error: m.PlaybackError | None = None
         self._resume_from: float | None = None
+        self._home_paused = False  # Home paused the video: it waits behind the launcher
+        self._home_timer: asyncio.Task[None] | None = None
         hub.backends.player.subscribe(self._on_player_event)
 
     # ------------------------------------------------------------------ helpers
@@ -172,6 +174,7 @@ class PlaybackService:
             return m.PlayResponse(result="queued", item_id=item.id, normalized_url=item.url).model_dump(mode="json")
 
         # play now (replace) — or start fresh
+        was_home_paused = self._home_paused
         self._reset_session()
         self._s.items = [item]
         self._publish()  # status: loading, immediately
@@ -179,6 +182,8 @@ class PlaybackService:
         self._resume_from = self._load_resume(item.url) if item.start is None else None
         if running:
             await self.hub.backends.player.command("loadfile", item.url, "replace")
+            if was_home_paused:
+                await self._bring_back()  # new content replaces what Home paused: it must play, in front
         else:
             await self.hub.backends.player.start(item.url, self._options(item))
         self._spawn(self._fill_metadata(item))
@@ -213,6 +218,7 @@ class PlaybackService:
             log.debug("wake on play failed: %s", exc)
 
     def _reset_session(self) -> None:
+        self._disarm_home_timer()
         self._s = _Session()
         self._error = None
         self._resume_from = None
@@ -370,6 +376,7 @@ class PlaybackService:
             return {}
         self._require_running()
         v = a.value
+        resuming = self._home_paused and a.op in ("toggle", "play")
         if a.op == "toggle":
             await p.command("cycle", "pause")
         elif a.op == "play":
@@ -395,6 +402,8 @@ class PlaybackService:
             await p.command("cycle", "sub")
         elif a.op == "audio_track":
             await p.command("cycle", "audio")
+        if resuming:
+            await self._bring_back()
         return {}
 
     async def queue(self, _ctx: CommandContext, a: m.QueueArgs) -> dict[str, Any]:
@@ -433,9 +442,62 @@ class PlaybackService:
 
     # ------------------------------------------------------------------- home
     async def on_home(self) -> None:
-        """``nav home`` with ``home_behavior: stop`` stops playback (E06 calls this)."""
-        if self.cfg.home_behavior == "stop" and self.hub.backends.player.running:
+        """What Home does to playing media (E06 calls this): ``stop`` ends it, ``pause`` keeps the place, ``background`` leaves it.
+
+        With ``pause``, video pauses and waits behind the launcher (the phone's play button, or sending new media, brings it
+        back); after ``home_pause_timeout_min`` it is stopped for good so it does not hold memory for ever. Music and other
+        audio-only media keep playing: sound without a picture is not confusing, and there is nothing to look at.
+        """
+        player = self.hub.backends.player
+        if not player.running:
+            return
+        behavior = self.cfg.home_behavior
+        if behavior == "stop":
+            await player.stop()
+        elif behavior == "pause" and await self._has_video():
+            await player.command("set_property", "pause", True)
+            self._home_paused = True
+            self._arm_home_timer()
+
+    async def _has_video(self) -> bool:
+        """A selected video track that is not just cover art. When mpv cannot say, assume it is a video."""
+        try:
+            tracks = await self.hub.backends.player.get("track-list")
+        except Exception:
+            return True
+        if not isinstance(tracks, list):
+            return True
+        return any(isinstance(t, dict) and t.get("type") == "video" and t.get("selected") and not t.get("albumart") for t in tracks)
+
+    def _home_timeout_s(self) -> float:
+        return float(self.cfg.home_pause_timeout_min) * 60.0
+
+    def _arm_home_timer(self) -> None:
+        self._disarm_home_timer(keep_flag=True)
+        if self._home_timeout_s() > 0:
+            self._home_timer = asyncio.create_task(self._stop_after_home_pause(), name="home-pause-timeout")
+
+    def _disarm_home_timer(self, *, keep_flag: bool = False) -> None:
+        if not keep_flag:
+            self._home_paused = False
+        timer, self._home_timer = self._home_timer, None
+        if timer is not None and timer is not asyncio.current_task():
+            timer.cancel()
+
+    async def _stop_after_home_pause(self) -> None:
+        await asyncio.sleep(self._home_timeout_s())
+        if self._home_paused and self.hub.backends.player.running:
+            log.info("stopping video paused by Home", extra={"minutes": self.cfg.home_pause_timeout_min})
             await self.hub.backends.player.stop()
+
+    async def _bring_back(self) -> None:
+        """Playback continues after Home paused it: unpause if needed, and put the player window in front again."""
+        self._disarm_home_timer()
+        await self.hub.backends.player.command("set_property", "pause", False)
+        try:
+            await self.hub.backends.windows.focus("mpv")
+        except Exception as exc:
+            log.debug("could not focus the player: %s", exc)
 
 
 def sponsorblock_script_opts(enabled: bool, categories: list[str]) -> dict[str, str]:

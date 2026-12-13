@@ -75,7 +75,8 @@ class PlaybackCfg(_Strict):
     seek_step_s: int = Field(10, ge=1, le=600)
     default_share_mode: Literal["auto", "now", "queue", "browser"] = "auto"
     playlist_behavior: Literal["video_only", "whole_playlist"] = "video_only"
-    home_behavior: Literal["stop", "background"] = "stop"
+    home_behavior: Literal["stop", "background", "pause"] = "pause"  # what Home does to playing video (music always keeps playing)
+    home_pause_timeout_min: int = Field(30, ge=0, le=1440)  # "pause": stop for good after this long paused (0 = never)
     sponsorblock: SponsorBlockCfg = Field(default_factory=SponsorBlockCfg)
     test_url: str = ""
 
