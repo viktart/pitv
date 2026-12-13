@@ -55,7 +55,7 @@ Open `http://pitv.local:8765/` on the phone (the Pi must run the latest `tools/d
 ## Toolchains (for the mobile apps)
 
 - [x] Android toolchain: found Android Studio (JBR JDK 25), SDK in `~/Library/Android/sdk` and Gradle 9.9.3. Build with `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :core:test`. No system `java` exists, so export JAVA_HOME first.
-- [ ] iOS: `xcodegen` and Xcode are installed; signing team/bundle id still need `ios/Config/Signing.xcconfig` (copy from `Signing.example.xcconfig` once it exists).
+- [x] iOS signing: `ios/Config/Signing.xcconfig` already exists with your team and bundle prefix (checked 2026-12-13 without printing the values). It is git-ignored and was never committed; the tracked `Base.xcconfig` and `Signing.example.xcconfig` hold placeholders only. **The repo is public: never put a Team ID, bundle prefix, token or key in a tracked file.**
 
 ## iPhone verification (when you have the phone)
 
