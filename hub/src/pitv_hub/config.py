@@ -197,11 +197,11 @@ def default_apps() -> list[AppEntry]:
             single_instance=True,
         ),
         AppEntry(id="browser", title="Browser", icon="public", kind="browser", single_instance=True),
+        AppEntry(id="steamlink", title="Steam Link", icon="sports_esports", kind="command", command=["steamlink"]),
+        AppEntry(id="desktop", title="Desktop", icon="desktop_windows", kind="builtin", builtin="desktop"),
         AppEntry(id="netflix", title="Netflix", icon="movie", kind="web", url="https://www.netflix.com", browser="chromium"),
         AppEntry(id="media", title="Local media", icon="video_library", kind="command", command=["mpv", "--fs", "~/Videos"]),
-        AppEntry(id="steamlink", title="Steam Link", icon="sports_esports", kind="command", command=["steamlink"]),
         AppEntry(id="moonlight", title="Moonlight", icon="cast", kind="command", command=["moonlight-qt"]),
-        AppEntry(id="desktop", title="Desktop", icon="desktop_windows", kind="builtin", builtin="desktop"),
     ]
 
 

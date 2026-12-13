@@ -223,11 +223,11 @@ web:
 apps:
   - { id: youtube,   title: "YouTube",    icon: smart_display, kind: command, command: ["vacuumtube"], app_id: "rocks.shy.VacuumTube", single_instance: true }
   - { id: browser,   title: "Browser",    icon: public,        kind: browser, single_instance: true }
+  - { id: steamlink, title: "Steam Link", icon: sports_esports,kind: command, command: ["steamlink"] }
+  - { id: desktop,   title: "Desktop",    icon: desktop_windows,kind: builtin, builtin: desktop }
   - { id: netflix,   title: "Netflix",    icon: movie,         kind: web, url: "https://www.netflix.com", browser: chromium }
   - { id: media,     title: "Local media",icon: video_library, kind: command, command: ["mpv", "--fs", "/home/pi/Videos"] }
-  - { id: steamlink, title: "Steam Link", icon: sports_esports,kind: command, command: ["steamlink"] }
   - { id: moonlight, title: "Moonlight",  icon: cast,          kind: command, command: ["moonlight-qt"] }
-  - { id: desktop,   title: "Desktop",    icon: desktop_windows,kind: builtin, builtin: desktop }
 ```
 
 ```yaml
