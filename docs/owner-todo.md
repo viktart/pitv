@@ -10,7 +10,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 ## Decisions / answers needed (docs/requirements.md §9)
 
 - [x] OQ-01: iOS first, then Android (your answer, 2026-12-13); matches what was assumed.
-- [ ] OQ-03: paid Apple developer account or free (weekly reinstall)? Affects E09 distribution only.
+- [x] OQ-03: paid Apple Developer account (your answer, 2026-12-13): installs last a year instead of 7 days, and TestFlight is available for E09 distribution.
 - [ ] OQ-02, OQ-04…OQ-07: TV/CEC model, local-media source, Home behaviour (default: stop), Bluetooth audio, streaming services. Defaults are used until you answer.
 - [x] **ADR-015 (web client, E15):** accepted 2026-12-11.
 - [x] OQ-08: web sessions have full rights, like every paired device (your answer, 2026-12-13).
