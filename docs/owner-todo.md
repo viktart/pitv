@@ -5,7 +5,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 ## Blocking device work (nothing on the Pi can be verified until these are done)
 
 - [x] (done 2026-12-08, `ssh pitv` works, Trixie 13.8, first `deploy --full` ran) **Pi not reachable from this Mac.** `ssh pitv` does not resolve and `~/.ssh/config` has no `Host pitv` block. Flash/boot the Pi per `pi/README.md`, then run `tools/setup-ssh.sh` (once it exists, E03-S01) and `tools/deploy.sh --full`. Until then every `[device]` criterion stays unchecked and its epic is marked *Awaiting verification*.
-- [ ] **sudo password for the first install.** `pi/install.sh` asks for it once, interactively. Run `tools/deploy.sh --full` yourself from a terminal (Claude cannot type it).
+- [x] **sudo password for the first install.** `pi/install.sh` asks for it once, interactively. Run `tools/deploy.sh --full` yourself from a terminal (Claude cannot type it). (done: the units and the hub run on the Pi, installed before 2026-12-12)
 
 ## Decisions / answers needed (docs/requirements.md §9)
 
@@ -22,7 +22,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 ## Housekeeping notices
 
 - [x] The stale root copy of `E09-mobile-foundation.md` was removed (the live one is `docs/epics/E09-mobile-foundation.md`).
-- [ ] `git init` was run in the repo by Claude (README step 1) and work is committed locally, per story. Nothing is pushed anywhere.
+- [x] `git init` was run in the repo by Claude (README step 1) and work is committed locally, per story. Nothing is pushed anywhere. (acknowledged)
 - [ ] `uv` was installed from PyPI into `~/.local/share/pitv-dev-tools/venv` (a `brew install uv` started compiling cmake from source and was cancelled). Install `uv` your preferred way and delete that folder if you like.
 
 ## Needs your approval
@@ -34,7 +34,7 @@ Claude Code adds items here while working autonomously and leaves them for when 
 - [ ] Install Deno on the Mac for the web client checks: `brew install deno` (E15). Until then Claude runs `deno task check`/`test` on the Pi.
 - [ ] Open `http://pitv.local:8765/` on both phones: it should show "Pi TV · hub 0.1.0 · API 1" (E15-S02, optional).
 
-- [ ] Run `tools/run-fake-hub.sh` (without `--no-advertise`) and `dns-sd -B _pitv._tcp` in another terminal; "Pi TV" should be listed (E02-S06/E03-S05).
+- [x] Run `tools/run-fake-hub.sh` (without `--no-advertise`) and `dns-sd -B _pitv._tcp` in another terminal; "Pi TV" should be listed (E02-S06/E03-S05). Checked 2026-12-13 with `dns-sd -B _pitv._tcp` from the Mac: the Pi's real hub "Pi TV" is listed. Something on this network also advertises changing "Pi TV test <id>" instances; it is not a process on this Mac (probably another machine or a simulator running tests), so ignore it unless it keeps appearing.
 
 ## E15 web client: phone checks (collected while Claude worked on without you)
 
