@@ -29,7 +29,7 @@ Deferred checks that block nothing are in `docs/check-later.md`.
 
 ## Needs your approval
 
-- [ ] **E03-S08 `.claude/settings.json`**: Claude was not allowed to write its own permission rules. Please create `.claude/settings.json` (or run `/permissions`) with: allow `Bash(tools/*.sh:*)`, `Bash(tools/wsclient.py:*)`, `Bash(uv run:*)`, `Bash(uv sync:*)`, `Bash(xcodegen:*)`, `Bash(xcodebuild:*)`, `Bash(swift test:*)`, `Bash(./gradlew:*)`, `Bash(ssh pitv:*)`; ask for `Bash(*sudo*)`, `Bash(*reboot*)`, `Bash(*shutdown*)`, `Bash(*rm -rf*)`, `Bash(*/boot/firmware*)`. Then add one line about it to CLAUDE.md.
+- [x] **E03-S08 `.claude/settings.json`**: declined by the owner on 2026-12-13. No permission rules are added; commands keep asking according to the current permission mode, and the "ask first" list stays an instruction in CLAUDE.md.
 
 ## Verify when convenient (Mac, no Pi needed)
 
