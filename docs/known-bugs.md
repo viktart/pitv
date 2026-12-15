@@ -24,8 +24,9 @@ blocks a story. When one is fixed, add a regression test, then delete its entry.
   the web client count grapheme clusters.
 - **Measured** (Backspaces to delete the text after a common `a`): flag 🇵🇱 Android 2, iOS/web 1; 👍🏽 2 vs 1; 👨‍💻 3 vs 1;
   e + combining accent 2 vs 1.
-- **Effect (not verified on the Pi):** one Backspace in Brave should remove a whole cluster, so Android deletes one or two
-  characters too many on the TV. Breaks the same-behaviour-on-both-platforms rule.
+- **Effect, confirmed on the Pi (2026-12-15, E17 `t13_knownBug…`, GTK 4 text field on the TV):** typing "ab👍🏽" and
+  deleting the emoji left "a" on the TV, so Android deletes one character too many. Breaks the
+  same-behaviour-on-both-platforms rule. The E17 test passes once this is fixed.
 - **Fix idea:** use `java.text.BreakIterator` (or ICU) for grapheme clusters on Android, and add the same cases to the
   shared parity tests on iOS, Android and web.
 

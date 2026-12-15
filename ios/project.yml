@@ -92,6 +92,13 @@ targets:
     sources: [PiTVUITests]
     dependencies:
       - target: PiTV
+    # The real-device suite (E17) reaches the witness on the Mac over plain http on the LAN.
+    info:
+      path: PiTVUITests/Info.plist
+      properties:
+        NSLocalNetworkUsageDescription: The end-to-end tests ask the test witness on your Mac what the TV received.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

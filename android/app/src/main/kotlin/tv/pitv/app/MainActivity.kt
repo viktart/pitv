@@ -108,19 +108,25 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Instrumented tests start the app already paired with a fake hub (`uitest_host`, `uitest_port`, `uitest_token`) and pick
-     * a layout for that launch (`uitest_layout`). Honoured only by debuggable builds: otherwise any app could repoint an
-     * installed Pi TV app at a hub of its choosing.
+     * Instrumented tests start the app already paired with a hub (`uitest_host`, `uitest_port`, `uitest_token`) or unpaired
+     * (`uitest_fresh`), and pick a layout for that launch (`uitest_layout`). Honoured only by debuggable builds: otherwise
+     * any app could repoint an installed Pi TV app at a hub of its choosing.
      */
     private fun applyTestExtras() {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
-        val host = intent.getStringExtra(EXTRA_TEST_HOST) ?: return
-        val token = intent.getStringExtra(EXTRA_TEST_TOKEN) ?: return
-        getSharedPreferences("pitv", MODE_PRIVATE).edit().clear().commit()
+        val fresh = intent.getBooleanExtra(EXTRA_TEST_FRESH, false)
+        val host = intent.getStringExtra(EXTRA_TEST_HOST)
+        val token = intent.getStringExtra(EXTRA_TEST_TOKEN)
+        if (!fresh && (host == null || token == null)) return
+        // Tests also run on the owner's real phone (E17): the real preferences (paired hubs, tokens, UI choices) are moved
+        // aside, not deleted, and PiTvApplication puts them back on the next normal start.
+        TestIsolation.of(this).enterTestLaunch()
         LayoutStore.reset()
         // A permission dialog over the app would break the UI tests.
         UiPrefs(SharedPrefsKv(this)).askedNotificationPermission = true
         intent.getStringExtra(EXTRA_TEST_LAYOUT)?.let(RemoteLayout::parse)?.let { LayoutStore.shared(this).useForThisLaunch(it) }
+        // Fresh: start unpaired, so the test walks discovery and pairing itself.
+        if (fresh || host == null || token == null) return
         ViewModelProvider(this)[AppModel::class.java].useTestHub(host, intent.getIntExtra(EXTRA_TEST_PORT, 8765), token)
     }
 
@@ -130,6 +136,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TEST_PORT = "uitest_port"
         const val EXTRA_TEST_TOKEN = "uitest_token"
         const val EXTRA_TEST_LAYOUT = "uitest_layout"
+        const val EXTRA_TEST_FRESH = "uitest_fresh"
     }
 }
 

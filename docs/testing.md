@@ -12,6 +12,7 @@
 | UI | Mac | XCUITest (iOS simulator); Compose UI tests (emulator) | Main screens in connected / reconnecting / offline states; large text; each iOS layout (see below) |
 | Integration (fake) | Mac / CI | Hub in fake mode + httpx + websockets client | Full API flows: pair → connect → play → events → revoke |
 | Device smoke | Pi via SSH | `tools/smoke-test.sh` | Real mpv, uinput, wlrctl, CEC, overlay; screenshots |
+| Real-device E2E | Owner's iPhone + Android phone + Pi + TV | `tools/test-e2e.sh` (E17, §7) | The real apps drive the real hub; a probe on the Pi checks what the TV received (keys, pointer, exact text, clicks, scroll), plus real mpv, PipeWire volume, processes and screenshots |
 | Performance | Pi via SSH | `tools/perf/*.py` | NFR-PERF-01…07 |
 | Manual | Human + TV + phones | Checklists below | UX, share flows, mirroring, readability |
 
@@ -113,3 +114,31 @@ Open `http://pitv.local:8765/` on the phone. The automated browser tests run on 
 | Date | Commit | Test | Result | Notes |
 |---|---|---|---|---|
 | | | | | |
+
+## 7. Real-device end-to-end suite (E17)
+
+`tools/test-e2e.sh` runs the native apps on the owner's phones against the real Pi and checks each effect on the TV.
+Design, safety rules and the full check list: `docs/epics/E17-real-device-e2e.md`.
+
+| Command | What |
+|---|---|
+| `tools/test-e2e.sh` | iPhone (XCUITest `RealPiE2ETests` via `xcodebuild` on the device) then Android (`RealPiE2ETest` via `installDebug` + `am instrument`) |
+| `tools/test-e2e.sh --ios` / `--android` | One phone |
+| `tools/test-e2e.sh --android-emulator` | The Android suite on the managed emulator `atd36` against the real Pi (no phone; for working on the tests) |
+| `tools/test-e2e.sh --only <test>` | One test, e.g. `test05_VolumeButtonsChangeTheRealSink` or `t05_volumeButtonsChangeTheRealSink` (repeatable) |
+| `tools/test-e2e.sh --pairing` | Also real mDNS discovery and pairing with the code from the TV (creates a device, revoked at the end) |
+| `tools/test-e2e.sh --guided` | Interactive: share sheets, lock screen, Siri, airplane mode, haptics, screen readers, mirroring; the Pi side is checked automatically |
+| `tools/test-e2e.sh --witness-only` | Start only the witness (writes its URL and token to the run folder) while writing tests |
+
+**Before a run:** the Pi is idle (nothing playing, or pass `--force`), the iPhone is unlocked with Auto-Lock set to
+Never for the run, the Android phone is on USB debugging and unlocked (on Xiaomi, tap Install on the two "Install via USB"
+prompts). The suite moves the apps' own preferences aside and puts them back, never touches their pairing, keeps the
+Android screen on only for the run, creates and revokes its own hub devices and restores volume, mute and AirPlay.
+
+**Output:** `tmp/e2e/<run>/report.md` (per-test table, steps, notes), `events.jsonl` (everything the TV and hub
+reported), `screens/` (TV screenshots at key steps and every failure), `hub.log`, `ios.xcresult`, `android-instrument.log`.
+Tests named `…knownBug…` reproduce an entry of `docs/known-bugs.md` and are reported as "known bug", not as failures.
+
+**How it checks the TV:** `tools/e2e/pi_probe.py` runs on the Pi during the run (system Python, GTK 4, no network port).
+It reads the hub's "Pi TV Keyboard/Pointer" uinput devices and opens a full-screen focused text field on the TV, so a
+test can assert the exact text that arrived, or that a click landed in a window, after going through labwc.

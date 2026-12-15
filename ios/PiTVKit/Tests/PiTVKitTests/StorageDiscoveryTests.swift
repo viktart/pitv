@@ -51,3 +51,24 @@ func manualAddressRejectsGarbage(_ text: String) {
     }
     #expect(hub.id == "5b6f" && hub.host == "192.168.1.9" && hub.version == "0.3.0")
 }
+
+@Test func testLaunchesMovePreferencesAsideAndNormalLaunchPutsThemBack() throws {
+    let name = "tv.pi.tests-isolation-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    let iso = TestIsolation(defaults: defaults, domain: name, backupSuite: name + ".backup")
+    defaults.set("c", forKey: "layout")
+    defaults.set(false, forKey: "haptics")
+    #expect(!iso.restoreAfterTests(), "nothing to restore before any test launch")
+
+    iso.enterTestLaunch()
+    #expect(defaults.string(forKey: "layout") == nil, "a test launch starts clean")
+    defaults.set("a", forKey: "layout") // what the test leaves behind
+    iso.enterTestLaunch() // a second test launch must not save the test's state over the owner's
+    defaults.set("b", forKey: "layout")
+    #expect(iso.hasBackup)
+
+    #expect(iso.restoreAfterTests())
+    #expect(defaults.string(forKey: "layout") == "c")
+    #expect(defaults.object(forKey: "haptics") as? Bool == false)
+    #expect(!iso.hasBackup && !iso.restoreAfterTests(), "restored once, then forgotten")
+}

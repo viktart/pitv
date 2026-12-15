@@ -9,15 +9,24 @@ struct PiTVApp: App {
     @State private var layoutStore = LayoutStore.shared
 
     /// UI tests launch with `-uitest-host host:port -uitest-token T` to start already paired, with no Keychain involved,
-    /// and `-uitest-layout a|b|c|classic` to pick a layout for this launch.
+    /// or with `-uitest-fresh` to start unpaired (discovery and pairing kept in memory), and `-uitest-layout a|b|c|classic`
+    /// to pick a layout for this launch.
     static func makeModel() -> AppModel {
         let args = ProcessInfo.processInfo.arguments
-        guard let h = args.firstIndex(of: "-uitest-host"), let t = args.firstIndex(of: "-uitest-token"), h + 1 < args.count, t + 1 < args.count else {
+        let fresh = args.contains("-uitest-fresh")
+        let paired = args.firstIndex(of: "-uitest-host").flatMap { h in args.firstIndex(of: "-uitest-token").map { (h, $0) } }
+            .flatMap { h, t in h + 1 < args.count && t + 1 < args.count ? (h, t) : nil }
+        // Test launches start from clean preferences (surface mode, keyboard mode, ...) so a test never depends on what an
+        // earlier run or a manual session left behind. They run on the owner's real iPhone too (E17), so the preferences
+        // are moved aside, not deleted, and the next normal launch puts them back.
+        let isolation = Bundle.main.bundleIdentifier.map { TestIsolation(domain: $0) }
+        guard fresh || paired != nil else {
+            isolation?.restoreAfterTests()
             return AppModel()
         }
-        // UI-test launches start from clean preferences (surface mode, keyboard mode, ...) so a test never depends on
-        // what an earlier run or a manual session left behind. Production launches never reach this branch.
-        if let bundleID = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: bundleID) }
+        isolation?.enterTestLaunch()
+        if fresh { return AppModel(tokens: InMemoryTokenStore(), prefs: PrefsStore(suite: nil)) }
+        guard let (h, t) = paired else { return AppModel() }
         let parts = args[h + 1].split(separator: ":")
         let tokens = InMemoryTokenStore()
         let prefs = PrefsStore(suite: nil)

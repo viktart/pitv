@@ -95,6 +95,7 @@ These are created during E02/E03. Keep this list accurate as they appear.
 | TV screenshot (then open the printed PNG) | `tools/tv-screenshot.sh` |
 | Simulate the phone | `ssh pitv pitvctl key down` · `tools/wsclient.py play <url>` |
 | Device smoke test | `tools/smoke-test.sh` |
+| Real-device E2E (phones ↔ Pi ↔ TV, E17) | `tools/test-e2e.sh` (`--ios`, `--android`, `--android-emulator`, `--only <test>`, `--pairing`, `--guided`); report in `tmp/e2e/<run>/report.md`. iPhone unlocked, Pi idle |
 | Mobile contract test (fake hub + iOS client) | `tools/test-mobile-contract.sh` |
 | iOS UI tests against the fake hub | `tools/test-ui.sh` |
 | Web client (E15) | `tools/test-web.sh` runs everything (`--pi` runs the Deno part on the Pi) · `cd web && deno task check && deno task test` (Deno 2: `brew install deno` on the Mac, or `~/.deno/bin/deno` on the Pi) · `tools/test-web-contract.sh` (fake hub + web client contract test) · `cd hub && PITV_WEB_UI=1 .venv/bin/python -m pytest tests/web_ui` (Playwright UI tests on WebKit and Chromium; needs `uv sync --group web-e2e` and `.venv/bin/playwright install webkit chromium` once; skipped without `PITV_WEB_UI=1`) · the hub serves it at `/` on port 8765, `tools/run-fake-hub.sh` prints the URL |

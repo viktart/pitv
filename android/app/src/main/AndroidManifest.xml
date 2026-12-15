@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <application
+        android:name=".PiTvApplication"
         android:label="Pi TV"
         android:icon="@mipmap/ic_tv_phone_signal"
         android:roundIcon="@mipmap/ic_tv_phone_signal_round"

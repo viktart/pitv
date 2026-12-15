@@ -24,6 +24,7 @@ Update the Status column as work progresses: `Todo` · `In progress` · `Awaitin
 | [E14](E14-hardening-release.md) | Hardening, packaging & release | M4 | all | Todo |
 | [E15](E15-web-client.md) | Web client for phones: browser remote served by the hub (secondary to the native apps) | M2c | E02, E03-S05, E04–E08; S10 also E14-S02 | In progress (S01–S03, S08, S11, S12 built; S04–S07, S09, S11, S12 await phone checks; S10 won't be built; S13 scrubbing: Todo) |
 | [E16](E16-bluetooth-audio-settings.md) | Bluetooth pairing and audio settings from the app (hub, iOS, Android, web) | M3 | E07-S01, E09, E10, E15 | Todo |
+| [E17](E17-real-device-e2e.md) | Real-device end-to-end tests: real apps on real phones against the real Pi, checked on the TV | M2 | E02, E04–E11 | Awaiting verification (built; Android suite passes on the emulator against the real Pi; iPhone and Android phone runs need the owner) |
 
 Milestone exit criteria:
 
