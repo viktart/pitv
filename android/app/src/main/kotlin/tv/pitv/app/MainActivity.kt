@@ -52,6 +52,11 @@ import tv.pitv.app.layout.LayoutShortcuts
 import tv.pitv.app.layout.LayoutStore
 import tv.pitv.app.layout.RemoteLayout
 import tv.pitv.app.media.shouldShowMediaNotification
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.platform.testTag
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -209,6 +214,7 @@ fun PairScreen(vm: AppModel) {
     val found by vm.found.collectAsState()
     val error by vm.error.collectAsState()
     val adding by vm.addingHub.collectAsState()
+    val busy by vm.pairingBusy.collectAsState()
     var host by remember { mutableStateOf("pitv.local") }
     var code by remember { mutableStateOf("") }
     DisposableEffect(Unit) {
@@ -222,11 +228,19 @@ fun PairScreen(vm: AppModel) {
                 OutlinedButton({ host = f.host; vm.startPairing(f.host, f.port) }, Modifier.heightIn(min = 48.dp)) { Text("${f.name} · ${f.host}") }
             }
             OutlinedTextField(host, { host = it }, label = { Text("Hub address") }, singleLine = true)
-            Button({ vm.startPairing(host.trim()) }, Modifier.heightIn(min = 48.dp)) { Text("Connect") }
+            Button({ vm.startPairing(host.trim()) }, Modifier.heightIn(min = 48.dp).testTag("connect"), enabled = !busy) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Connecting…")
+                } else {
+                    Text("Connect")
+                }
+            }
         } else {
             Text("Enter the code shown on the TV")
             OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, label = { Text("Code") }, singleLine = true)
-            Button({ vm.confirm(code) }, Modifier.heightIn(min = 48.dp)) { Text("Pair") }
+            Button({ vm.confirm(code) }, Modifier.heightIn(min = 48.dp), enabled = !busy) { Text(if (busy) "Pairing…" else "Pair") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (adding) TextButton({ vm.addingHub.value = false }) { Text("Cancel") }

@@ -78,6 +78,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** One-line messages for a snackbar (action results, failures). */
     val notice = MutableStateFlow<String?>(null)
+    /** True while a pairing request (Connect, Pair) is on its way, so the screen can show progress and ignore a second tap. */
+    val pairingBusy = MutableStateFlow(false)
     private val _pairingId = MutableStateFlow<String?>(null)
     val pairingId: StateFlow<String?> = _pairingId
     val apps = MutableStateFlow<List<tv.pitv.core.AppTile>>(emptyList())
@@ -348,6 +350,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         host: String,
         port: Int = 8765,
     ) = viewModelScope.launch {
+        if (pairingBusy.value) return@launch
+        pairingBusy.value = true
         error.value = null
         runCatching {
             var http = HubHttp("http://$host:$port")
@@ -367,6 +371,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             pendingHub = SavedHub(info.id, info.name, host, port, fingerprint)
             _pairingId.value = http.pairStart(PairStartRequest(Build.MODEL ?: "Android", "android")).pairingId
         }.onFailure { error.value = describe(it) }
+        pairingBusy.value = false
     }
 
     private var pendingHub: SavedHub? = null
@@ -375,6 +380,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val h = pendingHub ?: return@launch
             val pid = _pairingId.value ?: return@launch
+            if (pairingBusy.value) return@launch
+            pairingBusy.value = true
             runCatching {
                 val r = HubHttp(h.httpBase, client = Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)).pairConfirm(PairConfirmRequest(pid, code))
                 val token = r.requireToken()
@@ -386,6 +393,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 addingHub.value = false
                 connect(h, token)
             }.onFailure { error.value = describe(it) }
+            pairingBusy.value = false
         }
 
     /** "Retry now": drop the connection attempt in progress and start over. */

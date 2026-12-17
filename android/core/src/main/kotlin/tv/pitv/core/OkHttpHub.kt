@@ -88,8 +88,25 @@ class OkHttpTransport(private val client: OkHttpClient = defaultOkHttp()) : HubT
     }
 }
 
-/** REST helpers (pairing, play, apps, actions, devices, status). */
-class HubHttp(private val base: String, private val token: String? = null, private val client: OkHttpClient = defaultOkHttp()) {
+/**
+ * REST helpers (pairing, play, apps, actions, devices, status).
+ *
+ * [defaultOkHttp] has no read timeout because the WebSocket needs that, so every one-shot request here gets its own limit:
+ * without it, a hub that accepts the connection but whose answer never arrives leaves the caller (the Connect button)
+ * waiting forever. [requestTimeoutMs] bounds the whole call, including name lookup, which the connect timeout does not cover.
+ */
+class HubHttp(
+    private val base: String,
+    private val token: String? = null,
+    client: OkHttpClient = defaultOkHttp(),
+    requestTimeoutMs: Long = REQUEST_TIMEOUT_MS,
+) {
+    private val client: OkHttpClient =
+        client.newBuilder()
+            .readTimeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
+            .callTimeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
+            .build()
+
     private fun url(path: String) = base.trimEnd('/') + "/" + path.trimStart('/')
 
     private suspend fun call(req: Request): String =
@@ -160,5 +177,9 @@ class HubHttp(private val base: String, private val token: String? = null, priva
 
     suspend fun revoke(deviceId: String) {
         call(builder("api/v1/devices/$deviceId").delete().build())
+    }
+
+    companion object {
+        const val REQUEST_TIMEOUT_MS = 10_000L
     }
 }
