@@ -67,6 +67,7 @@ class OverlaySocketBackend:
         await self._send({"t": "qr", "png": png, "caption": caption, "seconds": seconds})
 
     async def pairing_locked(self, seconds: int) -> None:
+        await self.clear()  # the pairing is gone: its code must not stay on the TV (or come back over the message below)
         await self._send({"t": "toast", "text": f"Pairing locked for {seconds} s", "level": "warn", "ms": 5000})
 
     async def clear(self) -> None:

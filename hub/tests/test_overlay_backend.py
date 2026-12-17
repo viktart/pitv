@@ -74,3 +74,29 @@ async def test_a_qr_code_goes_out_as_a_png_the_overlay_can_show_unchanged() -> N
     if b._writer:
         b._writer.close()
     shutil.rmtree(d, ignore_errors=True)
+
+
+async def test_a_pairing_lockout_clears_the_code_before_showing_the_message() -> None:
+    d = Path(tempfile.mkdtemp(prefix="pitv-ov-", dir="/tmp"))
+    sock = d / "overlay.sock"
+    b = OverlaySocketBackend(sock)
+    got: list[dict[str, object]] = []
+
+    async def handle(reader: asyncio.StreamReader, _w: asyncio.StreamWriter) -> None:
+        while line := await reader.readline():
+            got.append(json.loads(line))
+
+    server = await asyncio.start_unix_server(handle, str(sock))
+    await b.pairing_code("123456", 120)
+    await b.pairing_locked(60)
+    await asyncio.sleep(0.1)
+    assert got == [
+        {"t": "pairing_code", "code": "123456", "seconds": 120},
+        {"t": "clear"},  # stops the code's countdown on the TV
+        {"t": "toast", "text": "Pairing locked for 60 s", "level": "warn", "ms": 5000},
+    ]
+    server.close()
+    if b._writer:
+        b._writer.close()
+    shutil.rmtree(d, ignore_errors=True)
+

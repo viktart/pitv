@@ -112,6 +112,13 @@ class Overlay(Gtk.Application):
             GLib.source_remove(self.hide_id)
         self.hide_id = GLib.timeout_add(ms, self.hide) if ms else 0
 
+    def stop_countdown(self) -> None:
+        """Stops the pairing-code countdown. Without this a `clear` (the code was used, or locked out) hides the panel and the
+        next one-second tick shows the code again, until it would have expired."""
+        if self.countdown_id:
+            GLib.source_remove(self.countdown_id)
+            self.countdown_id = 0
+
     def hide(self) -> bool:
         if self.win:
             self.win.set_visible(False)
@@ -130,14 +137,14 @@ class Overlay(Gtk.Application):
         elif t == "pairing_code":
             remaining = int(m.get("seconds", 120))  # type: ignore[call-overload]
             code = str(m.get("code", ""))
-            if self.countdown_id:
-                GLib.source_remove(self.countdown_id)
+            self.stop_countdown()
             state = {"left": remaining}
 
             def tick() -> bool:
                 self.show(f"{code}\nexpires in {state['left']} s", 0, "code")
                 state["left"] -= 1
                 if state["left"] < 0:
+                    self.countdown_id = 0  # this source ends now (return False): never remove it again
                     self.hide()
                     return False
                 return True
@@ -153,6 +160,7 @@ class Overlay(Gtk.Application):
                 seconds = max(1, min(300, int(m.get("seconds", 60))))  # type: ignore[call-overload]
                 self.show_qr(png, str(m.get("caption", "")), seconds)
         elif t == "clear":
+            self.stop_countdown()
             self.hide()
         return False
 
