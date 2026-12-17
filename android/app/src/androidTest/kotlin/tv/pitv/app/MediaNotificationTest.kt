@@ -79,6 +79,8 @@ class MediaNotificationTest {
         hub.play()
         launchApp()
         eventually("the media notification") { notification() != null && titles()?.size == 3 }
+        // While the hub is still loading the item the middle button rightly says Play; wait for playback to start.
+        eventually("the button to say Pause once playing") { titles()?.get(1) == "Pause" }
 
         val n = notification()!!
         assertEquals("android.app.Notification\$MediaStyle", n.extras.getString(Notification.EXTRA_TEMPLATE))
