@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -29,7 +30,10 @@ class MediaNotificationTest {
 
     @Before fun setUp() {
         assumeTrue("needs pitvHost / pitvToken", hub.available)
-        InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(ctx.packageName, "android.permission.POST_NOTIFICATIONS")
+        // POST_NOTIFICATIONS exists from API 33; granting it on older Android throws "Unknown permission".
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(ctx.packageName, "android.permission.POST_NOTIFICATIONS")
+        }
         hub.reset()
         MediaControlService.stop(ctx)
     }
