@@ -100,7 +100,35 @@ These are created during E02/E03. Keep this list accurate as they appear.
 | iOS UI tests against the fake hub | `tools/test-ui.sh` |
 | Web client (E15) | `tools/test-web.sh` runs everything (`--pi` runs the Deno part on the Pi) · `cd web && deno task check && deno task test` (Deno 2: `brew install deno` on the Mac, or `~/.deno/bin/deno` on the Pi) · `tools/test-web-contract.sh` (fake hub + web client contract test) · `cd hub && PITV_WEB_UI=1 .venv/bin/python -m pytest tests/web_ui` (Playwright UI tests on WebKit and Chromium; needs `uv sync --group web-e2e` and `.venv/bin/playwright install webkit chromium` once; skipped without `PITV_WEB_UI=1`) · the hub serves it at `/` on port 8765, `tools/run-fake-hub.sh` prints the URL |
 | iOS | `cd ios && xcodegen generate` · `cd ios/PiTVKit && swift test` · `xcodebuild -project ios/PiTV.xcodeproj -scheme PiTV -destination 'platform=iOS Simulator,name=<available sim>' test` |
-| Android | `cd android && ./gradlew ktlintCheck lint test` · `./gradlew installDebug` |
+| Android | `cd android && ./gradlew ktlintCheck lint test` · `./gradlew installDebug` · UI tests on a real phone: see below |
+
+## Android tests on a real phone
+
+The phone is the owner's daily device. The app on it holds a real pairing.
+
+- **Setup.**
+  - adb is `~/Library/Android/sdk/platform-tools/adb`, which is not on PATH.
+  - Gradle needs `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+  - The debug app id is `com.example.pitv` and the test package is `com.example.pitv.test`.
+- **Never run `connectedAndroidTest` on the phone.** It uninstalls the app, and its pairing, after the run. Install with `ANDROID_SERIAL=<serial> ./gradlew :app:installDebug :app:installDebugAndroidTest` (this keeps the app's data). Then run the tests with `adb shell am instrument`. On Xiaomi phones, the owner taps **Install** on each "Install via USB" prompt.
+- **Unit tests** need no phone: `./gradlew test`.
+- **Real-Pi end-to-end** (tests in `tv.pitv.app.e2e`): use `tools/test-e2e.sh --android`, never a hand-made `am instrument` run.
+- **UI tests against a fake hub** (`FeaturesUiTest`, `LayoutsUiTest`, `MediaNotificationTest`, `MirroringUiTest`, `TrackpadUiTest`). Without `pitvHost`/`pitvToken` they skip.
+  1. Start an isolated fake hub in the background, with `W=tmp/android-uitest` (absolute path):
+     `cd hub && PITV_CONFIG_DIR=$W/config PITV_STATE_DIR=$W/state PITV_RUNTIME_DIR=$W/run .venv/bin/pitv-hub --fake --port 18771 --no-advertise`
+  2. Create a test device with the same three env vars: `.venv/bin/pitvctl devices add --name "Android UI test" > $W/device.txt`. The token is the last line. Never print it.
+  3. Reach the hub over USB with `adb reverse tcp:18771 tcp:18771`. The phone then uses `127.0.0.1:18771`, with no Wi-Fi or firewall involved.
+  4. Keep the phone awake and unlocked. Save `adb shell settings get global stay_on_while_plugged_in`, then run `adb shell svc power stayon true`.
+  5. On Xiaomi (MIUI), the system blocks instrumentation from opening the app. Logcat shows `MIUILOG- Permission Denied Activity`, and the first test hangs forever. Save `adb shell appops get com.example.pitv 10021`, then run `adb shell appops set com.example.pitv 10021 allow`.
+  6. Run the tests in the background (they take several minutes):
+     `adb shell am instrument -w -r -e notPackage tv.pitv.app.e2e -e pitvHost 127.0.0.1:18771 -e pitvToken "$TOKEN" com.example.pitv.test/androidx.test.runner.AndroidJUnitRunner`
+     For one class, use `-e class tv.pitv.app.LayoutsUiTest` instead of `-e notPackage ...`. The log ends with `OK (n tests)` or with `FAILURES!!!` plus stack traces.
+  7. **Clean up, always, even after a failure:**
+     - Set appop 10021 and `stay_on_while_plugged_in` back to the saved values.
+     - Run `adb reverse --remove tcp:18771`.
+     - Stop the fake hub and delete `$W/device.txt`.
+     - Launch the app normally once: `adb shell monkey -p com.example.pitv -c android.intent.category.LAUNCHER 1`. Test launches move the owner's `pitv` preferences aside, and a normal start puts them back (`TestIsolation`). Check that `shared_prefs/pitv.uitest-backup.xml` is an empty `<map />` (`adb shell run-as com.example.pitv cat ...`). Never print `pitv.xml`, because it holds tokens.
+- **API levels.** The minimum is API 29. The Gradle-managed emulator (`./gradlew atd36DebugAndroidTest`) is API 36, so tests that only run there can hide API 33+ calls. Guard them with `Build.VERSION.SDK_INT`, as `MediaNotificationTest` does for `POST_NOTIFICATIONS`.
 
 ## Working on the Pi (over SSH from the Mac)
 
