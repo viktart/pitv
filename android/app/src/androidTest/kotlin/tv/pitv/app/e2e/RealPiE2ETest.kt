@@ -269,10 +269,12 @@ class RealPiE2ETest {
         assertTrue("$first: PipeWire $start → $expected, is ${w.piVolume()}", poll(5_000) { w.piVolume()?.first == expected })
         tap(second)
         assertTrue("$second: back to $start", poll(5_000) { w.piVolume()?.first == start })
+        // Mute is a toggle and the Pi may already be muted (the owner's TV often is), so assert on the flip, not on "muted".
+        val startMuted = w.piVolume()?.second ?: return fail("wpctl reports no mute state")
         tap("volume-mute")
-        assertTrue("mute mutes the real sink", poll(5_000) { w.piVolume()?.second == true })
+        assertTrue("mute toggles the real sink (was muted=$startMuted)", poll(5_000) { w.piVolume()?.second == !startMuted })
         tap("volume-mute")
-        assertTrue("unmute", poll(5_000) { w.piVolume()?.second == false })
+        assertTrue("mute toggles back to muted=$startMuted", poll(5_000) { w.piVolume()?.second == startMuted })
     }
 
     @Test fun t06_phoneVolumeKeysStepTheTvVolume() {

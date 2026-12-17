@@ -97,10 +97,12 @@ final class RealPiE2ETests: RealPiE2EBase {
                       "\(first): PipeWire volume \(start) → \(expected), is \(String(describing: witness.piVolume()))")
         tap(second)
         XCTAssertTrue(poll(5) { witness.piVolume()?.percent == start }, "\(second): back to \(start)")
+        // Mute is a toggle and the Pi may already be muted, so assert on the flip, not on "muted".
+        let startMuted = try XCTUnwrap(witness.piVolume()?.muted, "wpctl reports the mute state")
         tap("volume-mute")
-        XCTAssertTrue(poll(5) { witness.piVolume()?.muted == true }, "mute mutes the real sink")
+        XCTAssertTrue(poll(5) { witness.piVolume()?.muted == !startMuted }, "mute toggles the real sink (was muted=\(startMuted))")
         tap("volume-mute")
-        XCTAssertTrue(poll(5) { witness.piVolume()?.muted == false }, "unmute")
+        XCTAssertTrue(poll(5) { witness.piVolume()?.muted == startMuted }, "mute toggles back to muted=\(startMuted)")
     }
 
     // MARK: 6–8 playback
