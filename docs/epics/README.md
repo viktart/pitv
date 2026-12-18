@@ -17,13 +17,13 @@ Update the Status column as work progresses: `Todo` · `In progress` · `Awaitin
 | [E07](E07-system-controls.md) | System controls (volume, CEC, power, status) | M1 | E02, E06-S07 | In progress |
 | [E08](E08-quick-actions.md) | Quick actions | M3 | E02 | Done |
 | [E09](E09-mobile-foundation.md) | Native mobile foundation: iOS (SwiftUI) + Android (Compose); scaffold, discovery, pairing, connection | M2 | E02, E03-S05 | In progress |
-| [E10](E10-mobile-remote-trackpad.md) | Mobile remote, now playing, trackpad & keyboard | M2 | E09, E04, E05, E06, E07 | Awaiting verification (S11 scrubbing, S12 infrared TV control, S13 lock-screen now playing, S14 opt-in Apple push: Todo) |
+| [E10](E10-mobile-remote-trackpad.md) | Mobile remote, now playing, trackpad & keyboard | M2 | E09, E04, E05, E06, E07 | Awaiting verification (S11 scrubbing, S12 infrared TV control and S13 lock-screen now playing built 2026-12-18, `[phone]` checks open; S14 opt-in Apple push: Todo) |
 | [E11](E11-share-to-tv.md) | Share to TV (iOS extension, Android share target) | M2 | E09-S04, E09-S07, E04-S05 | Awaiting verification |
 | [E12](E12-mirroring.md) | Screen mirroring (AirPlay, Android) | M3 | E02, E06 | In progress |
 | [E13](E13-browser-streaming-extras.md) | Browser, DRM, streaming apps & extras | M3 | E06 | Todo |
-| [E14](E14-hardening-release.md) | Hardening, packaging & release | M4 | all | Todo |
-| [E15](E15-web-client.md) | Web client for phones: browser remote served by the hub (secondary to the native apps) | M2c | E02, E03-S05, E04–E08; S10 also E14-S02 | In progress (S01–S03, S08, S11, S12 built; S04–S07, S09, S11, S12 await phone checks; S10 won't be built; S13 scrubbing: Todo) |
-| [E16](E16-bluetooth-audio-settings.md) | Bluetooth pairing and audio settings from the app (hub, iOS, Android, web) | M3 | E07-S01, E09, E10, E15 | Todo |
+| [E14](E14-hardening-release.md) | Hardening, packaging & release | M4 | all | In progress (24 h soak running on the Pi since 2026-12-18; uninstall, self-update, sign-off need the owner) |
+| [E15](E15-web-client.md) | Web client for phones: browser remote served by the hub (secondary to the native apps) | M2c | E02, E03-S05, E04–E08; S10 also E14-S02 | In progress (S01–S03, S08, S11, S12 built; S04–S07, S09, S11, S12 await phone checks; S10 won't be built; S13 scrubbing built 2026-12-18, phone feel check open) |
+| [E16](E16-bluetooth-audio-settings.md) | Bluetooth pairing and audio settings from the app (hub, iOS, Android, web) | M3 | E07-S01, E09, E10, E15 | Awaiting verification (built 2026-12-18; needs a Bluetooth device in pairing mode and the phones) |
 | [E17](E17-real-device-e2e.md) | Real-device end-to-end tests: real apps on real phones against the real Pi, checked on the TV | M2 | E02, E04–E11 | Awaiting verification (built; Android suite passes on the emulator against the real Pi; iPhone and Android phone runs need the owner) |
 
 Milestone exit criteria:
