@@ -483,3 +483,5 @@ _(append here)_
   - **Not done (needs your paid account, the iPhone and the Pi):** the six device checks, `pitvctl push test`, and the README steps. They are in `owner-todo.md`.
 
 - **2026-12-18 · decision (owner):** Apple push (E10-S14) stays off for now. It remains built and off by default; the device checks wait until the owner wants it.
+
+- **2026-12-18 · bug found on the owner's Android phone, fixed.** Scrubbing was "insanely fast": the Compose gesture loop added every event's displacement to a running total (`total += position - down.position`), so finger travel grew quadratically. It is now the distance from touch-down (`fingerTravel`). Test: `FingerTravelTest` (60 events over 1 s for a 40 dp slide scrub 5 s). The shared rules were fine; the iOS and web callers already passed the plain displacement.

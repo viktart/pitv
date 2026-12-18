@@ -275,7 +275,6 @@ fun TouchSurface(
                             duration = pb?.duration ?: 0.0,
                         )
                     val t0 = down.uptimeMillis
-                    var total = Offset.Zero
                     var lastTick = 0
                     fun apply(a: tv.pitv.core.TouchRules.Action) {
                         when (a) {
@@ -307,14 +306,14 @@ fun TouchSurface(
                     }
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        total += change.position - down.position
+                        val total = fingerTravel(down.position, change.position, density)
                         change.consume()
                         val t = (change.uptimeMillis - t0) / 1000.0
                         if (!change.pressed) {
                             g.end(t).forEach(::apply)
                             break
                         }
-                        g.update(total.x.toDouble() / density, total.y.toDouble() / density, t).forEach(::apply)
+                        g.update(total.first, total.second, t).forEach(::apply)
                         if (g.isScrubbing) {
                             val n = kotlin.math.floor(g.target / 10).toInt()
                             if (n != lastTick) {
@@ -414,3 +413,10 @@ fun HoldToConfirmButton(
         )
     }
 }
+
+/** How far the finger is from where it touched down, in dp (the rules in `TouchRules` work in dp). It is a distance from the start, never a running sum. */
+fun fingerTravel(
+    down: Offset,
+    now: Offset,
+    density: Float,
+): Pair<Double, Double> = ((now.x - down.x) / density).toDouble() to ((now.y - down.y) / density).toDouble()
