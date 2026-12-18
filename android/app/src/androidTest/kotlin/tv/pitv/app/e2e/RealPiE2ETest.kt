@@ -182,7 +182,7 @@ class RealPiE2ETest {
         waitText("Enter the code shown on the TV")
         rule.onNodeWithText("Code").performTextInput("000000")
         rule.onNodeWithText("Pair").performClick()
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("attempt", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        waitText("Wrong code") // the app shows the hub's message; the attempts left are in the error details, not the text
         val code = w.pairingCode() ?: return fail("the hub shows no pairing code")
         rule.onNodeWithText("000000").performTextReplacement(code)
         rule.onNodeWithText("Pair").performClick()
