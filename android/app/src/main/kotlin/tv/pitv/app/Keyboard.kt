@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -137,7 +138,9 @@ fun KeyboardSheet(
     val live = mode == "live"
     LaunchedEffect(mode) { runCatching { focus.requestFocus() } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Pt.background) {
-        Column(Modifier.imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Scrolls inside the space above the IME. Without it, content taller than that space (a tall keyboard with clipboard
+        // chips) makes the sheet and the IME inset feed each other, and the sheet bounces forever.
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Keyboard", style = MaterialTheme.typography.titleLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("keyboard-mode")) {
                 listOf("live" to "Live", "compose" to "Compose").forEachIndexed { i, (id, label) ->
