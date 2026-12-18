@@ -412,9 +412,27 @@ class PlaybackService:
             await p.command("cycle", "sub")
         elif a.op == "audio_track":
             await p.command("cycle", "audio")
+        if a.op in ("toggle", "play", "pause", "seek", "seek_to") and not resuming:
+            await self._osd(a.op, v)
         if resuming:
             await self._bring_back()
+            await self._osd(a.op, v)
         return {}
+
+    async def _osd(self, op: str, value: Any) -> None:
+        """Show on the TV what the phone just did to the video: Paused / Playing or the jump, and the time (mpv expands the properties)."""
+        where = "${time-pos} / ${duration}"
+        if op == "seek":
+            step = float(value) if isinstance(value, (int, float)) else float(self.cfg.seek_step_s)
+            text = f"{'+' if step >= 0 else '-'}{abs(int(step))} s\n{where}"
+        elif op == "seek_to":
+            text = where
+        else:
+            text = f"${{?pause==yes:Paused}}${{?pause==no:Playing}}\n{where}"
+        try:
+            await self.hub.backends.player.command("expand-properties", "show-text", text, 1500)  # over IPC, mpv expands ${...} only with this prefix
+        except Exception as exc:
+            log.debug("OSD not shown: %s", exc)
 
     async def queue(self, _ctx: CommandContext, a: m.QueueArgs) -> dict[str, Any]:
         s = self._s

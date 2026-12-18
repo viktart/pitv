@@ -170,6 +170,7 @@ class Scrubber:
             if cancel or cur.sent is not None or abs(final - cur.start) > 1.0:
                 await player.command("seek", final, "absolute+exact")
             await player.command("set_property", "pause", cur.was_paused)
+            await player.command("expand-properties", "show-text", "${time-pos} / ${duration}", OSD_MS)
         except Exception as exc:
             log.debug("scrub finish failed: %s", exc)
 

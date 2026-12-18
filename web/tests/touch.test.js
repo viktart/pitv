@@ -23,7 +23,7 @@ Deno.test('zones', () => {
 });
 
 Deno.test('gain curve', () => {
-  for (const c of cases.gain) assert(Math.abs(gain(c.v) - c.gain) < 0.0001, `v=${c.v}`);
+  for (const c of cases.gain) assert(Math.abs(gain(c.v, c.duration) - c.gain) < 0.0001, `v=${c.v}`);
 });
 
 Deno.test('the surface scrubs only for seekable video in mpv', () => {

@@ -47,7 +47,7 @@ private func matches(_ actions: [TouchRules.Action], _ expected: [[String: Any]]
 }
 
 @Test func gainCurve() {
-    for c in list("gain") { #expect(abs(TouchRules.gain(pointsPerSecond: num(c["v"])) - num(c["gain"])) < 0.0001) }
+    for c in list("gain") { #expect(abs(TouchRules.gain(pointsPerSecond: num(c["v"]), duration: num(c["duration"])) - num(c["gain"])) < 0.0001) }
 }
 
 @Test func theSurfaceScrubsOnlyForSeekableVideoInMpv() {

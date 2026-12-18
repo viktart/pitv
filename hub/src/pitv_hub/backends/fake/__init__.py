@@ -120,6 +120,8 @@ class FakePlayer(Recorder):
         self._rec("command", name, *args)
         if not self.running:
             raise RuntimeError("player not running")
+        if name == "expand-properties":  # mpv's prefix: run the rest of the command with ${properties} expanded
+            return await self.command(*args)
         if name == "cycle" and args == ("pause",):
             self._pause = not self._pause
             self._prop("pause", self._pause)

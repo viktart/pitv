@@ -30,10 +30,13 @@ public enum TouchRules {
         return .middle
     }
 
-    /// Seconds of video per point of finger travel. About 1 s per 8 pt when slow, up to 13x that when fast.
-    public static func gain(pointsPerSecond v: Double) -> Double {
-        let t = min(max((abs(v) - 100) / 1100, 0), 1)
-        return (1.0 / 8.0) * (1 + 12 * t)
+    /// Seconds of video per point of finger travel. 1 s per 8 pt when slow (fine control near the target); from 800 pt/s up, 150 pt cross
+    /// the whole video (so one fast swipe covers it), never less than 13x the slow rate. In between it blends.
+    public static func gain(pointsPerSecond v: Double, duration: Double = 0) -> Double {
+        let slow = 1.0 / 8.0
+        let fast = max(duration / 150, slow * 13)
+        let t = min(max((abs(v) - 100) / 700, 0), 1)
+        return slow + t * (fast - slow)
     }
 
     public static func clampTarget(_ t: Double, duration: Double) -> Double { min(max(t, 0), max(0, duration - 1)) }
@@ -102,7 +105,7 @@ public enum TouchRules {
             let dt = max(t - lastT, 0.001)
             let dx = tx - lastX
             lastX = tx; lastT = t
-            target = clampTarget(target + dx * gain(pointsPerSecond: dx / dt), duration: duration)
+            target = clampTarget(target + dx * gain(pointsPerSecond: dx / dt, duration: duration), duration: duration)
             if t - lastSent >= moveInterval {
                 lastSent = t
                 out.append(.scrubMove(position: target, delta: delta))

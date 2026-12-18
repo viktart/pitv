@@ -46,10 +46,18 @@ object TouchRules {
         }
     }
 
-    /** Seconds of video per unit of finger travel: about 1 s per 8 when slow, up to 13x that when fast. */
-    fun gain(unitsPerSecond: Double): Double {
-        val t = min(max((abs(unitsPerSecond) - 100) / 1100, 0.0), 1.0)
-        return (1.0 / 8.0) * (1 + 12 * t)
+    /**
+     * Seconds of video per unit of finger travel: 1 s per 8 when slow (fine control); from 800 per second up, 150 units cross the
+     * whole video, never less than 13x the slow rate; in between it blends.
+     */
+    fun gain(
+        unitsPerSecond: Double,
+        duration: Double = 0.0,
+    ): Double {
+        val slow = 1.0 / 8.0
+        val fast = max(duration / 150, slow * 13)
+        val t = min(max((abs(unitsPerSecond) - 100) / 700, 0.0), 1.0)
+        return slow + t * (fast - slow)
     }
 
     fun clampTarget(
@@ -137,7 +145,7 @@ object TouchRules {
             val dx = tx - lastX
             lastX = tx
             lastT = t
-            target = clampTarget(target + dx * gain(dx / dt), duration)
+            target = clampTarget(target + dx * gain(dx / dt, duration), duration)
             if (t - lastSent >= MOVE_INTERVAL) {
                 lastSent = t
                 out += Action.ScrubMove(target, delta)

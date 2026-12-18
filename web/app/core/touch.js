@@ -32,10 +32,16 @@ export function zone(x, width) {
   return f < 0.25 ? 'left' : f >= 0.75 ? 'right' : 'middle';
 }
 
-/** Seconds of video per pixel of finger travel: about 1 s per 8 px when slow, up to 13x that when fast. @param {number} v px/s */
-export function gain(v) {
-  const t = Math.min(Math.max((Math.abs(v) - 100) / 1100, 0), 1);
-  return (1 / 8) * (1 + 12 * t);
+/**
+ * Seconds of video per pixel of finger travel: 1 s per 8 px when slow (fine control); from 800 px/s up, 150 px cross the whole
+ * video, never less than 13x the slow rate; in between it blends.
+ * @param {number} v px/s @param {number} [duration] seconds of video
+ */
+export function gain(v, duration = 0) {
+  const slow = 1 / 8;
+  const fast = Math.max(duration / 150, slow * 13);
+  const t = Math.min(Math.max((Math.abs(v) - 100) / 700, 0), 1);
+  return slow + t * (fast - slow);
 }
 
 /** @param {number} t @param {number} duration */
@@ -129,7 +135,7 @@ export class TouchGesture {
     const dx = tx - this.#lastX;
     this.#lastX = tx;
     this.#lastT = t;
-    this.target = clampTarget(this.target + dx * gain(dx / dt), this.#duration);
+    this.target = clampTarget(this.target + dx * gain(dx / dt, this.#duration), this.#duration);
     if (t - this.#lastSent >= MOVE_INTERVAL) {
       this.#lastSent = t;
       out.push({ type: 'scrubMove', position: this.target, delta: this.delta });

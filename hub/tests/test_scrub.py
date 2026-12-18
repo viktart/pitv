@@ -208,3 +208,35 @@ def test_osd_text_shows_target_total_change_and_a_bar() -> None:
     t = scrub_mod.osd_text(754, 624, 2700)
     assert t.startswith("12:34 / 45:00  (+2:10)\n")
     assert scrub_mod.osd_text(30, 75, 3600).startswith("0:30 / 1:00:00  (-0:45)")
+
+
+def shown(player: FakePlayer) -> list[str]:
+    return [a[1] for a in commands(player, "show-text")]
+
+
+async def test_every_play_pause_and_seek_shows_what_happened_on_the_tv(hub: HubContext, player: FakePlayer) -> None:
+    """Asked for on the owner's phone: the TV shows each pause, play and jump with the time, not only scrubs."""
+
+    async def pb(op: str, value: Any = None) -> None:
+        await hub.commands.dispatch("playback", {"op": op, "value": value}, CommandContext(hub=hub, principal=ADMIN_PRINCIPAL, session="s"))
+
+    await playing(hub, player)
+    await pb("toggle")
+    assert shown(player)[-1] == "${?pause==yes:Paused}${?pause==no:Playing}\n${time-pos} / ${duration}"
+    await pb("seek", 10)
+    assert shown(player)[-1] == "+10 s\n${time-pos} / ${duration}"
+    await pb("seek", -10)
+    assert shown(player)[-1].startswith("-10 s")
+    await pb("seek_to", 200)
+    assert shown(player)[-1] == "${time-pos} / ${duration}"
+    n = len(shown(player))
+    await pb("speed", 1.25)
+    assert len(shown(player)) == n, "only play, pause and seeks are announced"
+
+
+async def test_a_finished_scrub_shows_the_time_it_landed_on(hub: HubContext, player: FakePlayer) -> None:
+    await playing(hub, player)
+    await cmd(hub, phase="begin", position=100)
+    await cmd(hub, phase="move", position=250)
+    await cmd(hub, phase="end")
+    assert shown(player)[-1] == "${time-pos} / ${duration}"

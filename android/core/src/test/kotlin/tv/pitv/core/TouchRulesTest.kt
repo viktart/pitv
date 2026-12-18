@@ -34,7 +34,7 @@ class TouchRulesTest {
     }
 
     @Test fun gainCurve() {
-        for (c in list("gain")) assertEquals(c.num("gain"), TouchRules.gain(c.num("v")), 0.0001)
+        for (c in list("gain")) assertEquals(c.num("gain"), TouchRules.gain(c.num("v"), c.num("duration")), 0.0001)
     }
 
     @Test fun theSurfaceScrubsOnlyForSeekableVideoInMpv() {
