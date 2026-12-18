@@ -678,6 +678,16 @@ def android_serial(want: str | None) -> str:
     return phones[0]
 
 
+MIUI_BACKGROUND_START_OP = "10021"  # MIUI's "start in background" appop: its default stops instrumentation opening the app
+
+
+def miui_appop(serial: str, pkg: str) -> str | None:
+    """The MIUI background-start setting for pkg (allow / ignore / ...), or None when this phone has no such op."""
+    out = adb(serial, "shell", "appops", "get", pkg, MIUI_BACKGROUND_START_OP).stdout
+    m = re.search(rf"MIUIOP\({MIUI_BACKGROUND_START_OP}\):\s*(\w+)", out)
+    return m.group(1) if m else None
+
+
 def android_env() -> dict[str, str]:
     env = dict(os.environ)
     jbr = Path("/Applications/Android Studio.app/Contents/jbr/Contents/Home")
@@ -699,7 +709,7 @@ def run_android(run: Run) -> None:
         return
     # Keep the screen on while it is plugged in, for the length of the run; teardown puts the setting back.
     run.args.stay_on = adb(serial, "shell", "settings", "get", "global", "stay_on_while_plugged_in").stdout.strip() or "0"
-    adb(serial, "shell", "svc", "power", "stayon", "usb")
+    adb(serial, "shell", "svc", "power", "stayon", "true")  # any power source: some phones report USB as AC
     if adb(serial, "shell", "getprop", "ro.miui.ui.version.name").stdout.strip():
         log("Xiaomi phone: tap Install on each 'Install via USB' prompt on the phone (two APKs)")
     log(f"Android: installing debug + test APKs on {serial} (installDebug keeps the app's data)")
@@ -722,6 +732,22 @@ def run_android(run: Run) -> None:
         run.results["Android"] = [{"name": "(install)", "status": "failed", "detail": "test APK not found on the phone"}]
         return
     test_pkg, run.args.android_pkg = m.group(1), m.group(2)
+    # Xiaomi (MIUI) refuses to let instrumentation open the app (logcat: "MIUILOG- Permission Denied Activity") and the first
+    # test then hangs forever. Allow it; installing resets it, so this has to come after the install. It stays allowed
+    # afterwards (dev phone).
+    if adb(serial, "shell", "getprop", "ro.miui.ui.version.name").stdout.strip():
+        original = miui_appop(serial, run.args.android_pkg)
+        if original is None:
+            run.notes.append("Android: Xiaomi phone without MIUI appop 10021; if the first test hangs, allow background starts for Pi TV")
+        else:
+            run.args.miui_appop = original
+            if original != "allow":
+                adb(serial, "shell", "appops", "set", run.args.android_pkg, MIUI_BACKGROUND_START_OP, "allow")
+            if miui_appop(serial, run.args.android_pkg) != "allow":
+                run.results["Android"] = [{"name": "(device)", "status": "failed",
+                                           "detail": "could not allow background starts for Pi TV on this Xiaomi phone (Developer options → Disable permission monitoring?)"}]
+                return
+            log(f"Android: Xiaomi background-start permission allowed (was {original!r}; it is left allowed on this dev phone)")
     dev_id, token = run.pi.add_device(f"E2E Android {run.dir.name}")
     run.devices["android"] = (dev_id, token)
     run.args.android_ran = True
@@ -804,10 +830,18 @@ def run_android_emulator(run: Run) -> None:
 
 def restore_android(run: Run) -> None:
     serial, pkg = getattr(run.args, "serial", ""), getattr(run.args, "android_pkg", "")
+    # Every check below reads adb output, and a lost phone gives empty output, which would look like success.
+    if serial and adb(serial, "get-state", timeout=15).stdout.strip() != "device":
+        run.notes.append(
+            "Android: WARNING the phone dropped off adb, so nothing on it was put back. The test process may still run there "
+            "with the app's preferences set aside. Reboot the phone, then open Pi TV once (that restores its pairing)"
+        )
+        return
     if serial and getattr(run.args, "stay_on", None) is not None:
         adb(serial, "shell", "settings", "put", "global", "stay_on_while_plugged_in", run.args.stay_on)
     if not serial or not pkg:
         return
+    # The Xiaomi background-start permission stays "allow": this is the owner's dev phone for running tests.
     adb(serial, "shell", "am", "start", "-W", "-n", f"{pkg}/tv.pitv.app.MainActivity")
     time.sleep(2)
     left = adb(serial, "shell", "run-as", pkg, "ls", "shared_prefs").stdout
