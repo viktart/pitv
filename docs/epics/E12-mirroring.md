@@ -23,7 +23,7 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [ ] `pi/systemd/pitv-uxplay.service` runs UxPlay with the flags from S01 and the name from `mirroring.airplay_name`, `Restart=on-failure`. The installer adds it to `pitv-session.target` when `airplay_enabled`. `[device]`
-- [ ] WS `mirror airplay_enable|airplay_disable|status` starts/stops the unit, persists the choice to config and updates `state.mirroring` (FR-MIRROR-02). `[fake]`, `[device]`
+- [x] WS `mirror airplay_enable|airplay_disable|status` starts/stops the unit, persists the choice to config and updates `state.mirroring` (FR-MIRROR-02). `[fake]`, `[device]`
 
 ### E12-S03 — Mirror session awareness
 
@@ -94,3 +94,6 @@ _(append here)_
   - **Log lines for `parse_uxplay_line`:** connect = `Accepted IPv6 client on socket 30`; disconnect = `Connection closed for socket 30` and `TEARDOWN request, ...`; stream start = `raop_rtp_mirror starting mirroring` and `begin video stream wxh = 500x1080`. The client name is not logged as a line: it is in the SETUP plist as `<key>name</key><string>...</string>` directly before `sessionCorrelationUUID`. The parser already matched connect/close; the new `ClientNameTracker` reads the name. Captured lines are now in `hub/tests/test_mirror_session.py` (phone name replaced).
   - **Bug found:** run by hand with `nohup`, UxPlay exited silently after a disconnect, and "Pi TV" vanished from the iPhone list until restarted. As the systemd service it survived several connect/disconnect cycles with 0 restarts, so I set `Restart=always` anyway so discovery always comes back.
   - **Not done:** `-hls` for the YouTube app (FR-MIRROR-06), a latency measurement, and a screenshot confirming full-screen.
+
+- **2026-12-18 · E12-S02 on the real Pi.** `mirror airplay_enable` over the admin socket started `pitv-uxplay` (active within 6 s), `state.mirroring.airplay.enabled` became true, the choice was persisted (`~/.local/state/pitv/mirroring.json`), and the Mac's `dns-sd -B _airplay._tcp` listed "Pi TV" (an iPhone's Screen Mirroring list would show it). `airplay_disable` stopped the unit, set the state and the file back, and the advertisement disappeared. Left as it was (disabled). Not done: an actual iPhone mirroring session (connect/disconnect detection, pausing mpv, the toast, restoring focus: S03) and the full-screen flags (S01), which need the iPhone and the TV.
+
