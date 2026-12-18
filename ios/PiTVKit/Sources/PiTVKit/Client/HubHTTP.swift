@@ -44,6 +44,7 @@ public struct HubHTTP: Sendable {
 
     public struct EmptyBody: Codable, Sendable {}
 
+    public func state() async throws -> HubState { try await get("api/v1/state", as: HubState.self) }
     public func info() async throws -> HubInfo { try await get("api/v1/info", as: HubInfo.self) }
     public func apps() async throws -> [AppTile] { try await get("api/v1/apps", as: AppsResponse.self).apps }
     public func actions() async throws -> [QuickAction] { try await get("api/v1/actions", as: ActionsResponse.self).actions }

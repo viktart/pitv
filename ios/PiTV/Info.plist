@@ -29,6 +29,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pi TV finds and controls your Raspberry Pi TV on the local network.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>PiTVAppGroup</key>
 	<string>group.$(PITV_BUNDLE_PREFIX)</string>
 	<key>PiTVKeychainGroup</key>

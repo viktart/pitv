@@ -27,7 +27,12 @@ final class AppModel {
     private(set) var hubs: [HubRecord]
     private(set) var current: HubRecord?
     private(set) var connection: ConnectionState = .offline
-    private(set) var hubState: HubState? { didSet { playbackStamp = Date() } }
+    private(set) var hubState: HubState? {
+        didSet {
+            playbackStamp = Date()
+            LiveActivityController.shared.sync(hubState?.playback, hubName: current?.name ?? "Pi TV")
+        }
+    }
     private(set) var playbackStamp = Date()
     private(set) var discovered: [DiscoveredHub] = []
     private(set) var pairing: PairingStage = .idle

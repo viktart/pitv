@@ -359,7 +359,7 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 
 ## ADR-016 — Lock-screen now playing for playback on the TV: no fake audio
 
-**Status:** Proposed (2026-12-13), E10-S13 / FR-APP-12. The spike in E10-S13 confirms or changes it on the owner's phones.
+**Status:** Proposed (2026-12-13), E10-S13 / FR-APP-12. Built 2026-12-18 as decided (Android remote-playback session with a remote `VolumeProvider`; iOS Live Activity with `LiveActivityIntent` buttons, no silent audio). The spike in E10-S13 still has to confirm it on the owner's phones.
 
 **Context.** The owner wants the phones to show what the Pi is playing on the lock screen, with volume buttons if possible. The media plays on the TV, not on the phone. Both systems built their lock-screen media surfaces around media playing on the phone, so the question is whether the phone should pretend to play something.
 

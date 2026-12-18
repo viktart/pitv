@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
+import android.media.VolumeProvider
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
@@ -63,6 +64,15 @@ class MediaControlService : Service() {
     private var foregroundStarted = false
     private var lastPostedWithArt = false
 
+    private val remoteVolume =
+        object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100, 50) {
+            override fun onSetVolumeTo(volume: Int) = volume("set", clampVolume(volume))
+
+            override fun onAdjustVolume(direction: Int) {
+                volumeStepFor(direction)?.let { volume("step", it) }
+            }
+        }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -90,8 +100,21 @@ class MediaControlService : Service() {
                         override fun onFastForward() = playback("seek", SEEK_STEP_SECONDS.toDouble())
 
                         override fun onSeekTo(pos: Long) = playback("seek_to", clampSeek(pos, now?.durationMs))
+
+                        override fun onCustomAction(
+                            action: String,
+                            extras: android.os.Bundle?,
+                        ) {
+                            when (action) {
+                                CUSTOM_VOLUME_DOWN -> volume("step", -VOLUME_STEP_PERCENT)
+                                CUSTOM_VOLUME_UP -> volume("step", VOLUME_STEP_PERCENT)
+                            }
+                        }
                     },
                 )
+                // The phone's volume keys control the Pi while this session is the active one, also on the lock screen and with the
+                // screen off (the same mechanism a Cast sender uses). The phone's own volume does not move.
+                setPlaybackToRemote(remoteVolume)
                 isActive = true
             }
     }
@@ -140,13 +163,17 @@ class MediaControlService : Service() {
         client = c
         c.start()
         scope.launch {
-            c.events.collect { e -> if (e is HubEvent.Playback) onPlayback(e.state) }
+            c.events.collect { e ->
+                if (e is HubEvent.Playback) onPlayback(e.state)
+                if (e is HubEvent.Volume) remoteVolume.currentVolume = e.state.level.coerceIn(0, 100)
+            }
         }
         scope.launch {
             c.state.collect { s ->
                 when (s) {
                     is ConnectionState.Connected -> {
                         giveUpJob?.cancel()
+                        remoteVolume.currentVolume = s.hello.state.volume.level.coerceIn(0, 100)
                         onPlayback(s.hello.state.playback)
                     }
                     ConnectionState.Unauthorized -> shutdown()
@@ -176,6 +203,17 @@ class MediaControlService : Service() {
             // A button pressed on a cold process starts the connection first; wait briefly for the hello.
             withTimeoutOrNull(CONNECT_WAIT_MS) { c.state.first { it is ConnectionState.Connected } } ?: return@launch
             runCatching { c.send("playback", buildJsonObject { put("op", op); value?.let { put("value", it) } }) }
+        }
+    }
+
+    private fun volume(
+        op: String,
+        value: Int,
+    ) {
+        val c = client ?: return
+        scope.launch {
+            withTimeoutOrNull(CONNECT_WAIT_MS) { c.state.first { it is ConnectionState.Connected } } ?: return@launch
+            runCatching { c.send("volume", buildJsonObject { put("op", op); put("value", value) }) }
         }
     }
 
@@ -216,6 +254,9 @@ class MediaControlService : Service() {
         s.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
+                // Volume − and Volume + beside the transport buttons on the lock screen (FR-APP-12)
+                .addCustomAction(CUSTOM_VOLUME_DOWN, "Volume down", R.drawable.ic_notif_volume_down)
+                .addCustomAction(CUSTOM_VOLUME_UP, "Volume up", R.drawable.ic_notif_volume_up)
                 .setState(
                     when (n.status) {
                         NowPlaying.Status.Loading -> PlaybackState.STATE_BUFFERING
@@ -334,6 +375,8 @@ class MediaControlService : Service() {
         const val ACTION_BACK = "tv.pitv.app.media.BACK"
         const val ACTION_FORWARD = "tv.pitv.app.media.FORWARD"
         const val ACTION_STOP = "tv.pitv.app.media.STOP"
+        const val CUSTOM_VOLUME_DOWN = "tv.pitv.app.media.VOLUME_DOWN"
+        const val CUSTOM_VOLUME_UP = "tv.pitv.app.media.VOLUME_UP"
         private const val IMMUTABLE_UPDATE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         private const val GIVE_UP_AFTER_MS = 60_000L
         private const val CONNECT_WAIT_MS = 5_000L

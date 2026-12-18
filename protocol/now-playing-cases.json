@@ -1,0 +1,45 @@
+{
+  "_comment": "Shared test table for what a lock-screen card shows (E10-S13). Swift (PiTVKit LiveActivityContent) and Kotlin (:app NowPlaying) both run these; keep them identical. `expect` is null when nothing is loaded. elapsed and duration are seconds; the Android notification works in milliseconds.",
+  "cases": [
+    {
+      "name": "playing a YouTube video",
+      "playback": {"status": "playing", "url": "https://www.youtube.com/watch?v=abc", "title": "A film", "position": 125.0, "duration": 3600.0, "paused": false, "speed": 1.0, "live": false},
+      "expect": {"title": "A film", "source": "YouTube", "live": false, "paused": false, "elapsed": 125.0, "duration": 3600.0, "speed": 1.0}
+    },
+    {
+      "name": "paused",
+      "playback": {"status": "paused", "url": "https://youtu.be/abc", "title": "A film", "position": 10.0, "duration": 60.0, "paused": true, "speed": 1.0, "live": false},
+      "expect": {"title": "A film", "source": "YouTube", "live": false, "paused": true, "elapsed": 10.0, "duration": 60.0, "speed": 1.0}
+    },
+    {
+      "name": "a live stream has no duration",
+      "playback": {"status": "playing", "url": "https://example.org/live.m3u8", "title": "Live news", "position": 500.0, "duration": null, "paused": false, "speed": 1.0, "live": true},
+      "expect": {"title": "Live news", "source": "example.org", "live": true, "paused": false, "elapsed": null, "duration": null, "speed": 1.0}
+    },
+    {
+      "name": "no title yet: the address stands in",
+      "playback": {"status": "loading", "url": "https://www.example.org/clip.mp4", "title": null, "position": null, "duration": null, "paused": false, "speed": 1.0, "live": false},
+      "expect": {"title": "https://www.example.org/clip.mp4", "source": "example.org", "live": false, "paused": false, "elapsed": 0.0, "duration": null, "speed": 1.0}
+    },
+    {
+      "name": "speed 1.5x",
+      "playback": {"status": "playing", "url": "https://www.youtube.com/watch?v=abc", "title": "Fast", "position": 30.0, "duration": 300.0, "paused": false, "speed": 1.5, "live": false},
+      "expect": {"title": "Fast", "source": "YouTube", "live": false, "paused": false, "elapsed": 30.0, "duration": 300.0, "speed": 1.5}
+    },
+    {
+      "name": "the queue moved on: the new title shows",
+      "playback": {"status": "playing", "url": "https://vimeo.com/42", "title": "Next one", "position": 0.5, "duration": 90.0, "paused": false, "speed": 1.0, "live": false},
+      "expect": {"title": "Next one", "source": "Vimeo", "live": false, "paused": false, "elapsed": 0.5, "duration": 90.0, "speed": 1.0}
+    },
+    {
+      "name": "idle: nothing to show",
+      "playback": {"status": "idle", "url": null, "title": null, "position": null, "duration": null, "paused": false, "speed": 1.0, "live": false},
+      "expect": null
+    },
+    {
+      "name": "an error: nothing to control",
+      "playback": {"status": "error", "url": "https://www.youtube.com/watch?v=abc", "title": "Broken", "position": null, "duration": null, "paused": false, "speed": 1.0, "live": false},
+      "expect": null
+    }
+  ]
+}

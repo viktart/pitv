@@ -31,6 +31,13 @@ How Pi TV reaches your TV depends on the TV and the phone:
 - **If no brand code works:** use *Enter a code* and paste the Pronto hex code for the TV's power key (many manuals and code lists print them), or use the TV's own remote.
 - **iPhones and browsers cannot send infrared.** Without HDMI-CEC they show no TV buttons, and Settings says why.
 
+## Lock screen: what is playing and the volume
+
+While something plays on the TV, the phone's lock screen shows a card with the title, a progress bar and buttons: back 10 s, play/pause, forward 10 s, volume down and volume up. Tap the card to open the app.
+
+- **Android:** it is the playback notification. With the notification showing, the phone's volume keys change the TV's volume (also on the lock screen and with the screen off), and the phone's own volume does not move. Turn it off in Settings → Remote → *Show playback notification*.
+- **iPhone:** it is a Live Activity. The app starts it when you open it while something plays, and updates it while the app has run recently. iPhones cannot learn about a pause made with the TV's own remote until you press one of the card's buttons or open the app, so after about 5 minutes the card greys out and says so. Pressing any button makes it current again. Turn it off in Settings → Remote → *Show on lock screen*. The iPhone's volume keys cannot control the TV.
+
 ## Bluetooth speakers and headphones
 
 1. Put the speaker or headphones in pairing mode (usually a long press on its Bluetooth button).

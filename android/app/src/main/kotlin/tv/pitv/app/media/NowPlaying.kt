@@ -75,3 +75,20 @@ fun clampSeek(
     positionMs: Long,
     durationMs: Long?,
 ): Double = (positionMs.coerceAtLeast(0).let { p -> if (durationMs != null) minOf(p, durationMs) else p }) / 1000.0
+
+/** Percent per press of the phone's volume keys (and the lock screen's Volume − / + buttons) while the card is showing. */
+const val VOLUME_STEP_PERCENT = 5
+
+/**
+ * What a volume key or button means for the Pi (E10-S13): `volume step ±5`. The system's own direction values are
+ * `AudioManager.ADJUST_RAISE` (1), `ADJUST_LOWER` (-1) and `ADJUST_SAME` (0), which does nothing.
+ */
+fun volumeStepFor(direction: Int): Int? =
+    when {
+        direction > 0 -> VOLUME_STEP_PERCENT
+        direction < 0 -> -VOLUME_STEP_PERCENT
+        else -> null
+    }
+
+/** An absolute volume the system asks for (the slider on the volume panel), clamped to what the hub accepts. */
+fun clampVolume(percent: Int): Int = percent.coerceIn(0, 100)

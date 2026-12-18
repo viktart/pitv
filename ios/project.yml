@@ -22,10 +22,12 @@ targets:
   PiTV:
     type: application
     platform: iOS
-    sources: [PiTV]
+    sources: [PiTV, Shared]
     dependencies:
       - package: PiTVKit
       - target: PiTVShare
+        embed: true
+      - target: PiTVLiveActivity
         embed: true
     settings:
       base:
@@ -44,6 +46,7 @@ targets:
         NSBonjourServices: [_pitv._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSSupportsLiveActivities: true
         PiTVAppGroup: group.$(PITV_BUNDLE_PREFIX)
         PiTVKeychainGroup: $(AppIdentifierPrefix)$(PITV_BUNDLE_PREFIX).shared
         UILaunchScreen: {}
@@ -77,6 +80,33 @@ targets:
             NSExtensionActivationRule:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsText: true
+  PiTVLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources: [PiTVLiveActivity, Shared]
+    dependencies:
+      - package: PiTVKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PITV_BUNDLE_PREFIX).app.liveactivity
+        CODE_SIGN_ENTITLEMENTS: PiTVLiveActivity/PiTVLiveActivity.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: PiTVLiveActivity/Info.plist
+      properties:
+        CFBundleDisplayName: Pi TV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: Pi TV controls your TV from the lock screen.
+        NSBonjourServices: [_pitv._tcp]
+        PiTVAppGroup: group.$(PITV_BUNDLE_PREFIX)
+        PiTVKeychainGroup: $(AppIdentifierPrefix)$(PITV_BUNDLE_PREFIX).shared
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   PiTVTests:
     type: bundle.unit-test
     platform: iOS

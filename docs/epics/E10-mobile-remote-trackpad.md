@@ -212,7 +212,7 @@ Out of scope: learning codes from the TV's remote (`ConsumerIrManager` can only 
 
 ### E10-S13 — Lock-screen now playing with volume, on both phones
 
-Platform status: iOS ☐ · Android ☐
+Platform status: iOS ☑ (built; `[phone]` checks open) · Android ☑ (built; `[phone]` checks open)
 
 Requirements: FR-APP-12 (with FR-APP-09, FR-CTRL-02). Decision: ADR-016 (proposed; the spike below confirms it).
 
@@ -258,7 +258,7 @@ Requirements: FR-APP-12 (with FR-APP-09, FR-CTRL-02). Decision: ADR-016 (propose
   - `staleDate` is the earlier of the predicted end plus 30 s and **5 minutes after the last confirmed state** (one constant; the spike tunes it). Without push the card can't learn about a pause, seek or stop made elsewhere, so this caps how long it can be wrong
   - a stale card keeps its title and buttons, greys out the progress and reads "Not updated for 5 min · open Pi TV"; any button tap or opening the app makes it current again
   - `[fake]`, `[phone]`
-- [ ] **Both:** the content shown (title, source, elapsed/remaining, live, paused, stale) comes from one pure function per platform (`PiTVKit`, `:core`), tested with the same cases: playing, paused, live, no artwork, speed 1.5×, queue advancing to the next item, idle. `[fake]`
+- [x] **Both:** the content shown (title, source, elapsed/remaining, live, paused, stale) comes from one pure function per platform (`PiTVKit`, `:core`), tested with the same cases: playing, paused, live, no artwork, speed 1.5×, queue advancing to the next item, idle. `[fake]`
 - [ ] **On the devices:**
   - **Both phones:** play a YouTube video from each phone, lock it, and use all five buttons from the lock screen; the TV reacts each time.
   - **[Android]** The volume keys change the Pi's volume while locked.
@@ -468,4 +468,11 @@ _(append here)_
   - **Android:** `:core/ir` has the encoders, Pronto decoder, the code table (13+ brands, 36 sets, 6 verified), `IrPlan` (toggle bits, "Update the app" for a newer table), `IrTransmitter` with a fake, 17 unit tests with reference timings; `ConsumerIrTransmitter`, a Power tile (and Input only if the set has it), Settings → TV with setup, redo, forget and Pronto entry, cache per hub. `InfraredUiTest` (setup against a no-CEC fake hub with a fake transmitter) passes on the Gradle-managed emulator.
   - **All clients:** `TvControl.method` with one shared table `protocol/tv-control-cases.json` (Swift, Kotlin, JS). iOS and web hide the TV tiles/buttons without CEC and Settings shows the one-line reason (Playwright test on WebKit and Chromium).
   - **Open (owner, `owner-todo.md`):** the spike on the owner's phone and TV: which set works, the carrier frequencies, the real EDID ID; confirm the Power tile at 3 m with the hub stopped; then trim the table. The code table's non-verified sets are candidates until then.
+
+- **2026-12-18 · E10-S13 lock-screen now playing (built, phone checks open). See ADR-016.**
+  - **Shared content rule:** `protocol/now-playing-cases.json` (playing, paused, live, no title, 1.5x, queue advancing, idle, error) is run by `PiTVKit` (`LiveActivityContent.make`) and by the Android `toNowPlaying` (`SharedNowPlayingCasesTest`).
+  - **Android:** `MediaControlService`'s session now uses `setPlaybackToRemote` with an absolute `VolumeProvider` (0–100): the volume keys send `volume step ±5`, the volume panel's slider sends `volume set`, and every `volume` event (and the hello) updates it with `currentVolume`. Volume − and Volume + are custom actions beside the transport buttons. The existing "Show playback notification" setting is the "Show on lock screen" switch. Unit tests cover the key mapping; the keys on the lock screen and with the screen off are `[phone]`.
+  - **iOS:** new extension `PiTVLiveActivity` (`ios/project.yml`; `NSSupportsLiveActivities` in the app) with the lock-screen card (title, site · hub, progress with `ProgressView(timerInterval:)` while playing and a fixed bar while paused, end time instead of a counting timer at other speeds, LIVE badge, stale and error lines) and a Dynamic Island. The five buttons are `LiveActivityIntent`s (`ios/Shared/LiveActivity`): each sends its command through `OneShot`, reads `GET /state` and updates the card (`LiveActivityRunner` in `PiTVKit`, 5 tests: right commands, state read back, idle ends the card, unreachable hub is a message). `LiveActivityController` starts the card when the app is in the foreground with something loaded, updates it on real changes only (`needsUpdate`: not on the 1 Hz position tick), and ends it on idle; `staleDate` is the earlier of the predicted end + 30 s and 5 minutes after the last confirmed state. Settings → Remote has "Show on lock screen".
+  - **Choice:** artwork is not shown on the card yet (the story allows it through the App Group; no thumbnail download in the extension). The title and progress carry the card.
+  - **Not done, needs the owner's iPhone and Android phone:** the spike (does a `LiveActivityIntent` run while locked, how long it takes, free-provisioning App ID count: the extra extension needs its own App ID `…app.liveactivity`, which Xcode registers on the first device build with your paid account), all `[phone]` checks, and the user guide lines (added for both phones, to be confirmed).
 

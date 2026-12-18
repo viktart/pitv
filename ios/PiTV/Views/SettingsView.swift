@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("scrollSpeed") private var scrollSpeed = 1.0
     @AppStorage("naturalScroll") private var naturalScroll = true
     @AppStorage("haptics") private var haptics = true
+    @AppStorage("liveActivity") private var liveActivity = true
     @AppStorage("dpadMode") private var dpadMode = "buttons"
     @State private var devices: [PairedDevice] = []
     @State private var message: String?
@@ -26,8 +27,11 @@ struct SettingsView: View {
                 Section {
                     Picker("D-pad style", selection: $dpadMode) { Text("Buttons").tag("buttons"); Text("Touch surface").tag("swipe") }
                     Toggle("Haptic feedback", isOn: $haptics)
+                    Toggle("Show on lock screen", isOn: $liveActivity).onChange(of: liveActivity) { _, on in
+                        if on { LiveActivityController.shared.sync(model.hubState?.playback, hubName: model.current?.name ?? "Pi TV") } else { LiveActivityController.shared.end() }
+                    }
                 } header: { Text("Remote") } footer: {
-                    Text("One remote has its own D-pad / Touch / Trackpad switch at the top of the screen.")
+                    Text("One remote has its own D-pad / Touch / Trackpad switch at the top of the screen. The lock-screen card has the playback and volume buttons; it updates while the app has run recently.")
                 }
                 Section {
                     LabeledSlider(title: "Pointer speed", value: $sensitivity, range: 0.3...3, low: "Slow", high: "Fast")

@@ -140,3 +140,8 @@ Deployed to the Pi 2026-12-18 and checked there without touching your speaker: `
 - [ ] **Phones:** the Bluetooth and Sound sections in Settings → TV, audio & mirroring on the iPhone, the Android phone and the web page.
 - [ ] The HDMI output on the Pi shows volume `0.00 MUTED` in `wpctl status` right now (seen 2026-12-18 while checking Bluetooth). It may be intended; check that the TV has sound.
 
+## E10-S13 lock screen: checks for you (collected while Claude worked on without you)
+
+- [ ] **iPhone:** build with Xcode (`cd ios && xcodegen generate`, run on the phone with your paid account; Xcode will register a new App ID for the extension, `...app.liveactivity`, and add it to the App Group). Play a YouTube video from the phone, lock it: the card shows. Press all five buttons from the lock screen: the TV reacts each time and the card is right within about 2 seconds. Pause with the TV's own remote: the card goes grey within 5 minutes. Note how long a button takes while locked (the spike question), and whether the Dynamic Island view is fine.
+- [ ] **Android:** install the app, play a video, lock the phone: the card has Back 10 s, Play/Pause, Forward 10 s and two volume buttons (the custom actions may sit in the expanded view on some Android versions). The phone's volume keys change the TV's volume with the screen on the lock screen and with the screen off. Tell me which buttons show in the compact view on your phone.
+
