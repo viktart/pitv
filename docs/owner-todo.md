@@ -1,5 +1,18 @@
 # Owner TODO: things that need you
 
+## START HERE: everything that needs you, from the autonomous run of 2026-12-18
+
+Claude built and tested everything it could without you (details in each epic's *Implementation notes*). What is left needs your hands, a phone, a device, an account or a decision. Sections below, in the order I would do them:
+
+1. **Decisions** (5 minutes): "Decisions for you" near the bottom (`kill -9` restart time; whether you want Apple push at all).
+2. **Deploy once with the latest build** (the Pi is already on the latest hub): Android `./gradlew installDebug`; iPhone from Xcode (`cd ios && xcodegen generate`; a new App ID `...app.liveactivity` is registered on the first build).
+3. **Phone checks** (phones in hand, about 30 minutes): scrubbing (E10-S11 / E15-S13), infrared (E10-S12, Android only), lock-screen card (E10-S13), Bluetooth and sound screens (E16). The checklists are the four sections titled "checks for you".
+4. **A Bluetooth device in pairing mode** (E16 spike, `testing.md` §5.6) and **your TV model / which infrared code worked** (E10-S12).
+5. **The 24-hour soak** started on the Pi at 2026-12-18 14:12 (`~/soak-20261218/summary.txt` on the Pi after 14:12 on the 19th; do not run `tools/deploy.sh` before then or it counts a restart). Read it with `ssh pitv cat soak-20261218/summary.txt soak-20261218/remote-addresses.txt` (the second file is the E14-S01 outbound-network review: it should list only LAN addresses).
+6. **Things only you can approve** (Pi shutdown, sudo, Apple account): E14 uninstall + reboot test, `pitvctl self-update` (the Pi copy has no `.git`), Apple push (optional), E13 installs that need `sudo` (see its notes), the manual sign-off in `docs/testing.md` §5.
+7. **When the TV is free** (these press keys and move the pointer on the TV, so I did not run them unattended): `tools/perf/latency.py`, `pointer.py`, `home.py`, `frames.py`, `share_to_frame.py` for E14-S03 (`docs/testing.md` §4) and `tools/smoke-test.sh` with `PITV_TEST_URL=...` (it passed steps 1–3 today).
+
+
 Claude Code adds items here while working autonomously and leaves them for when you are available. Newest at the bottom of each section. Tick or delete items when done.
 
 ## Blocking device work (nothing on the Pi can be verified until these are done)

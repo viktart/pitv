@@ -131,10 +131,14 @@ struct TouchSurface: View {
     @State private var skipHide: Task<Void, Never>?
     @State private var lastTick = 0
 
+    @State private var width = 0.0
+
     var body: some View {
-        GeometryReader { geo in
-            surface(width: geo.size.width)
-        }
+        surface(width: width)
+            // Measured on the side: wrapping the surface in a GeometryReader would change how much room the layouts give it.
+            .background(GeometryReader { geo in
+                Color.clear.onAppear { width = geo.size.width }.onChange(of: geo.size.width) { _, w in width = w }
+            })
     }
 
     private func surface(width: Double) -> some View {

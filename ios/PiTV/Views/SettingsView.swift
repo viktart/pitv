@@ -230,8 +230,6 @@ struct TVAudioForm: View {
                     }.frame(minHeight: Theme.tapTarget)
                 }
             }
-            BluetoothSection()
-            SoundSection(sinks: sinks)
             Section("TV") {
                 if model.tvControl == .cec {
                     Button("TV on") { model.tv("wake") }.frame(minHeight: Theme.tapTarget)
@@ -249,6 +247,8 @@ struct TVAudioForm: View {
             } header: { Text("Mirroring") } footer: {
                 Text("On your iPhone: Control Center → Screen Mirroring → Pi TV. Apps with copy protection (Netflix and similar) show black when mirrored.")
             }
+            BluetoothSection()
+            SoundSection(sinks: sinks)
         }
         .navigationTitle("TV, audio & mirroring").navigationBarTitleDisplayMode(.inline)
         .task { sinks = await model.loadSinks() }
