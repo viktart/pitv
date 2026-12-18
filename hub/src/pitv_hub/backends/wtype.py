@@ -19,6 +19,10 @@ log = logging.getLogger("pitv.wtype")
 MAX_BYTES = 4096
 TERMINAL_HINTS = ("terminal", "foot", "alacritty", "kitty", "xterm", "konsole")
 PASTE_SETTLE_S = 0.15
+# Brave (and other Chromium apps) swallow the first key wtype sends when its character is not an ASCII letter or digit: a
+# lone space, ".", "п" or "яя" arrives as nothing, so Live typing (one character per call) lost most keys. A tap of Shift
+# first takes that loss and does nothing in any app. Found on the Pi with Brave 1.x on labwc; wtype -s/-d did not help.
+LEAD_KEY = ["-k", "Shift_L"]
 
 
 def split_runs(text: str) -> list[tuple[bool, str]]:
@@ -67,7 +71,7 @@ class WtypeBackend:
         return focused is not None and not any(h in focused.app_id.lower() for h in TERMINAL_HINTS)
 
     async def _type(self, text: str) -> None:
-        res = await self._process.run([self._wtype, "--", text], timeout=5)
+        res = await self._process.run([self._wtype, *LEAD_KEY, "--", text], timeout=5)
         if res.exit_code == 0:
             return
         log.warning("wtype failed; falling back to clipboard paste", extra={"code": res.exit_code, "out": res.output[:200]})

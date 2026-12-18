@@ -22,7 +22,7 @@ async def test_wtype_gets_argv_with_double_dash_and_exact_text() -> None:
     b, p, _ = make()
     await b.type_text("zażółć gęślą jaźń 😀")
     assert p.calls[0][0] == "run"
-    assert list(p.calls[0][1][0]) == ["wtype", "--", "zażółć gęślą jaźń 😀"]
+    assert list(p.calls[0][1][0]) == ["wtype", "-k", "Shift_L", "--", "zażółć gęślą jaźń 😀"]
 
 
 async def test_empty_text_is_noop_and_option_like_text_is_safe() -> None:
@@ -30,7 +30,7 @@ async def test_empty_text_is_noop_and_option_like_text_is_safe() -> None:
     await b.type_text("")
     assert p.calls == []
     await b.type_text("--help")
-    assert list(p.calls[0][1][0]) == ["wtype", "--", "--help"]
+    assert list(p.calls[0][1][0]) == ["wtype", "-k", "Shift_L", "--", "--help"]
 
 
 async def test_oversize_text_rejected() -> None:
@@ -42,7 +42,7 @@ async def test_oversize_text_rejected() -> None:
 
 async def test_fallback_to_clipboard_paste_when_wtype_fails(caplog: pytest.LogCaptureFixture) -> None:
     b, p, k = make()
-    p.results[("wtype", "--", "hi")] = RunResult(1, "no virtual keyboard protocol")
+    p.results[("wtype", "-k", "Shift_L", "--", "hi")] = RunResult(1, "no virtual keyboard protocol")
     with caplog.at_level("WARNING"):
         await b.type_text("hi")
     assert [c[1][0][0] for c in p.calls] == ["wtype", "wl-copy"]
@@ -130,7 +130,7 @@ async def test_emoji_are_pasted_in_a_browser_but_typed_in_a_terminal() -> None:
             assert list(p.calls[1][1][0]) == ["wl-copy", "--", "😀"]
             assert k.events == [("combo", (("KEY_LEFTCTRL", "KEY_V"),))]
         else:
-            assert names == ["wtype"] and list(p.calls[0][1][0]) == ["wtype", "--", "ja😀ń"] and k.events == []
+            assert names == ["wtype"] and list(p.calls[0][1][0]) == ["wtype", "-k", "Shift_L", "--", "ja😀ń"] and k.events == []
 
 
 async def test_a_daemonizing_program_returns_fast_and_its_child_survives(tmp_path: Path) -> None:
