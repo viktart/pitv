@@ -174,7 +174,7 @@ Everything is built and tested on the Mac with a fake Apple server; nothing is s
 
 - [ ] **E13-S05 Moonlight:** run Moonlight's official Raspberry Pi install once (their script needs a root shell, so I did not automate it), then tell me and I will check the tile launches it; the 4K60 HEVC hardware-decode check needs your PC.
 - [ ] **E13-S04 Steam Link:** run `steamlink` once in a terminal on the Pi and type your sudo password for its udev rules; then try the tile with a Steam PC.
-- [ ] **E13-S09 retro games (Could, optional):** say if you want it. I would then install `retroarch` and `libretro-*` (sudo apt) and the ES-DE arm64 AppImage on the Pi with you, test it on labwc, and only then write the opt-in installer step and tile.
+- [ ] **E13-S09 retro games (Could, optional):** the opt-in installer step is built (`PITV_ESDE_URL=... PITV_ESDE_SHA256=... pi/install.sh --only retro-games`, needs sudo and the ES-DE arm64 AppImage URL and checksum from its release page). Say if you want it: we install it on the Pi together, test it on labwc with a gamepad, record the window app_id and then add the tile from `pi/config/apps.retro-games.example.yaml`.
 - [ ] **E14-S04 uninstall and E14-S05 self-update:** the code and sandbox tests exist; running them on the real Pi means an uninstall plus a reboot (and the Pi has no `.git` for `self-update`). Tell me when you are happy for that, or do it yourself with `pi/uninstall.sh --dry-run` first.
 - [ ] **E14-S06:** the version bump and tag `v1.0.0` (the changelog is ready) and your sign-off on `docs/testing.md` §5 once the phone checks are done.
 

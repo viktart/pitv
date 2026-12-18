@@ -1,0 +1,11 @@
+# Optional tile for the retro games stack (E13-S09). Install it first: PITV_ESDE_URL=... PITV_ESDE_SHA256=... pi/install.sh --only retro-games
+# then append this entry to the `apps:` list in ~/.config/pitv/apps.yaml (the hub and launcher reload by themselves).
+# The window's app_id is not recorded yet (spike pending: `wlrctl toplevel list` while ES-DE runs), so the foreground shows "unknown" until it is.
+#
+# apps:
+#   - id: retro-games
+#     title: Retro games
+#     icon: sports_esports
+#     kind: command
+#     command: ["$HOME/.local/opt/es-de/ES-DE.AppImage"]
+#     single_instance: true

@@ -17,8 +17,11 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 
 # Ordered list of steps. Later epics append here.
 STEPS=(config packages launcher uv deno ytdlp hub uinput session units cli mpv tls display audio avahi brave mirroring streaming vacuumtube)
+# Opt-in steps: a plain run skips them; `--only <step>` runs them (E13-S09).
+OPTIN_STEPS=(retro-games)
+ALL_STEPS=("${STEPS[@]}" "${OPTIN_STEPS[@]}")
 # Steps that call sudo (so we can ask for the password once, up front).
-SUDO_STEPS=(packages launcher cli uinput display avahi brave vacuumtube)
+SUDO_STEPS=(packages launcher cli uinput display avahi brave vacuumtube retro-games)
 
 ONLY=""
 SKIP=""
@@ -26,7 +29,7 @@ DEV=0
 
 usage() {
   sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-  printf '\nSteps (in order): %s\n' "${STEPS[*]}"
+  printf '\nSteps (in order): %s\nOpt-in (only with --only): %s\n' "${STEPS[*]}" "${OPTIN_STEPS[*]}"
 }
 
 while [ $# -gt 0 ]; do
@@ -35,7 +38,7 @@ while [ $# -gt 0 ]; do
     --skip) SKIP=${2:?--skip needs a value}; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --dev) DEV=1; shift ;;
-    --list) printf '%s\n' "${STEPS[@]}"; exit 0 ;;
+    --list) printf '%s\n' "${ALL_STEPS[@]}"; exit 0 ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -52,15 +55,19 @@ validate_names() {
   [ -z "${list}" ] && return 0
   for n in ${list//,/ }; do
     ok=0
-    for s in "${STEPS[@]}"; do [ "${s}" = "${n}" ] && ok=1; done
+    for s in "${ALL_STEPS[@]}"; do [ "${s}" = "${n}" ] && ok=1; done
     [ "${ok}" = 1 ] || die "unknown step '${n}' (see --list)"
   done
 }
 validate_names "${ONLY}"
 validate_names "${SKIP}"
 
+is_optin() { local o; for o in "${OPTIN_STEPS[@]}"; do [ "$o" = "$1" ] && return 0; done; return 1; }
+
 step_selected() {
   local s=$1
+  # an opt-in step runs only when named in --only
+  if is_optin "${s}" && { [ -z "${ONLY}" ] || ! csv_has "${ONLY}" "${s}"; }; then return 1; fi
   if [ -n "${ONLY}" ] && ! csv_has "${ONLY}" "${s}"; then return 1; fi
   if [ -n "${SKIP}" ] && csv_has "${SKIP}" "${s}"; then return 1; fi
   return 0
@@ -394,6 +401,42 @@ step_vacuumtube() {
   rm -rf "${tmp}"
 }
 
+# retro-games (E13-S09, opt-in: `install.sh --only retro-games`): RetroArch and a few libretro cores from Debian, and the ES-DE
+# arm64 AppImage (the frontend; no Debian package exists). Not yet verified on the Pi (the spike needs the owner's gamepad and a Wayland
+# check), so the AppImage URL and its SHA-256 are given by you, not guessed: take them from the ES-DE release page (arm64 AppImage,
+# v3.4.1 or newer) and run
+#   PITV_ESDE_URL=https://.../ES-DE_aarch64.AppImage PITV_ESDE_SHA256=<hex> pi/install.sh --only retro-games
+# Nothing from this stack is always on; the tile (pi/config/apps.retro-games.example.yaml) starts it on demand.
+ESDE_DIR=${HOME}/.local/opt/es-de
+step_retro_games() {
+  local p opt=()
+  apt_install_if_missing retroarch libretro-core-info
+  # cores that exist in Debian Trixie (8/16-bit systems and handhelds); a PlayStation core is not packaged there
+  for p in libretro-gambatte libretro-mgba libretro-snes9x libretro-nestopia libretro-genesisplusgx libretro-bsnes-mercury-balanced; do
+    pkg_installed "${p}" && continue
+    if [ "${DRY_RUN}" = 1 ] || apt-cache show "${p}" >/dev/null 2>&1; then opt+=("${p}"); else warn "package ${p} not available in apt"; fi
+  done
+  [ "${#opt[@]}" -eq 0 ] || apt_install_if_missing "${opt[@]}"
+  if [ -x "${ESDE_DIR}/ES-DE.AppImage" ]; then return 0; fi
+  mark_changed
+  announce "install the ES-DE arm64 AppImage into ${ESDE_DIR}"
+  [ "${DRY_RUN}" = 1 ] && return 0
+  if [ -z "${PITV_ESDE_URL:-}" ] || [ -z "${PITV_ESDE_SHA256:-}" ]; then
+    warn "set PITV_ESDE_URL and PITV_ESDE_SHA256 to the ES-DE arm64 AppImage from its release page (it is checked before it is installed), then run this step again"
+    STEP_CHANGED=0
+    return 0
+  fi
+  local tmp got
+  tmp=$(mktemp -d)
+  curl -fsSL -o "${tmp}/ES-DE.AppImage" "${PITV_ESDE_URL}" || { warn "ES-DE download failed"; rm -rf "${tmp}"; return 0; }
+  if have sha256sum; then got=$(sha256sum "${tmp}/ES-DE.AppImage" | cut -d' ' -f1); else got=$(shasum -a 256 "${tmp}/ES-DE.AppImage" | cut -d' ' -f1); fi
+  if [ "${got}" != "${PITV_ESDE_SHA256}" ]; then warn "ES-DE checksum mismatch (got ${got}); not installed"; rm -rf "${tmp}"; return 0; fi
+  mkdir -p "${ESDE_DIR}"
+  mv "${tmp}/ES-DE.AppImage" "${ESDE_DIR}/ES-DE.AppImage"
+  chmod 0755 "${ESDE_DIR}/ES-DE.AppImage"
+  rm -rf "${tmp}"
+}
+
 # ------------------------------------------------------------------ main ---
 
 main() {
@@ -403,18 +446,18 @@ main() {
 
   # Ask for sudo once, up front, if any selected step needs it.
   local s t need=0
-  for s in "${STEPS[@]}"; do
+  for s in "${ALL_STEPS[@]}"; do
     step_selected "${s}" || continue
     for t in "${SUDO_STEPS[@]}"; do [ "${t}" = "${s}" ] && need=1; done
   done
   [ "${need}" = 1 ] && need_sudo
 
   local changed_steps=() unchanged_steps=()
-  for s in "${STEPS[@]}"; do
+  for s in "${ALL_STEPS[@]}"; do
     step_selected "${s}" || continue
     printf '==> %s\n' "${s}"
     STEP_CHANGED=0
-    "step_${s}"
+    "step_${s//-/_}"
     if [ "${STEP_CHANGED}" = 1 ]; then changed_steps+=("${s}"); printf '    %s: changed\n' "${s}"
     else unchanged_steps+=("${s}"); printf '    %s: already done\n' "${s}"; fi
   done

@@ -132,5 +132,15 @@ HOME="${H3}" "${PI_DIR}/uninstall.sh" </dev/null >"${SANDBOX}/un.txt" 2>&1 || { 
 HOME="${H3}" "${PI_DIR}/uninstall.sh" --purge-config </dev/null >/dev/null 2>&1
 [ ! -e "${H3}/.config/pitv" ] && ok "--purge-config deletes the config" || fail "purge-config"
 
+# ---- opt-in steps (E13-S09): a plain run skips retro-games, --only runs it ------------------------------------
+H3="${SANDBOX}/home-optin"; mkdir -p "${H3}"
+HOME="${H3}" "${PI_DIR}/install.sh" --dry-run >"${SANDBOX}/optin-default.txt" 2>&1 || fail "default dry-run exit (opt-in)"
+check "a plain run does not touch the opt-in retro-games step" bash -c "! grep -q 'retro-games' '${SANDBOX}/optin-default.txt'"
+HOME="${H3}" "${PI_DIR}/install.sh" --dry-run --only retro-games >"${SANDBOX}/optin-only.txt" 2>&1 || fail "--only retro-games dry-run exit"
+check "--only retro-games runs it and plans RetroArch" grep -q 'apt install: .*retroarch' "${SANDBOX}/optin-only.txt"
+check "--only retro-games plans the ES-DE AppImage" grep -q 'ES-DE arm64 AppImage' "${SANDBOX}/optin-only.txt"
+check "--list names the opt-in step" bash -c "'${PI_DIR}/install.sh' --list | grep -qx retro-games"
+check "--only with another step does not run it" bash -c "! HOME='${H3}' '${PI_DIR}/install.sh' --dry-run --only config | grep -q retro-games"
+
 printf '\n%d passed, %d failed\n' "${PASSES}" "${FAILS}"
 [ "${FAILS}" = 0 ]
