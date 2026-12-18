@@ -110,3 +110,16 @@ Left, and why it needs you or the Pi:
 
 - **Flex Launcher 2.2** was installed on the Pi from its GitHub .deb (`sudo apt-get install /tmp/flex-launcher.deb`); remove with `sudo apt remove flex-launcher`. The installer's `launcher` step now installs the same pinned .deb (SHA-256 checked) on a fresh Pi and keeps an existing install (2026-12-13). `sudo` on the Pi is not passwordless: it only worked earlier through a cached login from the Pi's own terminal.
 - **Steam Link first run (E13-S04):** on the Pi, run `steamlink` once in a terminal and type your sudo password when it asks to install its udev rules (the tile otherwise stops at that prompt). Then try the tile with a Steam PC on the network.
+
+## E10-S11 / E15-S13 scrubbing: checks for you (collected while Claude worked on without you)
+
+Built and tested on the Mac (hub, iOS, Android, web). Deploy first (`tools/deploy.sh`), then with a 20-minute YouTube video and a local file playing on the TV:
+
+- [ ] **iPhone and Android, Touch surface:** slide slowly: the TV shows `12:34 / 45:00 (+2:10)` with a bar and the picture follows. Lift: it continues within 1.5 s and lands within ±2 s of the time on the phone. Drag back to where you started and lift: nothing changes.
+- [ ] **Edge taps:** three quick taps on the right quarter move +30 s (the phone flashes `+30`); a tap in the middle pauses and plays.
+- [ ] **Back out of the player:** swipes are arrows again in the launcher.
+- [ ] **Feel:** no accidental scrubs from taps, fine control near the target, a full jump takes at most three drags on a 2-hour video. Tell me if the gain is too high or low (`TouchRules.gain` in the three clients and `touch-surface-cases.json`).
+- [ ] **Web (Safari and Chrome):** the same, plus no page scroll or back-swipe during a scrub.
+- [ ] **VoiceOver / TalkBack:** the surface offers increment/decrement (iOS) or "Forward/Back 10 seconds" (Android) while a video plays.
+- [ ] **Spike (Claude can run it once you OK a video on the TV):** keyframe-seek time on the Pi for a 1080p YouTube stream and a local file. If the median is over 400 ms, set `playback.scrub_preview: local` and note it in `decisions.md`.
+

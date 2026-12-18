@@ -180,6 +180,7 @@ playback:
   max_height: 1080                  # capped further by TV output height
   codec_preference: [avc1, vp9, av01]
   seek_step_s: 10
+  scrub_preview: all                # all | local | none: frames shown while scrubbing from the touch surface (E10-S11)
   default_share_mode: auto          # auto | now | queue | browser
   playlist_behavior: video_only     # video_only | whole_playlist (for watch?v=…&list=…)
   home_behavior: pause              # pause | stop | background

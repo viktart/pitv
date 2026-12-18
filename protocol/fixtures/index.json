@@ -116,6 +116,12 @@
     "cmd_playback_seek.json": {
       "kind": "ws.client.cmd"
     },
+    "cmd_playback_scrub_begin.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_playback_scrub_end.json": {
+      "kind": "ws.client.cmd"
+    },
     "cmd_playback_speed.json": {
       "kind": "ws.client.cmd"
     },

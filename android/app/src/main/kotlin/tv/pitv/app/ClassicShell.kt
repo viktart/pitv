@@ -171,12 +171,13 @@ fun ScrubBar(vm: AppModel, pb: tv.pitv.core.PlaybackState) {
     LaunchedEffect(pb) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(250) } }
     val playing = pb.status == "playing" && !pb.paused
     val shown = estimatePosition(pb.position, vm.playbackStampMs, now, pb.speed, playing, duration)
+    val followed = vm.scrubTarget.collectAsState().value?.toFloat()
     androidx.compose.material3.Slider(
-        value = scrub ?: shown.toFloat(),
+        value = scrub ?: followed ?: shown.toFloat(),
         onValueChange = { scrub = it },
         onValueChangeFinished = { scrub?.let { vm.seekTo(it.toDouble()) }; scrub = null },
         valueRange = 0f..duration.toFloat(),
     )
-    Text(formatTime(scrub?.toDouble() ?: shown) + " / " + formatTime(duration), style = MaterialTheme.typography.bodySmall)
+    Text(formatTime(scrub?.toDouble() ?: followed?.toDouble() ?: shown) + " / " + formatTime(duration), style = MaterialTheme.typography.bodySmall)
 }
 

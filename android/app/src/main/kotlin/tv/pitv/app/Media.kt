@@ -321,9 +321,10 @@ fun Scrubber(
     val now by rememberNow(250)
     var scrub by remember { mutableStateOf<Float?>(null) }
     val shown = estimatePosition(p.position, vm.playbackStampMs, now, p.speed, p.isPlaying, duration)
+    val followed = vm.scrubTarget.collectAsState().value
     Column {
         Slider(
-            value = scrub ?: shown.toFloat(),
+            value = scrub ?: followed?.toFloat() ?: shown.toFloat(),
             onValueChange = { scrub = it },
             onValueChangeFinished = {
                 scrub?.let { vm.seekTo(it.toDouble()) }
@@ -332,7 +333,7 @@ fun Scrubber(
             valueRange = 0f..duration.toFloat(),
             modifier = Modifier.testTag("scrubber"),
         )
-        val at = scrub?.toDouble() ?: shown
+        val at = scrub?.toDouble() ?: followed ?: shown
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(at), style = MaterialTheme.typography.bodySmall, color = Pt.textSecondary)
             Text("−" + formatTime(duration - at), style = MaterialTheme.typography.bodySmall, color = Pt.textSecondary)

@@ -99,4 +99,3 @@ async def test_a_pairing_lockout_clears_the_code_before_showing_the_message() ->
     if b._writer:
         b._writer.close()
     shutil.rmtree(d, ignore_errors=True)
-

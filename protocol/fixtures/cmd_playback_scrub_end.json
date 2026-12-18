@@ -1,0 +1,12 @@
+{
+  "t": "cmd",
+  "id": 25,
+  "cmd": "playback",
+  "args": {
+    "op": "scrub",
+    "value": {
+      "phase": "end",
+      "position": 884
+    }
+  }
+}

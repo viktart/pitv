@@ -77,6 +77,7 @@ class PlaybackCfg(_Strict):
     playlist_behavior: Literal["video_only", "whole_playlist"] = "video_only"
     home_behavior: Literal["stop", "background", "pause"] = "pause"  # what Home does to playing video (music always keeps playing)
     home_pause_timeout_min: int = Field(30, ge=0, le=1440)  # "pause": stop for good after this long paused (0 = never)
+    scrub_preview: Literal["all", "local", "none"] = "all"  # show the frame under the thumb while scrubbing (E10-S11 spike decides)
     sponsorblock: SponsorBlockCfg = Field(default_factory=SponsorBlockCfg)
     test_url: str = ""
 

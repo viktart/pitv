@@ -31,10 +31,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +61,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import tv.pitv.app.layout.DPadCaptions
-import tv.pitv.app.layout.SwipeKey
 
 @Composable
 fun SectionLabel(text: String) {
@@ -201,15 +204,31 @@ fun DPadControl(
     }
 }
 
-/** Siri Remote style: swipe = arrow, tap = OK. */
+/**
+ * Siri Remote style. Outside the player: swipe = arrow, tap = OK. While a seekable video plays in mpv: slide to scrub,
+ * tap the left or right quarter to skip 10 s, tap the middle for OK (E10-S11). The rules live in `TouchRules` (:core).
+ */
 @Composable
 fun TouchSurface(
     modifier: Modifier = Modifier,
-    onKey: (String) -> Unit,
+    vm: AppModel,
 ) {
     val haptics = LocalHaptics.current
     val enabled = LocalControlsEnabled.current
     val shape = RoundedCornerShape(28.dp)
+    val hub by vm.hubState.collectAsState()
+    val scrubsNow = tv.pitv.core.TouchRules.scrubs(hub?.foreground?.app, hub?.playback)
+    val target by vm.scrubTarget.collectAsState()
+    var delta by remember { mutableStateOf<Double?>(null) }
+    var skipLabel by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val skips = remember { tv.pitv.core.TouchRules.SkipAccumulator() }
+    val currentVm by rememberUpdatedState(vm)
+    LaunchedEffect(skipLabel) {
+        if (skipLabel != null) {
+            kotlinx.coroutines.delay(900)
+            skipLabel = null
+        }
+    }
     Box(
         modifier
             .clip(shape)
@@ -221,32 +240,121 @@ fun TouchSurface(
                 customActions =
                     listOf("OK" to "ok", "Up" to "up", "Down" to "down", "Left" to "left", "Right" to "right").map { (name, key) ->
                         CustomAccessibilityAction(name) {
-                            onKey(key)
+                            vm.key(key, haptic = false)
                             true
                         }
+                    } +
+                    if (scrubsNow) {
+                        listOf(
+                            CustomAccessibilityAction("Forward 10 seconds") {
+                                vm.playback("seek", 10.0)
+                                true
+                            },
+                            CustomAccessibilityAction("Back 10 seconds") {
+                                vm.playback("seek", -10.0)
+                                true
+                            },
+                        )
+                    } else {
+                        emptyList()
                     }
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                val threshold = 24.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    val m = currentVm
+                    val state = m.hubState.value
+                    val pb = state?.playback
+                    val g =
+                        tv.pitv.core.TouchRules.Gesture(
+                            startX = down.position.x.toDouble() / density,
+                            width = size.width.toDouble() / density,
+                            scrubbing = tv.pitv.core.TouchRules.scrubs(state?.foreground?.app, pb),
+                            startPosition = pb?.position ?: 0.0,
+                            duration = pb?.duration ?: 0.0,
+                        )
+                    val t0 = down.uptimeMillis
                     var total = Offset.Zero
+                    var lastTick = 0
+                    fun apply(a: tv.pitv.core.TouchRules.Action) {
+                        when (a) {
+                            is tv.pitv.core.TouchRules.Action.ScrubBegin -> {
+                                haptics.tap()
+                                delta = 0.0
+                                m.scrub("begin", a.position)
+                            }
+                            is tv.pitv.core.TouchRules.Action.ScrubMove -> {
+                                delta = a.delta
+                                m.scrub("move", a.position)
+                            }
+                            is tv.pitv.core.TouchRules.Action.ScrubEnd -> {
+                                haptics.tap()
+                                m.scrub("end", a.position)
+                            }
+                            tv.pitv.core.TouchRules.Action.ScrubCancel -> m.scrub("cancel")
+                            is tv.pitv.core.TouchRules.Action.Seek -> {
+                                haptics.tap()
+                                m.playback("seek", a.seconds)
+                                val sum = skips.add(a.seconds, System.currentTimeMillis() / 1000.0)
+                                skipLabel = tv.pitv.core.TouchRules.SkipAccumulator.label(sum) to (sum > 0)
+                            }
+                            is tv.pitv.core.TouchRules.Action.Key -> {
+                                haptics.tap()
+                                m.key(a.key, haptic = false)
+                            }
+                        }
+                    }
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        total += change.positionChange()
+                        total += change.position - down.position
                         change.consume()
-                        if (!change.pressed) break
+                        val t = (change.uptimeMillis - t0) / 1000.0
+                        if (!change.pressed) {
+                            g.end(t).forEach(::apply)
+                            break
+                        }
+                        g.update(total.x.toDouble() / density, total.y.toDouble() / density, t).forEach(::apply)
+                        if (g.isScrubbing) {
+                            val n = kotlin.math.floor(g.target / 10).toInt()
+                            if (n != lastTick) {
+                                lastTick = n
+                                haptics.tap(strong = g.target <= 0 || g.target >= (pb?.duration ?: 0.0) - 1)
+                            }
+                        }
                     }
-                    haptics.tap()
-                    onKey(SwipeKey.key(total.x / density, total.y / density, threshold / density))
+                    delta = null
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Swipe to move", style = MaterialTheme.typography.titleMedium, color = Pt.textTertiary)
-            Text("Tap to select", style = MaterialTheme.typography.bodyMedium, color = Pt.textTertiary, textAlign = TextAlign.Center)
+        val live = target
+        val d = delta
+        if (live != null && d != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    tv.pitv.core.TouchRules.clockText(live),
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("scrub-time"),
+                )
+                Text(tv.pitv.core.TouchRules.deltaText(d), style = MaterialTheme.typography.titleLarge, color = Pt.textSecondary)
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (scrubsNow) "Slide to scrub" else "Swipe to move", style = MaterialTheme.typography.titleMedium, color = Pt.textTertiary)
+                Text(
+                    if (scrubsNow) "Tap the edges to skip 10 s" else "Tap to select",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Pt.textTertiary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        skipLabel?.let { (text, right) ->
+            Box(Modifier.fillMaxSize().padding(horizontal = 28.dp), contentAlignment = if (right) Alignment.CenterEnd else Alignment.CenterStart) {
+                Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("skip-label"))
+            }
         }
     }
 }

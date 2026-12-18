@@ -39,6 +39,8 @@ final class AppModel {
     /// True once the hub has been unreachable long enough that the UI should say so (a normal connect at launch doesn't count).
     private(set) var offlineNoticeVisible = false
     var revokedNotice = false
+    /// The target of a scrub from the touch surface (E10-S11): the Now Playing scrubber follows it.
+    private(set) var scrubTarget: Double?
 
     private let tokens: TokenStore
     private let prefs: PrefsStore
@@ -247,6 +249,16 @@ final class AppModel {
         if let value { args["value"] = .number(value) }
         Task { _ = await send("playback", .object(args)) }
     }
+    /// True while the touch surface scrubs: mpv in front with a seekable video (E10-S11).
+    var touchScrubs: Bool { TouchRules.scrubs(foregroundApp: hubState?.foreground.app, playback: hubState?.playback) }
+
+    func scrub(_ phase: String, position: Double? = nil) {
+        scrubTarget = (phase == "begin" || phase == "move") ? position : nil
+        var value: [String: JSONValue] = ["phase": .string(phase)]
+        if let position { value["position"] = .number(position) }
+        Task { _ = await send("playback", .object(["op": .string("scrub"), "value": .object(value)])) }
+    }
+
     func volume(_ op: String, _ value: Int? = nil) {
         var args: [String: JSONValue] = ["op": .string(op)]
         if let value { args["value"] = .number(Double(value)) }

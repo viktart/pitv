@@ -25,6 +25,7 @@ from ..api.commands import CommandContext
 from ..backends.base import PlayerEnded, PlayerEvent, PlayerLog, PlayerOptions, PropertyChanged
 from ..formats import build_ytdl_format
 from . import url_router
+from .scrub import Scrubber
 
 if TYPE_CHECKING:
     from ..app import HubContext
@@ -97,6 +98,7 @@ class PlaybackService:
         self._resume_from: float | None = None
         self._home_paused = False  # Home paused the video: it waits behind the launcher
         self._home_timer: asyncio.Task[None] | None = None
+        self.scrubber = Scrubber(hub, self)
         hub.backends.player.subscribe(self._on_player_event)
 
     # ------------------------------------------------------------------ helpers
@@ -304,6 +306,7 @@ class PlaybackService:
             await self._handle_failure(ev)
             return
         self._save_resume()
+        self.scrubber.player_gone()
         log.info("playback ended", extra={"reason": ev.reason})
         self._reset_session()
         self._publish()
@@ -375,6 +378,11 @@ class PlaybackService:
                 await p.stop()
             return {}
         self._require_running()
+        if a.op == "scrub":
+            await self.scrubber.handle(_ctx.session, a.scrub())
+            return {}
+        if self.scrubber.active:
+            await self.scrubber.finish(cancel=False)  # any other playback command settles a scrub first
         v = a.value
         resuming = self._home_paused and a.op in ("toggle", "play")
         if a.op == "toggle":
@@ -511,4 +519,9 @@ def register(hub: HubContext, **kwargs: Any) -> PlaybackService:
     hub.commands.register("playback", m.PlaybackArgs, svc.control)
     hub.commands.register("queue", m.QueueArgs, svc.queue)
     hub.playback = svc
+
+    async def closed(session: Any) -> None:
+        await svc.scrubber.session_closed(session.id)
+
+    hub.hooks.session_closed.append(closed)
     return svc

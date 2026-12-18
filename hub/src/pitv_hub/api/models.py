@@ -441,12 +441,27 @@ class NavArgs(Msg):
     to: Literal["home", "desktop", "tv"]
 
 
-PlaybackOp = Literal["toggle", "play", "pause", "stop", "seek", "seek_to", "speed", "next", "subtitles", "audio_track"]
+PlaybackOp = Literal["toggle", "play", "pause", "stop", "seek", "seek_to", "scrub", "speed", "next", "subtitles", "audio_track"]
+ScrubPhase = Literal["begin", "move", "end", "cancel"]
+
+
+class ScrubValue(Msg):
+    """``playback`` op ``scrub``: ``position`` is the absolute target in seconds (ignored by ``cancel``)."""
+
+    phase: ScrubPhase
+    position: float | None = None
 
 
 class PlaybackArgs(Msg):
     op: PlaybackOp
-    value: float | str | None = None
+    value: float | str | dict[str, Any] | None = None
+
+    def scrub(self) -> ScrubValue:
+        """The ``scrub`` value, validated; ``invalid_args`` when it is not an object with a known phase."""
+        try:
+            return ScrubValue.model_validate(self.value)
+        except ValueError as exc:
+            raise ApiError("invalid_args", "scrub needs {phase: begin|move|end|cancel, position: seconds}") from exc
 
 
 class QueueArgs(Msg):

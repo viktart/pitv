@@ -129,6 +129,54 @@ async def test_touch_surface_swipes_move_and_a_tap_selects(web: Web) -> None:
     assert keys(web) == ["KEY_ENTER"]
 
 
+async def start_video(web: Web, duration: float = 1200.0, position: float = 300.0) -> None:
+    """A seekable video playing in mpv, in front of everything, as the hub's state says."""
+    from pitv_hub.api.auth import ADMIN_PRINCIPAL
+    from pitv_hub.api.commands import CommandContext
+
+    hub = web.live.hub
+    player = hub.backends.player
+    player.duration_s = duration  # type: ignore[attr-defined]
+    player.start_delay_s = 0.05  # type: ignore[attr-defined]
+    ctx = CommandContext(hub=hub, principal=ADMIN_PRINCIPAL, session="test")
+    await hub.commands.dispatch("play", {"url": "https://example.org/film.mp4", "mode": "now", "start": position}, ctx)
+    hub.backends.windows.open("mpv")  # type: ignore[attr-defined]
+    for _ in range(40):
+        s = hub.state.snapshot()
+        if s.foreground.app == "mpv" and s.playback.status == "playing" and s.playback.duration:
+            return
+        await asyncio.sleep(0.1)
+
+
+async def test_the_touch_surface_scrubs_a_playing_video_and_taps_skip(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.open_remote()
+    await page.tap("Touch")
+    await start_video(web)
+    await settle(0.6)  # the page has the new playback and foreground
+    cx, cy = await pad_centre(web, ".touch-surface")
+    player = hub.backends.player
+    player.calls.clear()  # type: ignore[attr-defined]
+    await page.drag((cx - 60, cy), (cx + 60, cy), steps=16)
+    await settle(0.8)
+    seeks = [a for n, a in player.calls if n == "command" and a and a[0] == "seek"]  # type: ignore[attr-defined]
+    assert seeks, "no seek reached the player"
+    assert seeks[-1][2] == "absolute+exact" and seeks[-1][1] > 300, f"scrub did not land forward: {seeks[-1]}"
+    assert "KEY_RIGHT" not in keys(web), "a scrub must not be a stand-in for the Right key"
+    # a tap on the right edge skips 10 s, a tap in the middle is OK
+    x0, _y0, w, _h = await page.eval(
+        "(() => { const r = document.querySelector('.touch-surface').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()"
+    )
+    player.calls.clear()  # type: ignore[attr-defined]
+    await page.tap_at(x0 + w * 0.9, cy)
+    await settle(0.5)
+    assert [a for n, a in player.calls if n == "command" and a and a[0] == "seek"][-1][1:] == (10.0, "relative")  # type: ignore[attr-defined]
+    web.live.hub.backends.input.events.clear()
+    await page.tap_at(cx, cy)
+    await settle(0.4)
+    assert keys(web) == ["KEY_ENTER"]
+
+
 # ---------------------------------------------------------------------------------------------------------- trackpad
 
 

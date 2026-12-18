@@ -115,6 +115,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The target of a scrub from the touch surface (E10-S11): the scrubbers follow it. */
+    val scrubTarget = MutableStateFlow<Double?>(null)
+
+    /** True while the touch surface scrubs: mpv in front with a seekable video. */
+    val touchScrubs: Boolean
+        get() = tv.pitv.core.TouchRules.scrubs(hubState.value?.foreground?.app, hubState.value?.playback)
+
+    fun scrub(
+        phase: String,
+        position: Double? = null,
+    ) {
+        scrubTarget.value = if (phase == "begin" || phase == "move") position else null
+        cmd(
+            "playback",
+            buildJsonObject {
+                put("op", "scrub")
+                put(
+                    "value",
+                    buildJsonObject {
+                        put("phase", phase)
+                        if (position != null) put("position", position)
+                    },
+                )
+            },
+        )
+    }
+
     fun seekTo(seconds: Double) {
         cmd("playback", buildJsonObject { put("op", "seek_to"); put("value", seconds) })
     }

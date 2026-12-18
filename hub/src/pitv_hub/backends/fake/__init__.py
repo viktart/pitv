@@ -128,7 +128,7 @@ class FakePlayer(Recorder):
             self._speed = float(args[1])
             self._prop("speed", self._speed)
         elif name == "seek":
-            target = float(args[0]) if len(args) > 1 and args[1] == "absolute" else self._pos + float(args[0])
+            target = float(args[0]) if len(args) > 1 and str(args[1]).startswith("absolute") else self._pos + float(args[0])
             self._pos = min(max(0.0, target), self._item_duration() or target)
             self._prop("time-pos", self._pos)
         elif name == "loadfile":

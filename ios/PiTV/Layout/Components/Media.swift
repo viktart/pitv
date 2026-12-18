@@ -186,7 +186,7 @@ struct PlayerPanel: View {
     @ViewBuilder private func scrubber(_ pb: PlaybackState) -> some View {
         if let duration = pb.duration, !pb.live {
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                let shown = scrub ?? model.displayPosition(at: ctx.date) ?? 0
+                let shown = scrub ?? model.scrubTarget ?? model.displayPosition(at: ctx.date) ?? 0
                 VStack(spacing: 2) {
                     Slider(value: Binding(get: { shown }, set: { scrub = $0 }), in: 0...max(duration, 1)) { editing in
                         if !editing, let v = scrub { model.playback("seek_to", v); scrub = nil }

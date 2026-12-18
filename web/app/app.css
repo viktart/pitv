@@ -440,8 +440,44 @@ label {
   -webkit-touch-callout: none;
 }
 
+.touch-surface {
+  position: relative;
+}
+
 .touch-surface p {
   margin: 0;
+}
+
+.scrub-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.scrub-readout strong {
+  font-size: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.scrub-readout span {
+  color: var(--dim, #9aa0a6);
+  font-size: 1.25rem;
+}
+
+.skip-label {
+  position: absolute;
+  top: 50%;
+  left: 1.5rem;
+  transform: translateY(-50%);
+  font-size: 2rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.skip-label.right {
+  left: auto;
+  right: 1.5rem;
 }
 
 .transport {

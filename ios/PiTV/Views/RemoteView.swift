@@ -143,7 +143,7 @@ struct NowPlayingCard: View {
                 }
                 if let duration = pb.duration, !pb.live {
                     TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                        let shown = scrub ?? Interpolation.position(reported: pb.position, stamp: model.playbackStamp, now: ctx.date, speed: pb.speed, playing: pb.status == "playing" && !pb.paused, duration: duration)
+                        let shown = scrub ?? model.scrubTarget ?? Interpolation.position(reported: pb.position, stamp: model.playbackStamp, now: ctx.date, speed: pb.speed, playing: pb.status == "playing" && !pb.paused, duration: duration)
                         VStack {
                             Slider(value: Binding(get: { shown }, set: { scrub = $0 }), in: 0...max(duration, 1)) { editing in
                                 if !editing, let v = scrub { model.playback("seek_to", v); scrub = nil }

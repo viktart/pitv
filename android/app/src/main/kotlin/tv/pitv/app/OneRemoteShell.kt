@@ -85,7 +85,7 @@ fun DpadArea(
     val mode by vm.ui.dpadMode.collectAsState()
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (swipeCapable && mode == "swipe") {
-            TouchSurface(Modifier.fillMaxSize()) { vm.key(it, haptic = false) }
+            TouchSurface(Modifier.fillMaxSize(), vm)
         } else {
             val side = minOf(maxSize, maxWidth, maxHeight).coerceAtLeast(160.dp)
             DPadControl(side, captions) { vm.key(it, haptic = false) }
@@ -133,7 +133,7 @@ fun OneRemoteShell(vm: AppModel) {
             }
             val surfaceModifier = Modifier.weight(1f).fillMaxWidth()
             when (surface) {
-                "touch" -> TouchSurface(surfaceModifier) { vm.key(it, haptic = false) }
+                "touch" -> TouchSurface(surfaceModifier, vm)
                 "trackpad" -> TrackpadSurface(vm, surfaceModifier)
                 else -> BoxWithConstraints(surfaceModifier, contentAlignment = Alignment.Center) {
                     DPadControl(minOf(300.dp, maxWidth, maxHeight).coerceAtLeast(160.dp), captions) { vm.key(it, haptic = false) }

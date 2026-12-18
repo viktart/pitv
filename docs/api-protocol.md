@@ -306,7 +306,7 @@ Rate limits per connection:
 | `text` | `{"text": "zażółć gęślą jaźń"}` (≤4096 bytes) | `{}` |
 | `nav` | `{"to": "home" \| "desktop" \| "tv"}` | `{"foreground": "…"}` |
 | `play` | Same as `POST /api/v1/play` body | Same as its response |
-| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "speed" \| "next" \| "subtitles" \| "audio_track", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `speed`: 0.25–3.0 | `{}` |
+| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "subtitles" \| "audio_track", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0 | `{}` |
 | `queue` | `{"op": "list" \| "remove" \| "clear" \| "move", "item_id": "…", "index": 2}` | `{"queue": [Item]}` |
 | `volume` | `{"op": "set" \| "step" \| "mute" \| "unmute" \| "toggle_mute", "value": 50}`. `step` value ± percent, default 5 | `{"level", "muted"}` |
 | `audio_output` | `{"op": "list" \| "set", "sink_id": "…"}` | `{"sinks": [{"id", "name", "default"}]}` |
@@ -320,6 +320,13 @@ Rate limits per connection:
 | `mirror` | `{"op": "android_start", "host": "192.168.1.23", "port": 40111}` / `{"op": "android_stop"}` | `state.mirroring` |
 | `system` | `{"op": "status"}` | `SystemStatus` |
 | `system` | `{"op": "reboot" \| "shutdown" \| "restart_hub", "confirm": true}` | `{}` |
+
+**`playback` op `scrub`** (E10-S11, optional: `api` is not bumped). `value` is `{"phase": "begin" | "move" | "end" | "cancel", "position": <absolute seconds>}`. It lets the touch surface move through a video like the Apple TV remote:
+
+- `begin` needs a loaded, seekable video (not `live`, `duration` known), otherwise `invalid_args`. The hub remembers the position and paused state, pauses, and shows an OSD line such as `12:34 / 45:00  (+2:10)` with a bar. A `begin` from another client takes over.
+- `move` sets the target (clamped to 0 … duration − 1 s) and updates the OSD. The hub previews the frame with a keyframe seek, with at most one seek in flight and only the latest target sent next (`playback.scrub_preview` can restrict this to local files or turn it off). Clients send at most 30 `move`/s.
+- `end` seeks exactly to `position` (or the last `move`) and restores the paused state. `cancel` seeks back to where the scrub began.
+- A scrub that gets nothing for 3 s, or whose connection closes, ends by itself as `end` at the last target. Any other `playback` command settles a running scrub first. A `move` with no scrub running answers `invalid_args`.
 
 `SystemStatus`:
 

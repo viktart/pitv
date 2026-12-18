@@ -118,39 +118,142 @@ struct DPadControl: View {
     }
 }
 
-/// Siri Remote style: swipe = arrow, tap = OK.
+/// Siri Remote style. Outside the player: swipe = arrow, tap = OK. While a seekable video plays in mpv: slide to scrub,
+/// tap the left or right quarter to skip 10 s, tap the middle for OK (E10-S11).
 struct TouchSurface: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var gesture: TouchRules.Gesture?
+    @State private var touchStart: Date?
+    @State private var scrubDelta: Double?
+    @State private var skips = TouchRules.SkipAccumulator()
+    @State private var skipLabel: (text: String, right: Bool)?
+    @State private var skipHide: Task<Void, Never>?
+    @State private var lastTick = 0
 
     var body: some View {
+        GeometryReader { geo in
+            surface(width: geo.size.width)
+        }
+    }
+
+    private func surface(width: Double) -> some View {
         RoundedRectangle(cornerRadius: 28).fill(Theme.surface)
             .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Theme.border, lineWidth: 1))
-            .overlay {
-                ZStack {
-                    VStack { Image(systemName: "chevron.up"); Spacer(); Image(systemName: "chevron.down") }.padding(14)
-                    HStack { Image(systemName: "chevron.left"); Spacer(); Image(systemName: "chevron.right") }.padding(14)
-                    VStack(spacing: 6) {
-                        Text("Swipe to move").font(.headline)
-                        Text("Tap to select").font(.subheadline).foregroundStyle(Theme.textSecondary)
-                    }
-                }
-                .foregroundStyle(Theme.textTertiary)
-                .allowsHitTesting(false)
-            }
+            .overlay { hints }
+            .overlay { feedback }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
-                Haptics.tap(.light)
-                model.key(SwipeKey.key(dx: v.translation.width, dy: v.translation.height))
-            })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in change(v, width: width) }
+                .onEnded { v in finish(v) })
             .accessibilityElement()
             .accessibilityLabel("Touch surface")
             .accessibilityIdentifier("touch-surface")
             .accessibilityAddTraits(.isButton)
+            .accessibilityAdjustableAction { direction in
+                guard model.touchScrubs else { return }
+                model.playback("seek", direction == .increment ? TouchRules.seekStep : -TouchRules.seekStep)
+            }
             .accessibilityAction(named: "OK") { model.key("ok") }
             .accessibilityAction(named: "Up") { model.key("up") }
             .accessibilityAction(named: "Down") { model.key("down") }
             .accessibilityAction(named: "Left") { model.key("left") }
             .accessibilityAction(named: "Right") { model.key("right") }
+    }
+
+    private var hints: some View {
+        ZStack {
+            VStack { Image(systemName: "chevron.up"); Spacer(); Image(systemName: "chevron.down") }.padding(14)
+            HStack { Image(systemName: "chevron.left"); Spacer(); Image(systemName: "chevron.right") }.padding(14)
+            VStack(spacing: 6) {
+                Text(model.touchScrubs ? "Slide to scrub" : "Swipe to move").font(.headline)
+                Text(model.touchScrubs ? "Tap the edges to skip 10 s" : "Tap to select").font(.subheadline).foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .foregroundStyle(Theme.textTertiary)
+        .allowsHitTesting(false)
+        .opacity(scrubDelta == nil ? 1 : 0.15)
+    }
+
+    @ViewBuilder private var feedback: some View {
+        if let target = model.scrubTarget, let delta = scrubDelta {
+            VStack(spacing: 4) {
+                Text(TouchRules.clockText(target)).font(.system(size: 56, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(TouchRules.deltaText(delta)).font(.title3).foregroundStyle(Theme.textSecondary).monospacedDigit()
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        if let skip = skipLabel {
+            HStack {
+                if skip.right { Spacer() }
+                Text(skip.text).font(.system(size: 34, weight: .semibold, design: .rounded)).padding(.horizontal, 28)
+                if !skip.right { Spacer() }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func change(_ v: DragGesture.Value, width: Double) {
+        let now = Date()
+        if gesture == nil {
+            touchStart = now
+            let scrubbing = model.touchScrubs
+            let p = model.hubState?.playback
+            // The coordinates are physical: left stays "back" in right-to-left layouts, as on the Siri Remote.
+            gesture = TouchRules.Gesture(startX: v.startLocation.x, width: width, scrubbing: scrubbing,
+                                            position: p?.position ?? 0, duration: p?.duration ?? 0)
+        }
+        let t = now.timeIntervalSince(touchStart ?? now)
+        guard var g = gesture else { return }
+        let actions = g.update(tx: v.translation.width, ty: v.translation.height, t: t)
+        gesture = g
+        for a in actions { apply(a, gesture: g) }
+        if g.isScrubbing { tick(g.target) }
+    }
+
+    private func finish(_ v: DragGesture.Value) {
+        guard var g = gesture else { return }
+        let t = Date().timeIntervalSince(touchStart ?? Date())
+        _ = g.update(tx: v.translation.width, ty: v.translation.height, t: t)
+        let actions = g.end(t: t)
+        for a in actions { apply(a, gesture: g) }
+        gesture = nil; touchStart = nil; scrubDelta = nil; lastTick = 0
+    }
+
+    private func apply(_ a: TouchRules.Action, gesture g: TouchRules.Gesture) {
+        switch a {
+        case .scrubBegin(let p): Haptics.tap(.light); model.scrub("begin", position: p); scrubDelta = 0
+        case .scrubMove(let p, let d): model.scrub("move", position: p); scrubDelta = d
+        case .scrubEnd(let p): Haptics.tap(.light); model.scrub("end", position: p)
+        case .scrubCancel: model.scrub("cancel")
+        case .seek(let s):
+            Haptics.tap(.light)
+            model.playback("seek", s)
+            flashSkip(s)
+        case .key(let k): Haptics.tap(.light); model.key(k)
+        }
+    }
+
+    /// A light tick every 10 s crossed, a stronger one at the start or end of the video.
+    private func tick(_ target: Double) {
+        let n = Int((target / 10).rounded(.down))
+        if n != lastTick {
+            lastTick = n
+            let d = model.hubState?.playback.duration ?? 0
+            Haptics.tap(target <= 0 || target >= d - 1 ? .heavy : .light)
+        }
+    }
+
+    private func flashSkip(_ seconds: Double) {
+        let total = skips.add(seconds, at: Date().timeIntervalSinceReferenceDate)
+        skipLabel = (TouchRules.SkipAccumulator.label(total), total > 0)
+        skipHide?.cancel()
+        skipHide = Task {
+            try? await Task.sleep(for: .seconds(0.9))
+            if !Task.isCancelled { skipLabel = nil }
+        }
     }
 }
 

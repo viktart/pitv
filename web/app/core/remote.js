@@ -53,6 +53,12 @@ export function createRemote({ client, playback, onError = () => {} }) {
     seek: (seconds) => run('playback', { op: 'seek', value: seconds }),
     /** @param {number} seconds absolute position */
     seekTo: (seconds) => run('playback', { op: 'seek_to', value: seconds }),
+    /**
+     * One step of a scrub from the touch surface (E15-S13): begin, move (at most 30/s), end or cancel.
+     * @param {'begin' | 'move' | 'end' | 'cancel'} phase @param {number} [position] absolute seconds
+     */
+    scrub: (phase, position) =>
+      run('playback', { op: 'scrub', value: position === undefined ? { phase } : { phase, position } }),
     /** @param {number} factor */
     speed: (factor) => run('playback', { op: 'speed', value: factor }),
     stop: () => run('playback', { op: 'stop' }),

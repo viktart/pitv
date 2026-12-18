@@ -5,6 +5,7 @@
 import { browserTimers } from '../core/client.js';
 import { hasMedia, isPlaying } from '../core/remote.js';
 import { SwipeMachine } from '../core/swipe.js';
+import { clockText, deltaText, scrubs, SkipAccumulator, TouchGesture } from '../core/touch.js';
 import { h } from './dom.js';
 import { bindPress } from './press.js';
 import { icon } from './svg.js';
@@ -56,8 +57,12 @@ function createDPad({ remote, haptics }) {
   );
 }
 
-/** @param {{ remote: ReturnType<typeof import('../core/remote.js').createRemote>, haptics: { tap: () => void }, timers: import('../core/client.js').Timers }} options */
-function createTouchSurface({ remote, haptics, timers }) {
+/**
+ * Siri-Remote style. Outside the player: swipe = arrow, tap = OK (`SwipeMachine`). While a seekable video plays in mpv:
+ * slide to scrub, tap the left or right quarter to skip 10 s, tap the middle for OK (`TouchGesture`, E15-S13).
+ * @param {{ remote: ReturnType<typeof import('../core/remote.js').createRemote>, haptics: { tap: (ms?: number) => void }, timers: import('../core/client.js').Timers, store: { subscribe: (fn: (s: import('../core/store.js').AppState) => void) => () => void } }} options
+ */
+function createTouchSurface({ remote, haptics, timers, store }) {
   const machine = new SwipeMachine({
     onKey: (key) => {
       haptics.tap();
@@ -65,6 +70,12 @@ function createTouchSurface({ remote, haptics, timers }) {
     },
     timers,
   });
+  /** @type {import('../core/store.js').AppState | null} */
+  let latest = null;
+  store.subscribe((s) => latest = s);
+  const hint = h('p', { class: 'dim' }, 'Swipe to move · tap to select');
+  const readout = h('div', { class: 'scrub-readout', 'aria-hidden': 'true', hidden: true });
+  const skipLabel = h('div', { class: 'skip-label', 'aria-hidden': 'true', hidden: true });
   const surface = h(
     'div',
     {
@@ -73,19 +84,119 @@ function createTouchSurface({ remote, haptics, timers }) {
       tabindex: 0,
       'aria-label': 'Touch surface: swipe for arrows, tap for OK',
     },
-    h('p', { class: 'dim' }, 'Swipe to move · tap to select'),
+    hint,
+    readout,
+    skipLabel,
   );
+  /** @type {TouchGesture | null} */
+  let gesture = null;
+  let startedAt = 0;
+  let startX = 0;
+  let startY = 0;
+  let lastTick = 0;
+  /** @type {any} */
+  let skipTimer = null;
+  const skips = new SkipAccumulator();
+
+  /** @param {import('../core/touch.js').TouchAction} a */
+  function apply(a) {
+    switch (a.type) {
+      case 'scrubBegin':
+        haptics.tap();
+        void remote.scrub('begin', a.position);
+        break;
+      case 'scrubMove':
+        void remote.scrub('move', a.position);
+        readout.hidden = false;
+        readout.replaceChildren(
+          h('strong', {}, clockText(a.position)),
+          h('span', {}, deltaText(a.delta)),
+        );
+        hint.hidden = true;
+        break;
+      case 'scrubEnd':
+        haptics.tap();
+        void remote.scrub('end', a.position);
+        break;
+      case 'scrubCancel':
+        void remote.scrub('cancel');
+        break;
+      case 'seek': {
+        haptics.tap();
+        void remote.seek(a.seconds);
+        const total = skips.add(a.seconds, timers.now() / 1000);
+        skipLabel.hidden = false;
+        skipLabel.textContent = SkipAccumulator.label(total);
+        skipLabel.classList.toggle('right', total > 0);
+        if (skipTimer !== null) timers.clearTimeout(skipTimer);
+        skipTimer = timers.setTimeout(() => {
+          skipLabel.hidden = true;
+          skipTimer = null;
+        }, 900);
+        break;
+      }
+      case 'key':
+        haptics.tap();
+        void remote.key(a.key);
+        break;
+    }
+  }
+
+  function finishScrubUi() {
+    readout.hidden = true;
+    hint.hidden = false;
+    lastTick = 0;
+  }
+
   surface.addEventListener('pointerdown', (event) => {
     try {
       surface.setPointerCapture(event.pointerId);
     } catch {
       // fine without capture
     }
-    machine.down(event.clientX, event.clientY);
+    const playback = latest?.playback ?? null;
+    if (scrubs(latest?.foreground?.app, playback)) {
+      startedAt = timers.now();
+      startX = event.clientX;
+      startY = event.clientY;
+      gesture = new TouchGesture({
+        startX: event.clientX - surface.getBoundingClientRect().left,
+        width: surface.getBoundingClientRect().width,
+        scrubbing: true,
+        position: playback?.position ?? 0,
+        duration: playback?.duration ?? 0,
+      });
+    } else {
+      gesture = null;
+      machine.down(event.clientX, event.clientY);
+    }
   });
-  surface.addEventListener('pointermove', (event) => machine.move(event.clientX, event.clientY));
-  surface.addEventListener('pointerup', () => machine.up());
-  surface.addEventListener('pointercancel', () => machine.cancel());
+  surface.addEventListener('pointermove', (event) => {
+    if (!gesture) return machine.move(event.clientX, event.clientY);
+    const t = (timers.now() - startedAt) / 1000;
+    for (const a of gesture.update(event.clientX - startX, event.clientY - startY, t)) apply(a);
+    if (gesture.isScrubbing) {
+      const n = Math.floor(gesture.target / 10);
+      if (n !== lastTick) {
+        lastTick = n;
+        haptics.tap(gesture.target <= 0 ? 25 : 10);
+      }
+    }
+  });
+  surface.addEventListener('pointerup', (event) => {
+    if (!gesture) return machine.up();
+    const t = (timers.now() - startedAt) / 1000;
+    gesture.update(event.clientX - startX, event.clientY - startY, t);
+    for (const a of gesture.end(t)) apply(a);
+    gesture = null;
+    finishScrubUi();
+  });
+  surface.addEventListener('pointercancel', () => {
+    if (gesture?.isScrubbing) void remote.scrub('cancel');
+    gesture = null;
+    machine.cancel();
+    finishScrubUi();
+  });
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
   return surface;
 }
@@ -135,7 +246,7 @@ export function mountRemote({ shell, store, remote, client, wakeLock, prefs, hap
 
   // --- control surface: D-pad buttons or touch
   const dpad = createDPad({ remote, haptics });
-  const touch = createTouchSurface({ remote, haptics, timers });
+  const touch = createTouchSurface({ remote, haptics, timers, store });
   const trackpad = createTrackpad({ client, prefs, haptics, timers });
   /** @type {Array<['dpad' | 'touch' | 'trackpad', string]>} */
   const modes = [
