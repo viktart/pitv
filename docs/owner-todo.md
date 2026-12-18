@@ -170,3 +170,11 @@ Everything is built and tested on the Mac with a fake Apple server; nothing is s
 - [ ] The six device checks in E10-S14 (card appears within 5 s with the app force-quit; pause from the TV remote within 3 s; queue advances; stop; `push disable` leaves E10-S13 behaviour and no files; internet unplugged). Tell me what the card does on the first start, in particular whether Apple accepts the push-to-start without a banner (see the epic note about `alert`).
 - [x] (decided 2026-12-18: not now, stays off) If you decide you do not want push at all: say so and I will leave it as is (it is off by default and adds only two dependencies that load when it is on).
 
+## E13 and E14 leftovers that only you can do (collected while Claude worked on without you)
+
+- [ ] **E13-S05 Moonlight:** run Moonlight's official Raspberry Pi install once (their script needs a root shell, so I did not automate it), then tell me and I will check the tile launches it; the 4K60 HEVC hardware-decode check needs your PC.
+- [ ] **E13-S04 Steam Link:** run `steamlink` once in a terminal on the Pi and type your sudo password for its udev rules; then try the tile with a Steam PC.
+- [ ] **E13-S09 retro games (Could, optional):** say if you want it. I would then install `retroarch` and `libretro-*` (sudo apt) and the ES-DE arm64 AppImage on the Pi with you, test it on labwc, and only then write the opt-in installer step and tile.
+- [ ] **E14-S04 uninstall and E14-S05 self-update:** the code and sandbox tests exist; running them on the real Pi means an uninstall plus a reboot (and the Pi has no `.git` for `self-update`). Tell me when you are happy for that, or do it yourself with `pi/uninstall.sh --dry-run` first.
+- [ ] **E14-S06:** the version bump and tag `v1.0.0` (the changelog is ready) and your sign-off on `docs/testing.md` §5 once the phone checks are done.
+
