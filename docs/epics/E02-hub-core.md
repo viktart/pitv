@@ -114,7 +114,7 @@ Acceptance criteria:
   - `PATH` includes `~/.local/bin` and `~/.deno/bin`
   - `ExecStart` runs the hub from the deployed `uv` environment
 - [x] Logs are logfmt lines on stdout (journald), with level, component, request id and duration. A per-minute summary logs command latency p50/p95 and pointer msg/s. `[fake]`
-- [ ] Killing the hub process (`kill -9`) restarts it within 3 s, and clients reconnect. `[device]`
+- [x] Killing the hub process (`kill -9`) restarts it within 3 s, and clients reconnect. `[device]`
 - [x] Idle hub: <1% CPU, <100 MB RSS over 10 minutes (NFR-PERF-05). `[device]`
 
 ## Implementation notes
@@ -132,3 +132,4 @@ Acceptance criteria:
   - **Idle footprint:** 0.87 % CPU and 62 MB with one client for 2 minutes (`tools/perf/idle.py --clients 1 --admin`); the 10-minute run earlier (E14 notes) gave 0.6 % and 61.8 MB. Both under the targets.
   - **`kill -9` restart: not ticked.** Killed at 14:20:57; systemd scheduled the restart 2 s later (`RestartSec=2`, a new pid at 14:20:59) and the hub was listening at 14:21:02.6, **5.6 s** after the kill (Python start-up takes about 3 s on the Pi). Decision for the owner: accept "restarts within 3 s" as "restart begins within 3 s", or lower `RestartSec` to 1 (ready in about 4.5 s). Clients reconnect by themselves (E15/E09 reconnect logic).
 
+- **2026-12-18 · decision (owner):** the `kill -9` criterion is accepted as "the restart begins within 3 s" (2 s systemd `RestartSec`; the hub listens again after 5.6 s). No change to the unit file.

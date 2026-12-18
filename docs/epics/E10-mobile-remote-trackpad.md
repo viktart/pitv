@@ -482,3 +482,4 @@ _(append here)_
   - **Unknown to confirm on a device:** Apple's push-to-start payload may require an `alert`; the hub sends a small one ("Pi TV" / the title) with the start event only (never with updates), which shows once as a banner. If your iPhone shows it and you would rather not, tell me: it is a one-line change but without it Apple may refuse the start.
   - **Not done (needs your paid account, the iPhone and the Pi):** the six device checks, `pitvctl push test`, and the README steps. They are in `owner-todo.md`.
 
+- **2026-12-18 · decision (owner):** Apple push (E10-S14) stays off for now. It remains built and off by default; the device checks wait until the owner wants it.

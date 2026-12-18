@@ -4,7 +4,7 @@
 
 Claude built and tested everything it could without you (details in each epic's *Implementation notes*). What is left needs your hands, a phone, a device, an account or a decision. Sections below, in the order I would do them:
 
-1. **Decisions** (5 minutes): "Decisions for you" near the bottom (`kill -9` restart time; whether you want Apple push at all).
+1. ~~**Decisions**~~ done 2026-12-18: `kill -9` restart time accepted as is; Apple push stays off for now.
 2. **Deploy once with the latest build** (the Pi is already on the latest hub): Android `./gradlew installDebug`; iPhone from Xcode (`cd ios && xcodegen generate`; a new App ID `...app.liveactivity` is registered on the first build).
 3. **Phone checks** (phones in hand, about 30 minutes): scrubbing (E10-S11 / E15-S13), infrared (E10-S12, Android only), lock-screen card (E10-S13), Bluetooth and sound screens (E16). The checklists are the four sections titled "checks for you".
 4. **A Bluetooth device in pairing mode** (E16 spike, `testing.md` §5.6) and **your TV model / which infrared code worked** (E10-S12).
@@ -160,7 +160,7 @@ Deployed to the Pi 2026-12-18 and checked there without touching your speaker: `
 
 ## Decisions for you (collected while Claude worked on without you)
 
-- [ ] **E02-S09 `kill -9` restart time:** the hub is listening 5.6 s after it is killed (2 s systemd `RestartSec` + about 3 s Python start-up). The criterion says "within 3 s". Accept it as is, or should I set `RestartSec=1` (about 4.5 s)? Making Python start faster means lazy imports; not worth it unless you want it.
+- [x] (decided 2026-12-18: accept as is) **E02-S09 `kill -9` restart time:** the hub is listening 5.6 s after it is killed (2 s systemd `RestartSec` + about 3 s Python start-up). The criterion says "within 3 s". Accept it as is, or should I set `RestartSec=1` (about 4.5 s)? Making Python start faster means lazy imports; not worth it unless you want it.
 
 ## E10-S14 Apple push (optional, only if you want it; collected while Claude worked on without you)
 
@@ -168,5 +168,5 @@ Everything is built and tested on the Mac with a fake Apple server; nothing is s
 
 - [ ] Follow README → "Optional: live iPhone lock-screen updates (Apple push)": create the APNs key, set `PITV_PUSH = YES` in `ios/Config/Signing.xcconfig`, rebuild the app, run `pitvctl push enable ...` on the Pi (I will not do this one for you: it puts your key on the Pi), open the app once, then `ssh pitv pitvctl push test`.
 - [ ] The six device checks in E10-S14 (card appears within 5 s with the app force-quit; pause from the TV remote within 3 s; queue advances; stop; `push disable` leaves E10-S13 behaviour and no files; internet unplugged). Tell me what the card does on the first start, in particular whether Apple accepts the push-to-start without a banner (see the epic note about `alert`).
-- [ ] If you decide you do not want push at all: say so and I will leave it as is (it is off by default and adds only two dependencies that load when it is on).
+- [x] (decided 2026-12-18: not now, stays off) If you decide you do not want push at all: say so and I will leave it as is (it is off by default and adds only two dependencies that load when it is on).
 
