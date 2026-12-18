@@ -75,9 +75,11 @@ struct TVTilesView: View {
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
-            tile(TileSpec(icon: "power", title: "TV", detail: tvDetail, active: tvOn, id: "tile-tv")) { model.tv(tvOn ? "standby" : "wake") }
-            tile(TileSpec(icon: "rectangle.on.rectangle", title: "Input", detail: inputDetail, active: false, id: "tile-input")) {
-                model.tv("activate_input")
+            if model.tvControl == .cec {
+                tile(TileSpec(icon: "power", title: "TV", detail: tvDetail, active: tvOn, id: "tile-tv")) { model.tv(tvOn ? "standby" : "wake") }
+                tile(TileSpec(icon: "rectangle.on.rectangle", title: "Input", detail: inputDetail, active: false, id: "tile-input")) {
+                    model.tv("activate_input")
+                }
             }
             outputTile
             tile(TileSpec(icon: "airplayvideo", title: "AirPlay", detail: airplayDetail, active: airplay?.enabled == true, id: "tile-airplay")) {

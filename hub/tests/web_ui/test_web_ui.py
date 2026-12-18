@@ -177,6 +177,26 @@ async def test_the_touch_surface_scrubs_a_playing_video_and_taps_skip(web: Web) 
     assert keys(web) == ["KEY_ENTER"]
 
 
+async def test_a_tv_without_cec_shows_no_tv_buttons_and_says_why(web: Web) -> None:
+    """FR-CTRL-10: a browser has no infrared, so with no HDMI-CEC the TV buttons are gone, not greyed out."""
+    page, hub = web.page, web.live.hub
+    hub.backends.cec._available = False  # type: ignore[attr-defined]
+    await hub.audio_service.refresh_tv()  # type: ignore[union-attr]
+    await web.open_remote()
+    await page.tap("TV & audio")
+    await page.wait_text("TV control isn't available")
+    visible = await page.eval("[...document.querySelectorAll('[data-tv]')].filter((b) => !b.hidden && b.offsetParent !== null).length")
+    assert visible == 0
+
+
+async def test_a_tv_with_cec_keeps_its_buttons(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    await page.tap("TV & audio")
+    await page.wait_for_control("Turn on")
+    assert "TV control isn't available" not in await page.eval("document.body.innerText")
+
+
 # ---------------------------------------------------------------------------------------------------------- trackpad
 
 

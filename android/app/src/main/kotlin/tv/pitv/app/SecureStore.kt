@@ -92,6 +92,16 @@ class SecureStore(context: Context) {
         get() = prefs.getString("shareMode", null)
         set(v) { prefs.edit().apply { if (v == null) remove("shareMode") else putString("shareMode", v) }.apply() }
 
+    /** The infrared code set for a hub (a `TvIrSet` as JSON), cached so the Power tile works while the hub is offline. */
+    fun irSet(hubId: String): String? = prefs.getString("ir.$hubId", null)
+
+    fun setIrSet(
+        hubId: String,
+        json: String?,
+    ) {
+        prefs.edit().apply { if (json == null) remove("ir.$hubId") else putString("ir.$hubId", json) }.apply()
+    }
+
     var haptics: Boolean
         get() = prefs.getBoolean("haptics", true)
         set(v) { prefs.edit().putBoolean("haptics", v).apply() }

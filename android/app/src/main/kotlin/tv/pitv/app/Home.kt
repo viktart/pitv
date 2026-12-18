@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tv.pitv.core.TvControl
 import tv.pitv.core.QuickAction
 
 /** Three or two tiles per row, last row padded so every tile has the same width. */
@@ -139,10 +140,12 @@ fun TvTiles(vm: AppModel) {
     val tv = state?.tv
     val airplay = state?.mirroring?.airplay
     val tvOn = tv?.power == "on"
+    val method = vm.tvMethod(tv)
+    val irSet = vm.irSet(tv)
     val tvDetail =
         when {
+            method == TvControl.Method.INFRARED -> "Infrared"
             tv == null -> "Unknown"
-            !tv.cecAvailable -> "No HDMI-CEC"
             tvOn -> "On"
             else -> "Standby"
         }
@@ -156,11 +159,31 @@ fun TvTiles(vm: AppModel) {
     val outputName = sinks.firstOrNull { it.isDefault }?.name ?: state?.volume?.sink?.name ?: "HDMI"
     var outputOpen by remember { mutableStateOf(false) }
     val rows =
+        (
+            when (method) {
+                TvControl.Method.CEC ->
+                    listOf(
+                        Tile("tile-tv", Icons.Filled.PowerSettingsNew, "TV", tvDetail, tvOn) { vm.tv(if (tvOn) "standby" else "wake") },
+                        Tile("tile-input", Icons.Filled.SettingsInputHdmi, "Input", if (tv?.activeSource == true) "Pi TV is active" else "Switch TV to Pi", false) {
+                            vm.tv("activate_input")
+                        },
+                    )
+                // Infrared is one-way: no on/off state, one Power tile, and Input only when the code set has a key for it.
+                TvControl.Method.INFRARED ->
+                    listOfNotNull(
+                        Tile("tile-tv", Icons.Filled.PowerSettingsNew, "TV", tvDetail, false) { vm.notice.value = vm.sendIr("power") },
+                        if (vm.irHasInput(irSet)) {
+                            Tile("tile-input", Icons.Filled.SettingsInputHdmi, "Input", "Infrared", false) { vm.notice.value = vm.sendIr("input") }
+                        } else {
+                            null
+                        },
+                    )
+                else -> emptyList()
+            } +
         listOf(
-            Tile("tile-tv", Icons.Filled.PowerSettingsNew, "TV", tvDetail, tvOn) { vm.tv(if (tvOn) "standby" else "wake") },
-            Tile("tile-input", Icons.Filled.SettingsInputHdmi, "Input", if (tv?.activeSource == true) "Pi TV is active" else "Switch TV to Pi", false) { vm.tv("activate_input") },
             Tile("tile-output", Icons.Filled.Speaker, "Output", outputName, false, menu = { OutputMenu(vm, sinks, outputOpen, { outputOpen = false }) { sinks = it } }) { outputOpen = true },
             Tile("tile-airplay", Icons.Filled.Cast, "AirPlay", airplayDetail, airplay?.enabled == true) { vm.setAirPlay(!(airplay?.enabled ?: false)) },
+        )
         )
     TileGrid(rows, 2) { TvTile(it) }
 }

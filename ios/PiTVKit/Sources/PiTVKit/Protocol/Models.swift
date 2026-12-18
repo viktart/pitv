@@ -221,11 +221,21 @@ public struct VolumeState: Codable, Equatable, Sendable {
     public var sink: SinkRef?
 }
 
+public struct TvIrSet: Codable, Equatable, Sendable {
+    public var setId: String?
+    public var tableVersion: Int?
+    public var pronto: [String: String]?
+    enum CodingKeys: String, CodingKey { case setId = "set_id", tableVersion = "table_version", pronto }
+}
+
 public struct TvState: Codable, Equatable, Sendable {
     public var power: String
     public var activeSource: Bool
     public var cecAvailable: Bool
-    enum CodingKeys: String, CodingKey { case power, activeSource = "active_source", cecAvailable = "cec_available" }
+    public var brand: String?
+    public var model: String?
+    public var ir: TvIrSet?
+    enum CodingKeys: String, CodingKey { case power, activeSource = "active_source", cecAvailable = "cec_available", brand, model, ir }
 }
 
 public struct MirroringState: Codable, Equatable, Sendable {

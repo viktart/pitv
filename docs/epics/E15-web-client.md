@@ -272,7 +272,7 @@ Acceptance criteria:
   - **TV and audio:** output picker, TV on/standby/input, AirPlay toggle
   - **System:** status, Restart hub / Reboot / Shut down with confirmation, about
   - `[fake]`
-- [ ] TV controls follow FR-CTRL-10 (E10-S12): a browser has no infrared, so when `cec_available` is false the TV on/standby/input buttons are hidden instead of greyed out, and Settings → TV and audio shows the one-line reason. `[fake]`
+- [x] TV controls follow FR-CTRL-10 (E10-S12): a browser has no infrared, so when `cec_available` is false the TV on/standby/input buttons are hidden instead of greyed out, and Settings → TV and audio shows the one-line reason. `[fake]`
 - [x] Preferences live in `localStorage` and never hold secrets. If the browser clears them (Safari may after 7 days without a visit), the defaults apply and the session cookie is unaffected. `[fake]`
 
 ### E15-S09 — Send a link from the browser

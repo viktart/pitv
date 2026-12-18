@@ -243,6 +243,15 @@ class SystemBackend(Protocol):
         ...
 
 
+# ------------------------------------------------------------------ display
+
+
+class DisplayBackend(Protocol):
+    async def edid(self) -> bytes | None:
+        """The raw EDID of the connected HDMI display, or ``None`` when nothing readable is connected."""
+        ...
+
+
 class BackendUnavailableError(RuntimeError):
     """A backend that is not implemented yet / not usable on this machine was called."""
 
@@ -259,5 +268,6 @@ class Backends:
     overlay: OverlayBackend
     mirror: MirrorBackend
     system: SystemBackend
+    display: DisplayBackend
     fake: bool = False
     extras: dict[str, Any] = field(default_factory=dict)

@@ -1,0 +1,8 @@
+{
+  "t": "cmd",
+  "id": 32,
+  "cmd": "tv",
+  "args": {
+    "op": "ir_clear"
+  }
+}

@@ -593,6 +593,18 @@ class FakeMirror(Recorder):
 # ------------------------------------------------------------------ system
 
 
+class FakeDisplay(Recorder):
+    """A TV whose EDID the test sets; ``None`` (the default) is a display that reports nothing."""
+
+    def __init__(self, edid: bytes | None = None) -> None:
+        super().__init__()
+        self.data = edid
+
+    async def edid(self) -> bytes | None:
+        self._rec("edid")
+        return self.data
+
+
 class FakeSystem(Recorder):
     def __init__(self) -> None:
         super().__init__()

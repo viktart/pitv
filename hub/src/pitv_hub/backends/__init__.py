@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from .base import Backends
@@ -15,6 +16,7 @@ def build_backends(fake: bool) -> Backends:
         from .fake import (
             FakeAudio,
             FakeCec,
+            FakeDisplay,
             FakeInput,
             FakeMirror,
             FakeOverlay,
@@ -25,20 +27,33 @@ def build_backends(fake: bool) -> Backends:
             FakeWindows,
         )
 
+        no_cec = os.environ.get("PITV_FAKE_TV") == "no-cec"  # a TV like the owner's: no HDMI-CEC, a Philips EDID (E10-S12 tests)
+        display = FakeDisplay(_philips_edid() if no_cec else None)
         return Backends(
             player=FakePlayer(),
             input=FakeInput(),
             text=FakeText(),
             windows=FakeWindows(),
             audio=FakeAudio(),
-            cec=FakeCec(),
+            cec=FakeCec(available=not no_cec),
             process=FakeProcess(),
             overlay=FakeOverlay(),
             mirror=FakeMirror(),
             system=FakeSystem(),
+            display=display,
             fake=True,
         )
     return _build_real()
+
+
+def _philips_edid() -> bytes:
+    """A 128-byte EDID for a made-up Philips TV: manufacturer PHL, monitor name 'PHILIPS TV'."""
+    block = bytearray(128)
+    block[:8] = bytes([0, 255, 255, 255, 255, 255, 255, 0])
+    word = (16 << 10) | (8 << 5) | 12  # P H L
+    block[8], block[9] = word >> 8, word & 255
+    block[72:90] = bytes([0, 0, 0, 0xFC, 0]) + b"PHILIPS TV\n".ljust(13)
+    return bytes(block)
 
 
 def _build_real() -> Backends:
@@ -61,6 +76,7 @@ def _build_real() -> Backends:
         log.warning("uinput unavailable: %s", exc)
         input_backend = na("input")
     from .cec import CecCtlBackend
+    from .display import SysfsDisplay
     from .mirror import SystemdAdbMirror
     from .overlay import OverlaySocketBackend
     from .system import SystemctlSystem
@@ -81,5 +97,6 @@ def _build_real() -> Backends:
         overlay=OverlaySocketBackend(paths.runtime_dir() / "overlay.sock"),
         mirror=SystemdAdbMirror(process),
         system=SystemctlSystem(process),
+        display=SysfsDisplay(),
         fake=False,
     )

@@ -2,8 +2,14 @@
   "t": "evt",
   "evt": "tv",
   "data": {
-    "power": "standby",
+    "power": "unknown",
     "active_source": false,
-    "cec_available": true
+    "cec_available": false,
+    "brand": "PHL",
+    "model": "PHILIPS 55PUS",
+    "ir": {
+      "set_id": "philips-rc5",
+      "table_version": 1
+    }
   }
 }

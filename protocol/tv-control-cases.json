@@ -1,0 +1,18 @@
+{
+  "_comment": "Shared test table for how a client controls the TV (E10-S12, FR-CTRL-10). Swift (PiTVKit), Kotlin (:core) and the web client run these; keep them identical. cec: tv.cec_available (null = state not known yet); emitter: this phone has an infrared emitter; ir: the hub's saved code set, or the one this phone cached.",
+  "methods": [
+    {"name": "CEC answers: use it, whatever the phone has", "cec": true, "emitter": false, "ir": false, "method": "cec"},
+    {"name": "CEC answers and the phone has infrared: CEC wins", "cec": true, "emitter": true, "ir": true, "method": "cec"},
+    {"name": "no CEC, an infrared phone and a code set", "cec": false, "emitter": true, "ir": true, "method": "infrared"},
+    {"name": "no CEC, an infrared phone, no code set yet", "cec": false, "emitter": true, "ir": false, "method": "setup"},
+    {"name": "no CEC and no emitter (iPhone, browser, Android without infrared)", "cec": false, "emitter": false, "ir": false, "method": "none"},
+    {"name": "no CEC and no emitter, even with a code set on the hub", "cec": false, "emitter": false, "ir": true, "method": "none"},
+    {"name": "state not known yet, but this phone cached a code set: Power still works offline", "cec": null, "emitter": true, "ir": true, "method": "infrared"},
+    {"name": "state not known yet, nothing cached", "cec": null, "emitter": true, "ir": false, "method": "none"},
+    {"name": "state not known yet on a phone without infrared", "cec": null, "emitter": false, "ir": false, "method": "none"}
+  ],
+  "reasons": {
+    "none": "TV control isn't available: the TV doesn't answer HDMI-CEC and this phone has no infrared.",
+    "setup": "Set up infrared control"
+  }
+}

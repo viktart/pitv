@@ -26,7 +26,8 @@ export const CLOSE_SLOW_CLIENT = 4429;
  */
 /** @typedef {{ level: number, muted: boolean, sink: { id: string, name: string } | null }} Volume */
 /** @typedef {{ app: string, app_id: string | null }} Foreground */
-/** @typedef {{ power: string, active_source: boolean, cec_available: boolean }} Tv */
+/** @typedef {{ set_id: string | null, table_version: number | null, pronto: Record<string, string> | null }} TvIr */
+/** @typedef {{ power: string, active_source: boolean, cec_available: boolean, brand: string | null, model: string | null, ir: TvIr | null }} Tv */
 /**
  * @typedef {object} Mirroring
  * @property {{ enabled: boolean, active: boolean, client: string | null }} airplay
@@ -133,7 +134,21 @@ export function parseForeground(v) {
 /** @param {unknown} v @returns {Tv} */
 export function parseTv(v) {
   const o = obj(v);
-  return { power: str(o.power, 'unknown'), active_source: bool(o.active_source), cec_available: bool(o.cec_available) };
+  const ir = isObject(o.ir) ? o.ir : null;
+  return {
+    power: str(o.power, 'unknown'),
+    active_source: bool(o.active_source),
+    cec_available: bool(o.cec_available),
+    brand: strOrNull(o.brand),
+    model: strOrNull(o.model),
+    ir: ir
+      ? {
+        set_id: strOrNull(ir.set_id),
+        table_version: typeof ir.table_version === 'number' ? ir.table_version : null,
+        pronto: isObject(ir.pronto) ? /** @type {Record<string, string>} */ (ir.pronto) : null,
+      }
+      : null,
+  };
 }
 
 /** @param {unknown} v @returns {Mirroring} */

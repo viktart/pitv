@@ -68,6 +68,9 @@
     "evt_tv.json": {
       "kind": "ws.evt"
     },
+    "evt_tv_cec.json": {
+      "kind": "ws.evt"
+    },
     "evt_mirroring.json": {
       "kind": "ws.evt"
     },
@@ -141,6 +144,15 @@
       "kind": "ws.client.cmd"
     },
     "cmd_tv_wake.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_tv_ir_set.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_tv_ir_set_pronto.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_tv_ir_clear.json": {
       "kind": "ws.client.cmd"
     },
     "cmd_mirror_android_pair.json": {

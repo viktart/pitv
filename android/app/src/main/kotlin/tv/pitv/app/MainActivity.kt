@@ -132,7 +132,9 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_TEST_LAYOUT)?.let(RemoteLayout::parse)?.let { LayoutStore.shared(this).useForThisLaunch(it) }
         // Fresh: start unpaired, so the test walks discovery and pairing itself.
         if (fresh || host == null || token == null) return
-        ViewModelProvider(this)[AppModel::class.java].useTestHub(host, intent.getIntExtra(EXTRA_TEST_PORT, 8765), token)
+        val model = ViewModelProvider(this)[AppModel::class.java]
+        if (intent.getBooleanExtra(EXTRA_TEST_IR, false)) model.irTransmitter = TestIr.transmitter
+        model.useTestHub(host, intent.getIntExtra(EXTRA_TEST_PORT, 8765), token)
     }
 
     companion object {
@@ -142,6 +144,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TEST_TOKEN = "uitest_token"
         const val EXTRA_TEST_LAYOUT = "uitest_layout"
         const val EXTRA_TEST_FRESH = "uitest_fresh"
+        const val EXTRA_TEST_IR = "uitest_ir"
     }
 }
 

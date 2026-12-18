@@ -1,6 +1,7 @@
 // @ts-check
 // The "TV & audio" sheet: HDMI-CEC power and input, the audio output, and the AirPlay receiver (FR-CTRL-03, -04, FR-MIRROR-02).
 
+import { TV_UNAVAILABLE, tvControlMethod } from '../core/tv-control.js';
 import { h } from './dom.js';
 
 /** @param {string} power */
@@ -21,7 +22,7 @@ export function createTvSheet({ remote, store }) {
       const note = h(
         'p',
         { class: 'dim', hidden: true },
-        'No HDMI-CEC connection found: the TV cannot be switched from here.',
+        TV_UNAVAILABLE,
       );
       /** @param {string} label @param {'wake' | 'standby' | 'activate_input'} op */
       const tvButton = (label, op) =>
@@ -70,9 +71,10 @@ export function createTvSheet({ remote, store }) {
       const off = store.subscribe((state) => {
         const tv = state.tv;
         power.textContent = `Power: ${powerText(tv?.power ?? 'unknown')}`;
-        const cec = tv?.cec_available ?? false;
-        note.hidden = cec;
-        for (const b of buttons) b.disabled = !cec;
+        const cec =
+          tvControlMethod({ cecAvailable: tv?.cec_available ?? null, hasEmitter: false, hasIrSet: false }) === 'cec';
+        note.hidden = cec || tv === null || tv === undefined;
+        for (const b of buttons) b.hidden = !cec; // a button that cannot work is not shown (FR-CTRL-10)
         airplay.checked = state.mirroring?.airplay.enabled ?? false;
       });
       void remote.audioOutputs().then(showSinks);

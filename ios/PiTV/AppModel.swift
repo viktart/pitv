@@ -249,6 +249,11 @@ final class AppModel {
         if let value { args["value"] = .number(value) }
         Task { _ = await send("playback", .object(args)) }
     }
+    /// How this phone reaches the TV (FR-CTRL-10). iPhones have no infrared, so it is HDMI-CEC or nothing.
+    var tvControl: TvControl.Method {
+        TvControl.method(cecAvailable: hubState?.tv.cecAvailable, hasEmitter: false, hasIrSet: false)
+    }
+
     /// True while the touch surface scrubs: mpv in front with a seekable video (E10-S11).
     var touchScrubs: Bool { TouchRules.scrubs(foregroundApp: hubState?.foreground.app, playback: hubState?.playback) }
 

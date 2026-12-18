@@ -237,7 +237,7 @@ First message after the upgrade:
    "playback": {"status": "idle", "item": null, "position": null, "duration": null,
                 "paused": false, "speed": 1.0, "live": false, "queue": []},
    "volume": {"level": 45, "muted": false, "sink": {"id": "52", "name": "HDMI"}},
-   "tv": {"power": "on", "active_source": true, "cec_available": true},
+   "tv": {"power": "on", "active_source": true, "cec_available": true, "brand": "PHL", "model": "PHILIPS 55PUS", "ir": null},
    "mirroring": {"airplay": {"enabled": true, "active": false, "client": null},
                  "android": {"active": false, "device": null}},
    "apps_version": 3, "actions_version": 1
@@ -314,7 +314,7 @@ Rate limits per connection:
 | `close_app` | `{"app": "netflix"}` | `{}` |
 | `action` | `{"id": "update-ytdlp", "confirm": true}` | `{"run_id": "r_…"}` |
 | `action_cancel` | `{"run_id": "r_…"}` | `{}` |
-| `tv` | `{"op": "wake" \| "standby" \| "activate_input" \| "status"}` | `state.tv` |
+| `tv` | `{"op": "wake" \| "standby" \| "activate_input" \| "status" \| "ir_set" \| "ir_clear", …}`. `ir_set` takes `{"set_id": "philips-rc5", "table_version": 1}` or `{"pronto": {"power": "0000 006D …", "input": "…"}}` (see below) | `state.tv` |
 | `mirror` | `{"op": "airplay_enable" \| "airplay_disable" \| "status"}` | `state.mirroring` |
 | `mirror` | `{"op": "android_pair", "host": "192.168.1.23", "port": 37123, "code": "123456"}` | `{"paired": true}` |
 | `mirror` | `{"op": "android_start", "host": "192.168.1.23", "port": 40111}` / `{"op": "android_stop"}` | `state.mirroring` |
@@ -327,6 +327,10 @@ Rate limits per connection:
 - `move` sets the target (clamped to 0 … duration − 1 s) and updates the OSD. The hub previews the frame with a keyframe seek, with at most one seek in flight and only the latest target sent next (`playback.scrub_preview` can restrict this to local files or turn it off). Clients send at most 30 `move`/s.
 - `end` seeks exactly to `position` (or the last `move`) and restores the paused state. `cancel` seeks back to where the scrub began.
 - A scrub that gets nothing for 3 s, or whose connection closes, ends by itself as `end` at the last target. Any other `playback` command settles a running scrub first. A `move` with no scrub running answers `invalid_args`.
+
+**`state.tv` fields** (E10-S12): `power`, `active_source`, `cec_available`, and, optional (`null` when unknown), `brand` (the 3-letter EDID manufacturer ID of the connected display, such as `PHL`, `SAM`, `GSM` for LG, `SNY`; read from `/sys/class/drm`, with or without CEC), `model` (the EDID monitor name) and `ir` (`null`, or the infrared code set the owner picked on a phone: `{"set_id", "table_version"}` for a set bundled with the Android app, or `{"pronto": {"power": …, "power_on": …, "power_off": …, "input": …}}`). The hub refreshes `state.tv` at start-up and every 30 s while a client is connected.
+
+`tv` op `ir_set` stores the choice in the hub's state directory (`tv-ir.json`, not a user config file) so every Android phone with an infrared emitter paired to this hub uses it. It validates the shape: `set_id` is 1–64 characters of `A-Za-z0-9_.-` with a `table_version` ≥ 1, or `pronto` has `power` (or both `power_on` and `power_off`) plus optionally `input`, each a Pronto hex string of at most 1 KB. Otherwise `invalid_args`. `ir_clear` removes it. Neither needs HDMI-CEC; the CEC ops still answer `unavailable` without it. The hub never sends infrared itself: only an Android phone can (ADR-018).
 
 `SystemStatus`:
 

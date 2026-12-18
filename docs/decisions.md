@@ -426,3 +426,19 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 - A new secret, the APNs key, lives on the Pi (0600, never logged).
 - The hub gains an HTTP/2 client and an ES256 signer as dependencies.
 - E14-S01's outbound-traffic review must list the two Apple hosts as allowed only while push is on.
+
+## ADR-018 — TV power by infrared: only from an Android phone, choice stored on the hub, hand-written code table
+
+**Status.** Accepted 2026-12-18 (built autonomously; the spike on the owner's phone and TV is still open, see E10-S12).
+
+**Context.** The owner's TV has no HDMI-CEC, so the hub's `tv` commands cannot work. Many Android phones have an infrared emitter (`ConsumerIrManager`, no permission prompt); iPhones and browsers cannot send infrared. An emitter on the Pi was declined by the owner (2026-12-13).
+
+**Decision.**
+- **The phone sends, the hub remembers.** The code set chosen in setup is saved on the hub (`tv` op `ir_set`, file `tv-ir.json` in the state directory) and reported in `state.tv.ir`, so every Android phone with an emitter paired to that hub works without setup. Each phone caches it (SharedPreferences, per hub) so Power works while the hub is offline. `ir_clear` forgets it for all phones.
+- **The hub only reads the TV's identity:** the EDID manufacturer ID and monitor name from `/sys/class/drm` (`state.tv.brand`, `model`), with or without CEC. It never transmits.
+- **Method per phone** (`TvControl.method`, one shared table `protocol/tv-control-cases.json`): CEC if the hub reports it; else infrared if this phone has an emitter and a code set; else setup (emitter, no set); else nothing, and the app hides the TV tiles and Settings says why in one line.
+- **Code table is hand-written in `:core` (`IrCodeTable`, version 1), not copied from a third-party database.** No licence question, no network. Protocol encoders (NEC/NECx, Samsung32, RC5, RC6, SIRC 12/15/20, Kaseikyo, Sharp) follow the public protocol descriptions; the five sets marked `verified` (Philips RC5/RC6, Samsung32, LG NEC, Sony SIRC12, Panasonic Kaseikyo) match widely published codes (for example Samsung `E0E040BF`, Panasonic `40040100BCBD`, LG `20DF10EF`). The other brands (Hisense, TCL, Xiaomi, Vizio, Hitachi, JVC, Skyworth, Sanyo, Insignia, Grundig, Westinghouse, Sceptre, Toshiba, Sharp) are **candidates** that setup tries in turn; the user confirms by watching the TV, and a Pronto hex code covers anything else. Changing the meaning of a set bumps `IrCodeTable.VERSION`; a phone that meets a newer version says "Update the app" instead of sending a wrong code.
+- **`state.tv` is now filled at start-up** and refreshed every 30 s while a client is connected. Before this it kept its defaults until a `tv` command ran (found while building this story).
+
+**Consequences.** iOS and web only hide the TV controls when CEC is missing. The owner's phone and TV still have to confirm which set works (and the EDID ID), after which the table can be trimmed.
+

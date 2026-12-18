@@ -22,6 +22,15 @@
 - **Apps and Actions:** tiles launch apps; quick actions (restart a browser, update yt-dlp, …) are defined in `~/.config/pitv/actions.yaml`.
 - **Mirroring:** iPhone: Control Center → Screen Mirroring → *Pi TV*. Android: Mirror this phone in the app (needs Android 11+ and Wireless debugging). *(unverified)*
 
+## Turning the TV on and off
+
+How Pi TV reaches your TV depends on the TV and the phone:
+
+- **TV with HDMI-CEC** (most TVs; some call it Anynet+, Bravia Sync, Simplink): the TV tile and the Input tile work from every phone and browser.
+- **TV without HDMI-CEC, Android phone with an infrared emitter** (many Xiaomi, Redmi, POCO, Honor and Huawei phones): open Settings → TV, audio & mirroring → *Set up infrared control*. The app starts on your TV's brand (the Pi reads it from the TV), you point the phone at the TV and tap *Send power*, and answer whether the TV reacted. If not, it tries the next code. The choice is saved on the Pi, so your other Android phones with an emitter work without setting up again. The TV tile then reads *Infrared* and sends Power (infrared is one-way, so it cannot show whether the TV is on).
+- **If no brand code works:** use *Enter a code* and paste the Pronto hex code for the TV's power key (many manuals and code lists print them), or use the TV's own remote.
+- **iPhones and browsers cannot send infrared.** Without HDMI-CEC they show no TV buttons, and Settings says why.
+
 ## Using Pi TV from a phone browser (no app)
 
 The hub also serves a remote that runs in any phone browser, for a guest, a phone without the app, or a quick try. It is a smaller twin of the app: D-pad, touch and trackpad surfaces, keyboard, playback, volume, Apps, Actions, TV & audio, Settings and *Send a link*. It never replaces an app feature. *(unverified on phones)*

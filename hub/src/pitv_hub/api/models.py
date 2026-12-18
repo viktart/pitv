@@ -223,10 +223,21 @@ class VolumeState(Msg):
     sink: SinkRef | None = None
 
 
+class TvIrSet(Msg):
+    """The infrared code set chosen for this TV (E10-S12): a bundled set by id, or the owner's Pronto codes."""
+
+    set_id: str | None = None
+    table_version: int | None = None
+    pronto: dict[str, str] | None = None
+
+
 class TvState(Msg):
     power: Literal["on", "standby", "transition", "unknown"] = "unknown"
     active_source: bool = False
     cec_available: bool = False
+    brand: str | None = None  # the EDID manufacturer ID (PHL, SAM, GSM, SNY, ...)
+    model: str | None = None  # the EDID monitor name
+    ir: TvIrSet | None = None
 
 
 class AirplayState(Msg):
@@ -494,7 +505,10 @@ class ActionCancelArgs(Msg):
 
 
 class TvArgs(Msg):
-    op: Literal["wake", "standby", "activate_input", "status"]
+    op: Literal["wake", "standby", "activate_input", "status", "ir_set", "ir_clear"]
+    set_id: str | None = None
+    table_version: int | None = None
+    pronto: dict[str, str] | None = None
 
 
 class MirrorArgs(Msg):

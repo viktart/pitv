@@ -210,10 +210,20 @@ data class SinkRef(val id: String, val name: String)
 data class VolumeState(val level: Int, val muted: Boolean, val sink: SinkRef? = null)
 
 @Serializable
+data class TvIrSet(
+    @SerialName("set_id") val setId: String? = null,
+    @SerialName("table_version") val tableVersion: Int? = null,
+    val pronto: Map<String, String>? = null,
+)
+
+@Serializable
 data class TvState(
     val power: String,
     @SerialName("active_source") val activeSource: Boolean,
     @SerialName("cec_available") val cecAvailable: Boolean,
+    val brand: String? = null,
+    val model: String? = null,
+    val ir: TvIrSet? = null,
 )
 
 @Serializable

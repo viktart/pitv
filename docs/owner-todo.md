@@ -123,3 +123,12 @@ Built and tested on the Mac (hub, iOS, Android, web). Deploy first (`tools/deplo
 - [ ] **VoiceOver / TalkBack:** the surface offers increment/decrement (iOS) or "Forward/Back 10 seconds" (Android) while a video plays.
 - [ ] **Spike (Claude can run it once you OK a video on the TV):** keyframe-seek time on the Pi for a 1080p YouTube stream and a local file. If the median is over 400 ms, set `playback.scrub_preview: local` and note it in `decisions.md`.
 
+## E10-S12 infrared: checks for you (collected while Claude worked on without you)
+
+Built and tested on the Mac and the emulator. The app (Android, `./gradlew installDebug`) and the Pi (`tools/deploy.sh`) need the latest build.
+
+- [ ] **Spike on your Android phone and TV:** Settings → TV, audio & mirroring → *Set up infrared control*. The TV should be identified as Philips (EDID `PHL`; `ssh pitv pitvctl status --json` shows `tv.brand` and `tv.model`). Tell me which code number turned the TV off (it says "Code n of N"), and I will mark that set verified and trim the table. If none works, tell me the TV model and I will add its code or you can paste a Pronto code.
+- [ ] **Power tile at 3 m:** the TV tile sends Power from the couch, and still works with the hub stopped (`ssh pitv sudo systemctl stop pitv-hub` needs your OK, or just switch the phone to airplane mode plus Wi-Fi off and on).
+- [ ] **iPhone and browser:** the TV tiles are gone and Settings says why.
+- [ ] Log of `getCarrierFrequencies()` is not recorded by the app; if the TV ignores 38 kHz codes, tell me and I will add a small diagnostics line.
+

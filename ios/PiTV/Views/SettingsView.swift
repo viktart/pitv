@@ -222,9 +222,13 @@ struct TVAudioForm: View {
                 }
             }
             Section("TV") {
-                Button("TV on") { model.tv("wake") }.frame(minHeight: Theme.tapTarget)
-                Button("TV standby") { model.tv("standby") }.frame(minHeight: Theme.tapTarget)
-                Button("Switch TV to Pi") { model.tv("activate_input") }.frame(minHeight: Theme.tapTarget)
+                if model.tvControl == .cec {
+                    Button("TV on") { model.tv("wake") }.frame(minHeight: Theme.tapTarget)
+                    Button("TV standby") { model.tv("standby") }.frame(minHeight: Theme.tapTarget)
+                    Button("Switch TV to Pi") { model.tv("activate_input") }.frame(minHeight: Theme.tapTarget)
+                } else if model.hubState != nil {
+                    Text(TvControl.unavailableReason).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("tv-unavailable")
+                }
             }
             Section {
                 Toggle("AirPlay receiver", isOn: Binding(get: { model.hubState?.mirroring.airplay.enabled ?? false }, set: { model.setAirPlay($0) }))

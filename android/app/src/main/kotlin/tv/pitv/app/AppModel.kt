@@ -37,10 +37,19 @@ import tv.pitv.core.HubClientException
 import tv.pitv.core.HubEvent
 import tv.pitv.core.HubHttp
 import tv.pitv.core.HubState
+import tv.pitv.core.TvControl
+import tv.pitv.core.TvIrSet
+import tv.pitv.core.TvState
+import tv.pitv.core.ir.IrCodeSet
+import tv.pitv.core.ir.IrCodeTable
+import tv.pitv.core.ir.IrPlan
+import tv.pitv.core.ir.IrTransmitter
+import tv.pitv.core.ir.send
 import tv.pitv.core.MouseButton
 import tv.pitv.core.OkHttpTransport
 import tv.pitv.core.MissingTokenException
 import tv.pitv.core.PairConfirmRequest
+import tv.pitv.core.PitvJson
 import tv.pitv.core.PairStartRequest
 import tv.pitv.core.PlayMode
 import tv.pitv.core.PlayRequest
@@ -296,6 +305,71 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         cmd("tv", buildJsonObject { put("op", op) })
     }
 
+    // ---- TV by infrared (E10-S12): the choice lives on the hub; each phone caches it so Power works offline
+
+    /** The phone's infrared emitter; replaced by a fake in tests. */
+    var irTransmitter: IrTransmitter = ConsumerIrTransmitter(app)
+
+    private var irPlanFor: Pair<TvIrSet, IrPlan>? = null
+
+    private fun cachedIr(): TvIrSet? =
+        hub.value?.id?.let { id -> store.irSet(id)?.let { runCatching { PitvJson.decodeFromString(TvIrSet.serializer(), it) }.getOrNull() } }
+
+    private fun cacheIr(ir: TvIrSet?) {
+        val id = hub.value?.id ?: return
+        store.setIrSet(id, ir?.let { PitvJson.encodeToString(TvIrSet.serializer(), it) })
+        irCached.value = ir
+    }
+
+    private val irCached = MutableStateFlow<TvIrSet?>(null)
+
+    /** The code set to use: what the hub says, else this phone's copy (hub offline). */
+    fun irSet(state: TvState?): TvIrSet? = state?.ir ?: if (state == null) (irCached.value ?: cachedIr()) else null
+
+    fun tvMethod(state: TvState?): TvControl.Method = TvControl.method(state?.cecAvailable, irTransmitter.available, irSet(state) != null)
+
+    /** What a state from the hub means for the cache: a code set is kept, a hub that says there is none clears it. */
+    private fun syncIrCache(state: HubState?) {
+        val reported = state?.tv ?: return
+        if (reported.ir != irCached.value) cacheIr(reported.ir)
+    }
+
+    fun irHasInput(ir: TvIrSet?): Boolean =
+        ir != null && (IrPlan.from(ir.setId, ir.tableVersion, ir.pronto) as? IrPlan.Companion.Result.Ready)?.plan?.hasInput == true
+
+    /** Sends `power`, `power_on`, `power_off` or `input` by infrared. Returns what the user should be told. */
+    fun sendIr(which: String): String {
+        val ir = irSet(hubState.value?.tv) ?: return "No infrared setup yet"
+        val plan =
+            irPlanFor?.takeIf { it.first == ir }?.second
+                ?: when (val r = IrPlan.from(ir.setId, ir.tableVersion, ir.pronto)) {
+                    is IrPlan.Companion.Result.Ready -> r.plan.also { irPlanFor = ir to it }
+                    IrPlan.Companion.Result.UpdateApp -> return "Update the app to use this infrared setup"
+                    IrPlan.Companion.Result.Unknown -> return "This infrared setup is not known to this app"
+                }
+        val pattern = plan.pattern(which) ?: return "This TV's code set has no $which"
+        return if (irTransmitter.send(pattern)) "Sent" else "This phone could not send infrared"
+    }
+
+    /** Sends one candidate's power key while setup is asking "did the TV react?". */
+    fun trySetPower(set: IrCodeSet): Boolean = irTransmitter.send(set.power.encode())
+
+    fun saveIrSet(setId: String) {
+        val ir = TvIrSet(setId = setId, tableVersion = IrCodeTable.VERSION)
+        cacheIr(ir)
+        cmd("tv", buildJsonObject { put("op", "ir_set"); put("set_id", setId); put("table_version", ir.tableVersion!!) })
+    }
+
+    fun saveIrPronto(power: String) {
+        cacheIr(TvIrSet(pronto = mapOf("power" to power)))
+        cmd("tv", buildJsonObject { put("op", "ir_set"); put("pronto", buildJsonObject { put("power", power) }) })
+    }
+
+    fun clearIr() {
+        cacheIr(null)
+        cmd("tv", buildJsonObject { put("op", "ir_clear") })
+    }
+
     fun system(op: String) {
         cmd("system", buildJsonObject { put("op", op); put("confirm", true) })
     }
@@ -487,7 +561,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 hubState.value = s?.copy(foreground = e.state)
                 refreshLists()
             }
-            is HubEvent.Tv -> hubState.value = s?.copy(tv = e.state)
+            is HubEvent.Tv -> {
+                hubState.value = s?.copy(tv = e.state)
+                syncIrCache(hubState.value)
+            }
             is HubEvent.Mirroring -> hubState.value = s?.copy(mirroring = e.state)
             is HubEvent.AppsChanged, is HubEvent.ActionsChanged -> refreshLists()
             is HubEvent.ToastShown -> notice.value = e.value.message
@@ -520,6 +597,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         if (it is ConnectionState.Connected) {
                             playbackStampMs = System.currentTimeMillis()
                             hubState.value = it.hello.state
+                            syncIrCache(it.hello.state)
                             refreshLists()
                         }
                         status.value =

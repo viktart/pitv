@@ -31,6 +31,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.testTag
+import tv.pitv.core.TvControl
+import tv.pitv.core.ir.IrCodeTable
+import tv.pitv.core.ir.IrPlan
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -400,11 +406,7 @@ private fun TvAudioSettings(vm: AppModel) {
             }
         }
     }
-    Group("TV") {
-        TextButton({ vm.tv("wake") }, Modifier.heightIn(min = 48.dp)) { Text("TV on") }
-        TextButton({ vm.tv("standby") }, Modifier.heightIn(min = 48.dp)) { Text("TV standby") }
-        TextButton({ vm.tv("activate_input") }, Modifier.heightIn(min = 48.dp)) { Text("Switch TV to Pi") }
-    }
+    TvControlGroup(vm)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pt.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MirroringSection(vm)
     }
@@ -419,4 +421,128 @@ private fun SystemSettings(vm: AppModel) {
     val context = LocalContext.current
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     Group("App") { Row2("App version", version) }
+}
+
+/** TV control in Settings: HDMI-CEC buttons, or infrared (Android only), or one line saying why there is nothing (FR-CTRL-10). */
+@Composable
+private fun TvControlGroup(vm: AppModel) {
+    val state by vm.hubState.collectAsState()
+    val tv = state?.tv
+    var setupOpen by remember { mutableStateOf(false) }
+    Group("TV") {
+        when (vm.tvMethod(tv)) {
+            TvControl.Method.CEC -> {
+                TextButton({ vm.tv("wake") }, Modifier.heightIn(min = 48.dp)) { Text("TV on") }
+                TextButton({ vm.tv("standby") }, Modifier.heightIn(min = 48.dp)) { Text("TV standby") }
+                TextButton({ vm.tv("activate_input") }, Modifier.heightIn(min = 48.dp)) { Text("Switch TV to Pi") }
+            }
+            TvControl.Method.INFRARED -> {
+                Text(
+                    "This phone controls the TV by infrared. The hub remembers the code set, so other Android phones with an emitter use it too.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pt.textSecondary,
+                )
+                TextButton({ setupOpen = true }, Modifier.heightIn(min = 48.dp).testTag("ir-setup")) { Text("Set up infrared control again") }
+                TextButton({ vm.clearIr() }, Modifier.heightIn(min = 48.dp).testTag("ir-forget")) { Text("Forget infrared setup", color = Pt.dangerText) }
+            }
+            TvControl.Method.SETUP ->
+                TextButton({ setupOpen = true }, Modifier.heightIn(min = 48.dp).testTag("ir-setup")) { Text("Set up infrared control") }
+            TvControl.Method.NONE ->
+                if (tv != null) {
+                    Text(TvControl.UNAVAILABLE_REASON, style = MaterialTheme.typography.bodySmall, color = Pt.textSecondary, modifier = Modifier.testTag("tv-unavailable"))
+                }
+        }
+    }
+    if (setupOpen) IrSetupDialog(vm) { setupOpen = false }
+}
+
+/**
+ * Infrared setup: starts on the TV's brand, sends the candidate's power key and asks whether the TV reacted. The first "Yes"
+ * is saved on the hub; "No" tries the next set. A Pronto hex code can be entered for a TV the table does not cover.
+ */
+@Composable
+private fun IrSetupDialog(
+    vm: AppModel,
+    onDone: () -> Unit,
+) {
+    val state by vm.hubState.collectAsState()
+    val edid = state?.tv?.brand
+    val brand = IrCodeTable.brandForEdid(edid)
+    val order = remember(brand) { IrCodeTable.walkOrder(brand) }
+    var index by remember { mutableIntStateOf(0) }
+    var sent by remember { mutableStateOf(false) }
+    var entering by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    val current = order.getOrNull(index)
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Infrared setup") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (entering) {
+                    Text("Paste the Pronto hex code for the TV's power key.")
+                    OutlinedTextField(code, { code = it }, label = { Text("Pronto code") }, modifier = Modifier.testTag("ir-pronto"))
+                } else if (current == null) {
+                    Text("None of the bundled codes worked. You can enter a Pronto code, or use the TV's own remote.")
+                } else {
+                    val named = brand ?: edid
+                    Text(if (named != null) "The TV says it is a ${state?.tv?.model ?: named}." else "The TV did not say what it is.")
+                    Text("Point the phone at the TV and tap Send power. Code ${index + 1} of ${order.size} (${current.brand}).")
+                    if (sent) Text("Did the TV turn off?", fontWeight = FontWeight.SemiBold)
+                }
+                message?.let { Text(it, color = Pt.textSecondary) }
+            }
+        },
+        confirmButton = {
+            if (entering) {
+                TextButton(
+                    {
+                        if (IrPlan.from(null, null, mapOf("power" to code)) is IrPlan.Companion.Result.Ready) {
+                            vm.saveIrPronto(code.trim())
+                            onDone()
+                        } else {
+                            message = "That is not a valid Pronto code."
+                        }
+                    },
+                    Modifier.testTag("ir-save-pronto"),
+                ) { Text("Save") }
+            } else if (current != null) {
+                if (!sent) {
+                    TextButton(
+                        {
+                            message = if (vm.trySetPower(current)) null else "This phone could not send infrared."
+                            sent = message == null
+                        },
+                        Modifier.testTag("ir-send"),
+                    ) { Text("Send power") }
+                } else {
+                    TextButton(
+                        {
+                            vm.saveIrSet(current.id)
+                            vm.notice.value = "Infrared control is set up"
+                            onDone()
+                        },
+                        Modifier.testTag("ir-yes"),
+                    ) { Text("Yes") }
+                }
+            }
+        },
+        dismissButton = {
+            Row {
+                if (!entering && current != null && sent) {
+                    TextButton(
+                        {
+                            sent = false
+                            index++
+                            message = null
+                        },
+                        Modifier.testTag("ir-no"),
+                    ) { Text("No") }
+                }
+                TextButton({ entering = !entering; message = null }, Modifier.testTag("ir-enter")) { Text(if (entering) "Back" else "Enter a code") }
+                TextButton(onDone) { Text("Cancel") }
+            }
+        },
+    )
 }
