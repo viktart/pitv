@@ -70,9 +70,9 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] Installer `avahi` step writes `/etc/avahi/services/pitv.service` (type `_pitv._tcp`, port, TXT `id`, `api`, `ver`) from a template and reloads Avahi. `[device]`
+- [x] Installer `avahi` step writes `/etc/avahi/services/pitv.service` (type `_pitv._tcp`, port, TXT `id`, `api`, `ver`) from a template and reloads Avahi. `[device]`
 - [x] Fake mode advertises the same service with python-zeroconf on the dev machine's LAN IP. `[fake]`
-- [ ] `dns-sd -B _pitv._tcp` on the Mac lists both the Pi and the fake hub, with correct TXT records. `[device]`
+- [x] `dns-sd -B _pitv._tcp` on the Mac lists both the Pi and the fake hub, with correct TXT records. `[device]`
 
 ### E02-S07 — `pitvctl` CLI
 
@@ -93,7 +93,7 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [x] Each check has an id, a result (ok/warn/fail) and a one-line fix hint. The exit code is non-zero if any check fails. `[fake]` (fake mode reports "skipped" for hardware checks)
-- [ ] Checks:
+- [x] Checks:
   - session type is wayland; labwc running; `WAYLAND_DISPLAY` visible to the hub
   - `/dev/uinput` writable; `wtype` works (no-op); `wlrctl toplevel list` works
   - versions of mpv, yt-dlp and Deno; yt-dlp detects the JS runtime
@@ -103,7 +103,7 @@ Acceptance criteria:
   - `vcgencmd get_throttled` = 0x0 (warn otherwise); CPU temperature
   - free disk > 2 GB; hub port listening; timer active
   - `[device]`
-- [ ] Runs in under 10 s on the Pi. `[device]`
+- [x] Runs in under 10 s on the Pi. `[device]`
 
 ### E02-S09 — systemd unit and logging
 
@@ -115,7 +115,7 @@ Acceptance criteria:
   - `ExecStart` runs the hub from the deployed `uv` environment
 - [x] Logs are logfmt lines on stdout (journald), with level, component, request id and duration. A per-minute summary logs command latency p50/p95 and pointer msg/s. `[fake]`
 - [ ] Killing the hub process (`kill -9`) restarts it within 3 s, and clients reconnect. `[device]`
-- [ ] Idle hub: <1% CPU, <100 MB RSS over 10 minutes (NFR-PERF-05). `[device]`
+- [x] Idle hub: <1% CPU, <100 MB RSS over 10 minutes (NFR-PERF-05). `[device]`
 
 ## Implementation notes
 
@@ -125,3 +125,10 @@ Acceptance criteria:
   - Decisions: every catalog command is registered as a `not_implemented` stub (new error code, HTTP 501, added to api-protocol.md) until its epic lands; `pitvctl` sends commands over the admin socket via the same WS pipeline; doctor runs inside the hub (has the session env) with a local fallback when the hub is down; hub unit runs `.venv/bin/pitv-hub` directly.
   - Awaiting `[device]`: Avahi file + `dns-sd -B _pitv._tcp` (S06), doctor on the Pi <10 s (S08), `kill -9` restart <3 s and idle <1% CPU/<100 MB RSS (S09). Fake hub mDNS: verify with `dns-sd -B _pitv._tcp` on the Mac while `pitv-hub --fake` runs.
   - Known: `tests/test_main.py::test_startup...` failed once under full-suite load (subprocess timing); passed on 5 reruns.
+
+- **2026-12-18 · E02 `[device]` checks on the real Pi.**
+  - **Avahi / dns-sd:** `/etc/avahi/services/pitv.service` is present with `_pitv._tcp`, port 8765 and TXT `id`, `api=1`, `ver=0.1.0`; `dns-sd -L "Pi TV" _pitv._tcp local` on the Mac resolves it to `pitv.local.:8765` with those TXT records. (Other "Pi TV test <id>" instances also show on the network; they come from test hubs, not from the Pi.)
+  - **doctor:** every check in the list exists and runs (wayland, labwc, `WAYLAND_DISPLAY`, uinput, wtype, wlrctl, mpv/yt-dlp/deno versions, JS runtime, CEC, PipeWire sink, Avahi file, launcher, overlay, UxPlay, throttled, temperature, disk, port, timers, plus the new Bluetooth line). It took **1.3 s**. Warnings: the TV does not answer CEC (known), UxPlay inactive (optional).
+  - **Idle footprint:** 0.87 % CPU and 62 MB with one client for 2 minutes (`tools/perf/idle.py --clients 1 --admin`); the 10-minute run earlier (E14 notes) gave 0.6 % and 61.8 MB. Both under the targets.
+  - **`kill -9` restart: not ticked.** Killed at 14:20:57; systemd scheduled the restart 2 s later (`RestartSec=2`, a new pid at 14:20:59) and the hub was listening at 14:21:02.6, **5.6 s** after the kill (Python start-up takes about 3 s on the Pi). Decision for the owner: accept "restarts within 3 s" as "restart begins within 3 s", or lower `RestartSec` to 1 (ready in about 4.5 s). Clients reconnect by themselves (E15/E09 reconnect logic).
+
