@@ -1,0 +1,12 @@
+{
+  "t": "cmd",
+  "id": 37,
+  "cmd": "push",
+  "args": {
+    "op": "register",
+    "kind": "update",
+    "token": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+    "env": "production",
+    "activity_id": "7E3A9C10-5B4F-4D26-8E1A-2C9B0F6D3A55"
+  }
+}

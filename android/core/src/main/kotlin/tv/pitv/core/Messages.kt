@@ -18,6 +18,7 @@ data class Hello(
     val session: String,
     @SerialName("device_id") val deviceId: String,
     val state: HubState,
+    val push: PushInfo? = null,
 )
 
 @Serializable data class Toast(val level: String, val message: String)

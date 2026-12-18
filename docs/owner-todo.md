@@ -149,3 +149,11 @@ Deployed to the Pi 2026-12-18 and checked there without touching your speaker: `
 
 - [ ] **E02-S09 `kill -9` restart time:** the hub is listening 5.6 s after it is killed (2 s systemd `RestartSec` + about 3 s Python start-up). The criterion says "within 3 s". Accept it as is, or should I set `RestartSec=1` (about 4.5 s)? Making Python start faster means lazy imports; not worth it unless you want it.
 
+## E10-S14 Apple push (optional, only if you want it; collected while Claude worked on without you)
+
+Everything is built and tested on the Mac with a fake Apple server; nothing is sent to Apple unless you do this. It needs your paid developer account.
+
+- [ ] Follow README → "Optional: live iPhone lock-screen updates (Apple push)": create the APNs key, set `PITV_PUSH = YES` in `ios/Config/Signing.xcconfig`, rebuild the app, run `pitvctl push enable ...` on the Pi (I will not do this one for you: it puts your key on the Pi), open the app once, then `ssh pitv pitvctl push test`.
+- [ ] The six device checks in E10-S14 (card appears within 5 s with the app force-quit; pause from the TV remote within 3 s; queue advances; stop; `push disable` leaves E10-S13 behaviour and no files; internet unplugged). Tell me what the card does on the first start, in particular whether Apple accepts the push-to-start without a banner (see the epic note about `alert`).
+- [ ] If you decide you do not want push at all: say so and I will leave it as is (it is off by default and adds only two dependencies that load when it is on).
+

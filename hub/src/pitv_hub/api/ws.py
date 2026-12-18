@@ -96,6 +96,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         session=sid,
         device_id=principal.device_id,
         state=hub.state.snapshot(),
+        push=hub.push_info(),
     )
     queue.put(hello.model_dump(mode="json"))
 

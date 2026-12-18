@@ -11,7 +11,7 @@ A living-room media and computer hub on a Raspberry Pi 5, controlled by native p
 - The phone app is a remote (D-pad, play/pause, seek, speed, volume, Now Playing), a trackpad and Unicode keyboard, and a system controller (quick actions, audio output, reboot; TV power via HDMI-CEC on TVs that support it).
 - One tap drops to the normal Raspberry Pi OS desktop, and one tap brings TV mode back.
 - AirPlay mirroring for iPhone, scrcpy mirroring for Android, Steam Link and Moonlight tiles.
-- LAN only: no cloud, accounts or telemetry. Only entries in `apps.yaml` and `actions.yaml` can be run from the network.
+- LAN only: no cloud, accounts or telemetry. Only entries in `apps.yaml` and `actions.yaml` can be run from the network. Exception, off by default: live iPhone lock-screen updates through Apple push, see "Optional: live iPhone lock-screen updates (Apple push)" below.
 
 ## Repository layout
 
@@ -56,6 +56,24 @@ Needs Raspberry Pi OS 64-bit desktop (Debian 13 Trixie) in its default labwc Way
 | [docs/epics/README.md](docs/epics/README.md) | Epics, milestones, dependencies and status |
 
 Most of the code was written with [Claude Code](https://claude.com/claude-code) following this specification.
+
+## Optional: live iPhone lock-screen updates (Apple push)
+
+The iPhone lock-screen card (Live Activity) normally updates only while the app has run recently. With Apple push it is always current: it pauses when you pause with the TV's own remote, changes title when the queue moves on, goes when playback stops, and appears by itself when something starts playing, even if the app was never opened.
+
+- **It is off by default, and nothing leaves your network until you turn it on.** Without it everything works as before.
+- **What is sent to Apple (only while it is on):** each iPhone's Live Activity push tokens, the app's bundle id, and what the card shows: playing or paused, position, duration, speed, whether it is live, the volume, and the title and site name. With `--no-titles` the title and site are left out and the card reads "Playing on Pi TV". Pictures are never sent. The hub talks only to `api.push.apple.com` (and `api.sandbox.push.apple.com` for development builds), and only for this.
+- **It needs a paid Apple developer account** (for the push key).
+- **Turn it on:**
+  1. In the Apple developer portal: Certificates, IDs & Profiles → Keys → +, tick "Apple Push Notifications service (APNs)", download the `.p8` (it can be downloaded only once) and note the Key ID and your Team ID.
+  2. In `ios/Config/Signing.xcconfig` set `PITV_PUSH = YES`, run `cd ios && xcodegen generate`, then build and install the app.
+  3. Copy the key to the Pi and enable push:
+     ```bash
+     scp AuthKey_ABC123XYZ.p8 pitv:/tmp/
+     ssh pitv 'pitvctl push enable --key /tmp/AuthKey_ABC123XYZ.p8 --key-id ABC123XYZ --team-id TEAM123456 --bundle-id com.example.pitv.app && rm /tmp/AuthKey_ABC123XYZ.p8'
+     ```
+  4. Open the Pi TV app once on each iPhone, then check with `ssh pitv pitvctl push test`.
+- **Turn it off:** `ssh pitv pitvctl push disable` (ends open cards, deletes the key and every token); optionally revoke the key in the developer portal. `pitvctl push status` shows off / on / error without ever printing the key or tokens.
 
 ## License
 

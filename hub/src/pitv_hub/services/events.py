@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -102,6 +103,7 @@ class StateStore:
     def __init__(self, bus: EventBus) -> None:
         self._bus = bus
         self.state = m.State()
+        self.on_change: list[Callable[[], None]] = []  # called after playback or volume changed (the Apple push planner listens)
 
     def snapshot(self) -> m.State:
         return self.state.model_copy(deep=True)
@@ -114,11 +116,15 @@ class StateStore:
     def set_playback(self, pb: m.PlaybackState, *, droppable: bool = False) -> None:
         self.state.playback = pb
         self._bus.publish("playback", pb, droppable=droppable)
+        for fn in self.on_change:
+            fn()
 
     def set_volume(self, vol: m.VolumeState) -> None:
         if vol != self.state.volume:
             self.state.volume = vol
             self._bus.publish("volume", vol)
+            for fn in self.on_change:
+                fn()
 
     def set_tv(self, tv: m.TvState) -> None:
         if tv != self.state.tv:

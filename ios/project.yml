@@ -33,7 +33,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PITV_BUNDLE_PREFIX).app
         TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGN_ENTITLEMENTS: PiTV/PiTV.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(PITV_ENTITLEMENTS_$(PITV_PUSH))
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         GENERATE_INFOPLIST_FILE: YES
@@ -47,6 +47,8 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        PiTVPush: $(PITV_PUSH)
         PiTVAppGroup: group.$(PITV_BUNDLE_PREFIX)
         PiTVKeychainGroup: $(AppIdentifierPrefix)$(PITV_BUNDLE_PREFIX).shared
         UILaunchScreen: {}

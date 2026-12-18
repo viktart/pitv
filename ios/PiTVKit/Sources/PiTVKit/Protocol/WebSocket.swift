@@ -5,7 +5,9 @@ public struct Hello: Codable, Equatable, Sendable {
     public var session: String
     public var deviceId: String
     public var state: HubState
-    enum CodingKeys: String, CodingKey { case t, hub, session, deviceId = "device_id", state }
+    /// Whether the hub sends Apple push for the lock-screen card (E10-S14); nil from a hub that predates it.
+    public var push: PushInfo?
+    enum CodingKeys: String, CodingKey { case t, hub, session, deviceId = "device_id", state, push }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -13,6 +15,7 @@ public struct Hello: Codable, Equatable, Sendable {
         session = try c.decode(String.self, forKey: .session)
         deviceId = try c.decode(String.self, forKey: .deviceId)
         state = try c.decode(HubState.self, forKey: .state)
+        push = try c.decodeIfPresent(PushInfo.self, forKey: .push)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -22,6 +25,7 @@ public struct Hello: Codable, Equatable, Sendable {
         try c.encode(session, forKey: .session)
         try c.encode(deviceId, forKey: .deviceId)
         try c.encode(state, forKey: .state)
+        try c.encodeIfPresent(push, forKey: .push)
     }
 }
 

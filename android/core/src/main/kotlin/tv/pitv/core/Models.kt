@@ -22,7 +22,12 @@ data class HubInfo(
     @SerialName("min_client_api") val minClientApi: Int,
     val tls: Boolean,
     @SerialName("tls_fingerprint") val tlsFingerprint: String? = null,
+    val push: PushInfo? = null,
 )
+
+/** Whether the hub sends Apple push for the iPhone lock-screen card (E10-S14). Android does not use it. */
+@Serializable
+data class PushInfo(val enabled: Boolean = false)
 
 @Serializable
 data class HubRef(val id: String, val name: String, val api: Int, val version: String? = null)

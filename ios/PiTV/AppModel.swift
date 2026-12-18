@@ -49,6 +49,13 @@ final class AppModel {
     /// The last Bluetooth list and sound settings the hub sent (E16); nil until this phone has asked.
     var bluetooth: BluetoothState?
     var audioSettings: AudioSettings?
+    /// The hub sends Apple push for the lock-screen card (E10-S14), per its hello.
+    private(set) var hubPushEnabled = false
+    @ObservationIgnored private(set) lazy var pushRegistrar = PushRegistrar(environment: PushBuild.environment) { [weak self] cmd, args in
+        guard let self else { return false }
+        if case .success = await self.send(cmd, args) { return true }
+        return false
+    }
 
     private let tokens: TokenStore
     private let prefs: PrefsStore
@@ -142,7 +149,10 @@ final class AppModel {
             for await s in await c.states() {
                 self?.connectionChanged(s)
                 if s == .connected {
-                    self?.hubState = await c.hello?.state
+                    let hello = await c.hello
+                    self?.hubState = hello?.state
+                    self?.hubPushEnabled = hello?.push?.enabled ?? false
+                    await self?.updatePush(reconnected: true)
                     await self?.refreshLists()
                 }
                 if s == .revoked { self?.handleRevoked() }

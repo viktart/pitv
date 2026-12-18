@@ -156,6 +156,10 @@ The fakes record calls and simulate behavior: fake playback advances position on
 | `~/.config/pitv/actions.yaml` | Quick actions | user |
 | `~/.local/state/pitv/devices.json` | Paired devices, token hashes (0600) | hub |
 | `~/.local/state/pitv/admin.token` | Local CLI admin token (0600) | hub |
+| `~/.local/state/pitv/tv-ir.json` | The infrared code set chosen for this TV (E10-S12, 0600) | hub |
+| `~/.local/state/pitv/audio.json` | Volume ceiling, start volume, per-output volume and audio delay (E16-S03, 0600) | hub |
+| `~/.local/state/pitv/push.json` | Opt-in Apple push: settings and iPhone tokens, never logged (E10-S14, 0600) | hub |
+| `~/.local/state/pitv/apns/AuthKey.p8` | The owner's APNs key, only after `pitvctl push enable` (E10-S14, 0600) | hub |
 | `~/pitv/web/app/` | Browser client files served by the hub (`web.root`); edit and reload, no build step | deploy script |
 | `~/.local/state/pitv/install.log` | Installer log | installer |
 | `$XDG_RUNTIME_DIR/pitv/` | Sockets: `hub.sock` (admin), `mpv.sock`, `overlay.sock` | hub |

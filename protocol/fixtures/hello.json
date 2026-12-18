@@ -49,5 +49,8 @@
     },
     "apps_version": 3,
     "actions_version": 1
+  },
+  "push": {
+    "enabled": false
   }
 }

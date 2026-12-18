@@ -25,10 +25,12 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="Control the 
 devices_app = typer.Typer(no_args_is_help=True, help="Paired devices.")
 launcher_app = typer.Typer(no_args_is_help=True, help="TV launcher.")
 web_app = typer.Typer(no_args_is_help=True, help="The browser remote (E15).")
+push_app = typer.Typer(no_args_is_help=True, help="Optional Apple push for the iPhone lock-screen card (E10-S14, ADR-017).")
 bluetooth_app = typer.Typer(no_args_is_help=True, help="Bluetooth audio devices (E16).")
 app.add_typer(devices_app, name="devices")
 app.add_typer(web_app, name="web")
 app.add_typer(bluetooth_app, name="bluetooth")
+app.add_typer(push_app, name="push")
 app.add_typer(launcher_app, name="launcher")
 
 JsonOpt = Annotated[bool, typer.Option("--json", help="machine-readable output")]
@@ -197,6 +199,90 @@ def volume(
 ) -> None:
     """Volume control."""
     _run(lambda: _print(_cmd("volume", op=op, value=value)))
+
+
+def _push_show(state: dict[str, Any]) -> None:
+    typer.echo(
+        f"push: {state['state']}"
+        + (f", bundle {state['bundle_id']}" if state.get("bundle_id") else "")
+        + f", {state['iphones']} iPhone(s), {state['cards']} card(s)"
+        + (", titles hidden" if state.get("no_titles") else "")
+        + (f"\nlast result: {state['last_result']}" if state.get("last_result") else "")
+        + (f"\nerror: {state['error']}" if state.get("error") else "")
+    )
+
+
+@push_app.command("enable")
+def push_enable(
+    *,
+    key: Annotated[Path, typer.Option(help="the APNs .p8 key from your Apple developer account")],
+    key_id: Annotated[str, typer.Option(help="the key's 10-character ID")],
+    team_id: Annotated[str, typer.Option(help="your 10-character Team ID")],
+    bundle_id: Annotated[str, typer.Option(help="the iOS app's bundle id, e.g. com.example.pitv.app")],
+    no_titles: Annotated[bool, typer.Option("--no-titles", help="never send titles or site names to Apple")] = False,
+) -> None:
+    """Turn on Apple push. Off by default: until you run this, nothing leaves your network."""
+
+    def go() -> None:
+        import time
+
+        from .backends.apns import sign_jwt
+        from .services.push import PushSettings
+
+        try:
+            sign_jwt(key.read_bytes(), key_id, team_id, time.time())  # validates the key without any network
+        except (OSError, ValueError) as exc:
+            raise CliError(f"cannot use that key: {exc}") from exc
+        state = paths.state_dir()
+        target = state / "apns" / "AuthKey.p8"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(key.read_bytes())
+        settings_file = state / "push.json"
+        try:
+            settings = PushSettings.model_validate_json(settings_file.read_text())
+        except (OSError, ValueError):
+            settings = PushSettings()
+        settings.enabled, settings.key_id, settings.team_id, settings.bundle_id = True, key_id, team_id, bundle_id
+        settings.no_titles, settings.error = no_titles, None
+        settings_file.write_text(settings.model_dump_json())
+        os.chmod(settings_file, 0o600)
+        typer.echo(
+            f"The key is copied to {target} (mode 0600). Delete your own copy of {key.name}: it can be downloaded only once from Apple, so keep it in a safe place only if you need it."
+        )
+        try:
+            _push_show(_cmd("push", op="reload"))
+        except CliError:
+            typer.echo("The hub is not running; push starts with it.")
+
+    _run(go)
+
+
+@push_app.command("status")
+def push_status(as_json: JsonOpt = False) -> None:
+    """off / on / error, the bundle id, how many iPhones and cards are registered, and the last result. Never the key or tokens."""
+
+    def go() -> None:
+        state = _cmd("push", op="status")
+        if as_json:
+            _print(state, True)
+        else:
+            _push_show(state)
+
+    _run(go)
+
+
+@push_app.command("test")
+def push_test() -> None:
+    """Start a "Pi TV push test" card for 30 seconds on every registered iPhone and report what Apple answered."""
+    _run(lambda: _print(_cmd("push", 60, op="test")))
+
+
+@push_app.command("disable")
+def push_disable() -> None:
+    """Stop sending, end open cards, and delete the key and every token."""
+    _run(lambda: _push_show(_cmd("push", 30, op="disable")))
 
 
 @app.command("audio-settings")

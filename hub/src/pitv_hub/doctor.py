@@ -335,6 +335,22 @@ async def _bluetooth(_hub: HubContext | None) -> CheckResult:
     return CheckResult("bluetooth.adapter", "warn", "no Bluetooth adapter or service", "systemctl status bluetooth; sudo apt install bluez")
 
 
+@always("push")
+async def _push(hub: HubContext | None) -> CheckResult:
+    if hub is None or hub.push_service is None or not hub.push_service.enabled:
+        return CheckResult("push", "ok", "off (nothing is sent to Apple)")
+    svc = hub.push_service
+    if svc.settings.error:
+        return CheckResult("push", "fail", svc.settings.error, "pitvctl push enable --key … again, or pitvctl push disable")
+    problem = svc.check_key()
+    if problem:
+        return CheckResult("push", "fail", f"the stored key does not work: {problem}", "pitvctl push enable --key … again")
+    rc, _out = await _run(["getent", "hosts", "api.push.apple.com"])
+    if rc != 0:
+        return CheckResult("push", "warn", "on, but api.push.apple.com does not resolve", "check the Pi's internet connection")
+    return CheckResult("push", "ok", f"on, {svc.status()['iphones']} iPhone(s)")
+
+
 @hardware("timer.ytdlp")
 async def _timer(_hub: HubContext | None) -> CheckResult:
     rc, out = await _run(["systemctl", "--user", "is-active", "pitv-ytdlp-update.timer"])

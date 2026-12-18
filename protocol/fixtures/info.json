@@ -4,5 +4,8 @@
   "api": 1,
   "version": "0.3.0",
   "min_client_api": 1,
-  "tls": false
+  "tls": false,
+  "push": {
+    "enabled": false
+  }
 }

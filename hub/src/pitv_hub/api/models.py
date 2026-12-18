@@ -57,6 +57,7 @@ HTTP_STATUS: dict[str, int] = {
     "not_implemented": 501,
     "unavailable": 503,
     "bluetooth_failed": 502,
+    "forbidden": 403,
     "internal": 500,
 }
 
@@ -69,6 +70,12 @@ class HubRef(Msg):
     api: int
 
 
+class PushInfo(Msg):
+    """Whether the hub sends Apple push for the iPhone lock-screen card (E10-S14). Off unless the owner turned it on."""
+
+    enabled: bool = False
+
+
 class Info(Msg):
     id: str
     name: str
@@ -77,6 +84,7 @@ class Info(Msg):
     min_client_api: int
     tls: bool = False
     tls_fingerprint: str | None = None
+    push: PushInfo | None = None
 
 
 class PairStartRequest(Msg):
@@ -310,6 +318,7 @@ class Hello(Msg):
     session: str
     device_id: str
     state: State
+    push: PushInfo | None = None
 
 
 class Evt(Msg):
@@ -541,6 +550,16 @@ class TvArgs(Msg):
     pronto: dict[str, str] | None = None
 
 
+class PushArgs(Msg):
+    """``register`` / ``unregister`` come from iPhones; ``status``, ``reload``, ``test`` and ``disable`` only from ``pitvctl``."""
+
+    op: Literal["register", "unregister", "status", "reload", "test", "disable"]
+    kind: Literal["start", "update"] | None = None
+    token: str | None = Field(default=None, max_length=200)
+    env: Literal["sandbox", "production"] = "production"
+    activity_id: str | None = Field(default=None, max_length=100)
+
+
 class BluetoothArgs(Msg):
     op: Literal["list", "scan", "stop_scan", "pair", "connect", "disconnect", "forget"]
     address: str | None = None
@@ -590,6 +609,7 @@ COMMAND_ARGS: dict[str, type[Msg]] = {
     "action_cancel": ActionCancelArgs,
     "tv": TvArgs,
     "bluetooth": BluetoothArgs,
+    "push": PushArgs,
     "audio_settings": AudioSettingsArgs,
     "mirror": MirrorArgs,
     "system": SystemArgs,

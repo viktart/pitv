@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage("naturalScroll") private var naturalScroll = true
     @AppStorage("haptics") private var haptics = true
     @AppStorage("liveActivity") private var liveActivity = true
+    @AppStorage("livePush") private var livePush = true
     @AppStorage("dpadMode") private var dpadMode = "buttons"
     @State private var devices: [PairedDevice] = []
     @State private var message: String?
@@ -30,8 +31,12 @@ struct SettingsView: View {
                     Toggle("Show on lock screen", isOn: $liveActivity).onChange(of: liveActivity) { _, on in
                         if on { LiveActivityController.shared.sync(model.hubState?.playback, hubName: model.current?.name ?? "Pi TV") } else { LiveActivityController.shared.end() }
                     }
+                    if model.hubPushEnabled && PushBuild.available {
+                        Toggle("Live lock-screen updates (Apple push)", isOn: $livePush).onChange(of: livePush) { _, _ in Task { await model.updatePush() } }
+                            .accessibilityIdentifier("live-push")
+                    }
                 } header: { Text("Remote") } footer: {
-                    Text("One remote has its own D-pad / Touch / Trackpad switch at the top of the screen. The lock-screen card has the playback and volume buttons; it updates while the app has run recently.")
+                    Text("One remote has its own D-pad / Touch / Trackpad switch at the top of the screen. The lock-screen card has the playback and volume buttons; it updates while the app has run recently. With Apple push turned on at the Pi, it stays current and appears by itself; Apple then sees the phone's push token, the app id and what the card shows (title and progress).")
                 }
                 Section {
                     LabeledSlider(title: "Pointer speed", value: $sensitivity, range: 0.3...3, low: "Slow", high: "Fast")

@@ -668,6 +668,25 @@ class FakeBluetooth(Recorder):
         del self.known[address]
 
 
+class FakeApns(Recorder):
+    """Records every push; ``result`` is what Apple "answers" (change it to test errors)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pushed: list[dict[str, Any]] = []
+        self.result: Any = None  # an ApnsResult; None means 200
+
+    async def send(self, *, token: str, env: str, priority: int, payload: dict[str, Any]) -> Any:
+        from ..apns import ApnsResult
+
+        self._rec("send", token, env, priority)
+        self.pushed.append({"token": token, "env": env, "priority": priority, "payload": payload})
+        return self.result or ApnsResult(200)
+
+    async def aclose(self) -> None:
+        return None
+
+
 class FakeDisplay(Recorder):
     """A TV whose EDID the test sets; ``None`` (the default) is a display that reports nothing."""
 

@@ -31,10 +31,14 @@
 	<string>Pi TV finds and controls your Raspberry Pi TV on the local network.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>PiTVAppGroup</key>
 	<string>group.$(PITV_BUNDLE_PREFIX)</string>
 	<key>PiTVKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(PITV_BUNDLE_PREFIX).shared</string>
+	<key>PiTVPush</key>
+	<string>$(PITV_PUSH)</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>

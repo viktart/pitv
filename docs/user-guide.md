@@ -38,6 +38,10 @@ While something plays on the TV, the phone's lock screen shows a card with the t
 - **Android:** it is the playback notification. With the notification showing, the phone's volume keys change the TV's volume (also on the lock screen and with the screen off), and the phone's own volume does not move. Turn it off in Settings → Remote → *Show playback notification*.
 - **iPhone:** it is a Live Activity. The app starts it when you open it while something plays, and updates it while the app has run recently. iPhones cannot learn about a pause made with the TV's own remote until you press one of the card's buttons or open the app, so after about 5 minutes the card greys out and says so. Pressing any button makes it current again. Turn it off in Settings → Remote → *Show on lock screen*. The iPhone's volume keys cannot control the TV.
 
+## Live lock-screen card on the iPhone (optional Apple push)
+
+Normally the iPhone's lock-screen card updates only while the app has run recently. If you turned on Apple push on the Pi (README, "Optional: live iPhone lock-screen updates"), the card is always current: it follows pauses made with the TV's own remote, the queue, and stopping, and it appears by itself when something starts playing. In the app, Settings → Remote → *Live lock-screen updates (Apple push)* turns it on or off for this phone; it is shown only when your Pi and your build of the app support it. Apple then sees the phone's push token, the app id and what the card shows (title and progress; `pitvctl push enable --no-titles` hides the title).
+
 ## Bluetooth speakers and headphones
 
 1. Put the speaker or headphones in pairing mode (usually a long press on its Bluetooth button).

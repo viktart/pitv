@@ -2,4 +2,10 @@
 // Real values live in Signing.xcconfig (git-ignored): copy Signing.example.xcconfig.
 PITV_BUNDLE_PREFIX = com.example.pitv
 DEVELOPMENT_TEAM =
+// Apple push for the live lock-screen card (E10-S14, ADR-017): NO builds without the push entitlement, so free provisioning keeps working.
+PITV_PUSH = NO
+PITV_ENTITLEMENTS_NO = PiTV/PiTV.entitlements
+PITV_ENTITLEMENTS_YES = PiTV/PiTVPush.entitlements
+PITV_APS_ENV = production
+PITV_APS_ENV[config=Debug] = development
 #include? "Signing.xcconfig"

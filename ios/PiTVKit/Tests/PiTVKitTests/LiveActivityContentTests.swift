@@ -86,3 +86,14 @@ private func content(elapsed: Double, duration: Double, speed: Double = 1, pause
     var fast = old; fast.speed = 1.5
     #expect(fast.needsUpdate(over: old))
 }
+
+@Test func theContentStateFromAnApplePushDecodes() throws {
+    // exactly what the hub's push planner sends (`push_logic.content_state`)
+    let json = #"{"content":{"title":"Film","source":"YouTube","live":false,"paused":true,"speed":1.5,"elapsed":12.5,"duration":600.0,"as_of":1000000.0},"message":null}"#
+    struct State: Codable, Equatable { var content: LiveActivityContent; var message: String? }
+    let state = try JSONDecoder().decode(State.self, from: Data(json.utf8))
+    #expect(state.content.title == "Film" && state.content.paused && state.content.speed == 1.5 && state.content.elapsed == 12.5)
+    #expect(state.content.asOf == Date(timeIntervalSince1970: 1_000_000) && state.message == nil)
+    let again = try JSONDecoder().decode(State.self, from: JSONEncoder().encode(state))
+    #expect(again == state)
+}

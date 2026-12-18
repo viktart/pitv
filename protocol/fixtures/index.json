@@ -170,6 +170,12 @@
     "bluetooth_response.json": {
       "kind": "http.bluetooth"
     },
+    "cmd_push_register_start.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_push_register_update.json": {
+      "kind": "ws.client.cmd"
+    },
     "cmd_tv_ir_clear.json": {
       "kind": "ws.client.cmd"
     },

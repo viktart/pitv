@@ -19,6 +19,30 @@ public struct LiveActivityContent: Codable, Hashable, Sendable {
     public var duration: Double?
     public var asOf: Date
 
+    // The same JSON travels in an Apple push, whose content-state the system decodes with a plain decoder: keys are snake_case and
+    // the date is Unix seconds, so nothing depends on a date strategy.
+    enum CodingKeys: String, CodingKey { case title, source, live, paused, speed, elapsed, duration, asOf = "as_of" }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decode(String.self, forKey: .title)
+        source = try c.decode(String.self, forKey: .source)
+        live = try c.decode(Bool.self, forKey: .live)
+        paused = try c.decode(Bool.self, forKey: .paused)
+        speed = try c.decode(Double.self, forKey: .speed)
+        elapsed = try c.decodeIfPresent(Double.self, forKey: .elapsed)
+        duration = try c.decodeIfPresent(Double.self, forKey: .duration)
+        asOf = Date(timeIntervalSince1970: try c.decode(Double.self, forKey: .asOf))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title); try c.encode(source, forKey: .source)
+        try c.encode(live, forKey: .live); try c.encode(paused, forKey: .paused); try c.encode(speed, forKey: .speed)
+        try c.encodeIfPresent(elapsed, forKey: .elapsed); try c.encodeIfPresent(duration, forKey: .duration)
+        try c.encode(asOf.timeIntervalSince1970, forKey: .asOf)
+    }
+
     public init(title: String, source: String, live: Bool, paused: Bool, speed: Double, elapsed: Double?, duration: Double?, asOf: Date) {
         self.title = title; self.source = source; self.live = live; self.paused = paused
         self.speed = speed; self.elapsed = elapsed; self.duration = duration; self.asOf = asOf

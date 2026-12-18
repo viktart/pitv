@@ -33,6 +33,7 @@ from .services.launcher import LauncherSupervisor
 from .services.mirror import MirrorService, MirrorSessionWatcher
 from .services.pairing import AdminToken, DeviceStore, PairingService
 from .services.playback import PlaybackService
+from .services.push import PushService
 from .services.windows import WindowService
 
 if TYPE_CHECKING:
@@ -114,6 +115,7 @@ class HubContext:
     apps_service: AppService | None = None
     audio_service: AudioService | None = None
     bluetooth_service: BluetoothService | None = None
+    push_service: PushService | None = None
     actions_service: ActionService | None = None
     mirror_service: MirrorService | None = None
     launcher_supervisor: LauncherSupervisor | None = None
@@ -142,7 +144,11 @@ class HubContext:
             min_client_api=MIN_CLIENT_API,
             tls=bool(cfg.hub.tls and fp),
             tls_fingerprint=fp,
+            push=self.push_info(),
         )
+
+    def push_info(self) -> m.PushInfo:
+        return m.PushInfo(enabled=self.push_service.enabled if self.push_service is not None else False)
 
     def hub_ref(self) -> m.HubRef:
         i = self.info()
@@ -162,6 +168,8 @@ class HubContext:
             self.state.set_actions_version(self.config.actions_version)
 
     def _on_device_revoked(self, device_id: str) -> None:
+        if self.push_service is not None:
+            self.push_service.forget_device(device_id)  # a revoked phone's push tokens go with it
         self.bus.publish("device_revoked", m.DeviceRevoked(device_id=device_id))
         self.sessions.close_device(device_id, 4401)
 
@@ -225,6 +233,8 @@ class HubContext:
             await self.audio_service.stop()
         if self.bluetooth_service is not None:
             await self.bluetooth_service.stop()
+        if self.push_service is not None:
+            await self.push_service.stop()
         if self.actions_service is not None:
             await self.actions_service.stop()
 
@@ -292,6 +302,7 @@ def register_core_commands(ctx: HubContext) -> None:
     from .services import bluetooth as bluetooth_module
     from .services import input as input_service
     from .services import mirror as mirror_module
+    from .services import push as push_module
     from .services import windows as windows_module
 
     apps_module.register(ctx)
@@ -299,6 +310,7 @@ def register_core_commands(ctx: HubContext) -> None:
     mirror_module.register(ctx)
     audio_module.register(ctx)
     bluetooth_module.register(ctx)
+    push_module.register(ctx)
     windows_module.register(ctx)
     from .services import playback
 

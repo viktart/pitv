@@ -2,6 +2,9 @@ import Foundation
 
 // MARK: - HTTP
 
+/// Whether the hub sends Apple push for the iPhone lock-screen card (E10-S14). Off unless the owner turned it on.
+public struct PushInfo: Codable, Equatable, Sendable { public var enabled: Bool }
+
 public struct HubInfo: Codable, Equatable, Sendable {
     public var id: String
     public var name: String
@@ -10,12 +13,14 @@ public struct HubInfo: Codable, Equatable, Sendable {
     public var minClientApi: Int
     public var tls: Bool
     public var tlsFingerprint: String?
+    public var push: PushInfo?
 
-    public init(id: String, name: String, api: Int, version: String, minClientApi: Int, tls: Bool, tlsFingerprint: String? = nil) {
+    public init(id: String, name: String, api: Int, version: String, minClientApi: Int, tls: Bool, tlsFingerprint: String? = nil, push: PushInfo? = nil) {
         self.id = id; self.name = name; self.api = api; self.version = version; self.minClientApi = minClientApi; self.tls = tls; self.tlsFingerprint = tlsFingerprint
+        self.push = push
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, api, version, minClientApi = "min_client_api", tls, tlsFingerprint = "tls_fingerprint" }
+    enum CodingKeys: String, CodingKey { case id, name, api, version, minClientApi = "min_client_api", tls, tlsFingerprint = "tls_fingerprint", push }
 }
 
 public struct HubRef: Codable, Equatable, Sendable {

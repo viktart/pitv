@@ -1,3 +1,5 @@
 // Copy to Signing.xcconfig (git-ignored) and fill in. Free provisioning: 7-day certificates, max 3 apps.
 PITV_BUNDLE_PREFIX = com.yourname.pitv
 DEVELOPMENT_TEAM = ABCDE12345
+// Opt-in Apple push for the live lock-screen card (needs a paid developer account and `pitvctl push enable` on the Pi, see README).
+// PITV_PUSH = YES

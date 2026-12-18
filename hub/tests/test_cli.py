@@ -131,3 +131,31 @@ async def test_hub_not_running_message(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert code == 1 and "hub not reachable" in err
     code, out, _ = await pitvctl("doctor")  # still useful without a hub
     assert code == 1 and "hub.running" in out and "FAIL" in out
+
+
+def test_push_enable_validates_the_key_and_installs_it_with_mode_0600(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    state = tmp_path / "state"
+    monkeypatch.setenv("PITV_STATE_DIR", str(state))
+    key = tmp_path / "AuthKey_X.p8"
+    key.write_bytes(
+        ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
+    runner = CliRunner()
+    bad = tmp_path / "bad.p8"
+    bad.write_text("nope")
+    r = runner.invoke(cli_app, ["push", "enable", "--key", str(bad), "--key-id", "K", "--team-id", "T", "--bundle-id", "com.example.app"])
+    assert r.exit_code != 0 and "cannot use that key" in r.output
+    assert not (state / "push.json").exists()
+    r = runner.invoke(
+        cli_app, ["push", "enable", "--key", str(key), "--key-id", "K", "--team-id", "T", "--bundle-id", "com.example.app", "--no-titles"]
+    )
+    assert "Delete your own copy" in r.output
+    assert (state / "apns" / "AuthKey.p8").stat().st_mode & 0o777 == 0o600
+    assert (state / "push.json").stat().st_mode & 0o777 == 0o600
+    saved = json.loads((state / "push.json").read_text())
+    assert saved["enabled"] and saved["bundle_id"] == "com.example.app" and saved["no_titles"] and "AuthKey" not in json.dumps(saved)
