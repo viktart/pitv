@@ -4,9 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.content.Intent
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -19,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.platform.io.PlatformTestStorageRegistry
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,6 +109,28 @@ class LayoutsUiTest {
         shot("a4-keyboard")
         rule.onNodeWithText("Compose").performClick()
         waitFor("compose-field")
+    }
+
+    /**
+     * Regression (2026-12-18): with a tall on-screen keyboard (clipboard chips, Cyrillic layout) the sheet content was taller
+     * than the space above it, and the sheet and the IME inset fed each other: the sheet bounced between two positions about
+     * 120 px apart forever, and Compose never went idle, which also hung the E2E tests. The content now scrolls.
+     */
+    @Test fun keyboardSheetScrollsAboveTheImeAndHoldsStill() {
+        launch("a")
+        waitConnected()
+        rule.onNodeWithTag("keyboard").performClick()
+        waitFor("live-typing-field")
+        rule.onNodeWithText("Compose").performClick()
+        waitFor("compose-field")
+        rule.onNodeWithTag("keyboard-sheet-content").assert(hasScrollAction())
+        Thread.sleep(1_500) // the IME slides in
+        val tops =
+            (1..8).map {
+                Thread.sleep(200)
+                rule.onNodeWithTag("keyboard-sheet-content").fetchSemanticsNode().boundsInRoot.top
+            }
+        assertEquals("the sheet keeps moving while the keyboard is up: $tops", 1, tops.distinct().size)
     }
 
     // ---- B: Adaptive

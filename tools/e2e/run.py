@@ -323,6 +323,14 @@ class Run:
     hub: Hub | None = None
     started_playback: bool = False
     started: float = field(default_factory=time.time)
+    # The input page Brave shows on the TV (/e2e/page): what its input holds, and its own token (not the bearer token,
+    # because the URL lands in Brave's history).
+    page_token: str = field(default_factory=lambda: secrets.token_urlsafe(12))
+    page_value: str = ""
+    page_ready: bool = False
+    page_seen: float = 0.0  # last time the page polled us
+    page_clear: int = 0
+    page_close: bool = False
 
     def shot(self, name: str) -> str | None:
         """TV screenshot into the run folder; returns its path relative to the report."""
@@ -330,6 +338,26 @@ class Run:
         n = len(list((self.dir / "screens").glob("*.png"))) + 1
         path = self.pi.screenshot(self.dir / "screens" / f"{n:03d}-{safe}.png")
         return str(path.relative_to(self.dir)) if path else None
+
+
+# A page with one focused input that reports its value back. Brave on the TV shows it, so a test can read what really
+# arrived in a Chromium text field: the probe window is not Chromium, and Brave once swallowed the first key wtype sent.
+INPUT_PAGE = """<!doctype html><meta charset=utf-8><title>Pi TV E2E input</title>
+<input id=a autofocus autocomplete=off style="font-size:48px;width:90%">
+<script>
+const t = encodeURIComponent(new URLSearchParams(location.search).get('t'));
+const a = document.getElementById('a');
+let clear = 0;
+const post = (path, body) => fetch(path + '?t=' + t, {method: 'POST', body: JSON.stringify(body)});
+a.addEventListener('input', () => post('/e2e/value', {value: a.value}));
+setInterval(async () => {
+  const j = await (await fetch('/e2e/poll?t=' + t)).json();
+  if (j.clear !== clear) { clear = j.clear; a.value = ''; post('/e2e/value', {value: ''}); }
+  if (j.close) { window.close(); location.href = 'about:blank'; }
+}, 400);
+a.focus();
+post('/e2e/value', {value: '', ready: true});
+</script>"""
 
 
 class Witness(BaseHTTPRequestHandler):
@@ -356,7 +384,38 @@ class Witness(BaseHTTPRequestHandler):
         n = int(self.headers.get("content-length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
+    def _page(self, method: str) -> bool:
+        """The input page and its calls. They carry the page token, not the bearer token. True when handled."""
+        u = urlparse(self.path)
+        if not u.path.startswith("/e2e/"):
+            return False
+        r, q = self.run, {k: v[-1] for k, v in parse_qs(u.query).items()}
+        if q.get("t") != r.page_token:
+            self._send(401, {"error": "unauthorized"})
+            return True
+        if method == "GET" and u.path == "/e2e/page":
+            data = INPUT_PAGE.encode()
+            self.send_response(200)
+            self.send_header("content-type", "text/html; charset=utf-8")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif method == "GET" and u.path == "/e2e/poll":
+            r.page_seen = time.monotonic()
+            self._send(200, {"clear": r.page_clear, "close": r.page_close})
+        elif method == "POST" and u.path == "/e2e/value":
+            b = self._body()
+            r.page_value = str(b.get("value", ""))
+            r.page_ready = r.page_ready or bool(b.get("ready"))
+            r.page_seen = time.monotonic()
+            self._send(200, {"ok": True})
+        else:
+            self._send(404, {"error": "not found"})
+        return True
+
     def do_GET(self) -> None:  # noqa: N802
+        if self._page("GET"):
+            return
         if not self._auth():
             return
         u = urlparse(self.path)
@@ -367,6 +426,8 @@ class Witness(BaseHTTPRequestHandler):
             self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
     def do_POST(self) -> None:  # noqa: N802
+        if self._page("POST"):
+            return
         if not self._auth():
             return
         try:
@@ -412,6 +473,12 @@ class Witness(BaseHTTPRequestHandler):
             self._send(200 if code else 408, {"code": code})
         elif path == "/v1/pi/devices":
             self._send(200, {"devices": r.pi.devices()})
+        elif path == "/v1/pi/browser-input":
+            want, timeout = q.get("expect"), float(q.get("timeout", 10))
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline and want is not None and r.page_value != want:
+                time.sleep(0.1)
+            self._send(200 if want is None or r.page_value == want else 408, {"value": r.page_value, "expected": want})
         elif path == "/v1/pi/proc":
             name = q.get("name", "")
             if name not in PROC_ALLOW:
@@ -461,11 +528,59 @@ class Witness(BaseHTTPRequestHandler):
             else:
                 r.pi.revoke(r.devices[role][0])
                 self._send(200, {"ok": True})
+        elif path == "/v1/pi/browser-input/open":
+            self._send(200, {"ready": open_input_page(r)})
+        elif path == "/v1/pi/browser-input/clear":
+            r.page_clear += 1
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and r.page_value:
+                time.sleep(0.1)
+            self._send(200, {"cleared": not r.page_value})
+        elif path == "/v1/pi/browser-input/close":
+            self._send(200, {"closed": close_input_page(r)})
         elif path == "/v1/played":  # a test started playback through the app: teardown must stop it
             r.started_playback = True
             self._send(200, {"ok": True})
         else:
             self._send(404, {"error": "not found"})
+
+
+def open_input_page(run: Run) -> bool:
+    """Show the input page in Brave on the TV, in front, with the input focused; True once the page has reported in."""
+    assert run.hub
+    run.page_ready, run.page_value, run.page_close = False, "", False
+    run.hub.cmd("launch", {"app": "browser"})
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not run.pi.proc("brave"):
+        time.sleep(0.5)
+    url = f"{run.witness_url}/e2e/page?t={run.page_token}"
+    run.pi.sh(
+        'export XDG_RUNTIME_DIR=/run/user/$(id -u); sock=$(ls "$XDG_RUNTIME_DIR"/wayland-* | grep -v lock | head -1);'
+        f' WAYLAND_DISPLAY=$(basename "$sock") setsid nohup brave-browser --ozone-platform=wayland --password-store=basic {shlex.quote(url)}'
+        " >/dev/null 2>&1 </dev/null &",
+        check=False,
+    )
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not run.page_ready:
+        time.sleep(0.25)
+    if run.page_ready:
+        run.hub.cmd("launch", {"app": "browser"})  # focus it again: the new tab may have opened behind
+        time.sleep(1)
+    return run.page_ready
+
+
+def close_input_page(run: Run) -> bool:
+    """Ask the page to close its own tab (a tab opened from the command line may); True once it stopped polling."""
+    if not run.page_ready:
+        return True
+    run.page_close = True
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if time.monotonic() - run.page_seen > 2:
+            run.page_ready = False
+            return True
+        time.sleep(0.25)
+    return False
 
 
 # ------------------------------------------------------------------ setup / teardown
@@ -521,6 +636,7 @@ def teardown(run: Run) -> None:
         run.probe.stop()
     if hub:
         for what, fn in (
+            ("close the input page", lambda: run.page_ready and close_input_page(run)),
             ("stop playback", lambda: run.started_playback and hub.cmd("playback", {"op": "stop"})),
             ("clear queue", lambda: run.started_playback and hub.cmd("queue", {"op": "clear"})),
             ("volume", lambda: hub.cmd("volume", {"op": "set", "value": run.snapshot["volume"]})),
@@ -549,7 +665,7 @@ def teardown(run: Run) -> None:
         run.notes.append(f"pairing cleanup failed: {e}")
     if run.args.ios_ran:
         restore_ios(run)
-    if run.args.android_ran or getattr(run.args, "stay_on", None) is not None:
+    if run.args.android_ran or getattr(run.args, "stay_on", None) is not None or getattr(run.args, "screen_timeout", None):
         restore_android(run)
 
 
@@ -678,6 +794,7 @@ def android_serial(want: str | None) -> str:
     return phones[0]
 
 
+SCREEN_TIMEOUT_MS = 30 * 60 * 1000  # screen-off timeout while the Android suite runs
 MIUI_BACKGROUND_START_OP = "10021"  # MIUI's "start in background" appop: its default stops instrumentation opening the app
 
 
@@ -686,6 +803,23 @@ def miui_appop(serial: str, pkg: str) -> str | None:
     out = adb(serial, "shell", "appops", "get", pkg, MIUI_BACKGROUND_START_OP).stdout
     m = re.search(rf"MIUIOP\({MIUI_BACKGROUND_START_OP}\):\s*(\w+)", out)
     return m.group(1) if m else None
+
+
+def watch_miui_appop(run: Run, serial: str, stop: threading.Event) -> None:
+    """Keep MIUI's background-start permission on allow while the tests run, and say so when it had flipped back.
+
+    Found 2026-12-18: the setting read "allow" when the run started and "ignore" seconds later, and the first test then hung
+    for good (logcat: "MIUILOG- Permission Denied Activity") with the app never coming to the front.
+    """
+    pkg = run.args.android_pkg
+    while not stop.wait(2):
+        try:
+            if miui_appop(serial, pkg) not in (None, "allow"):
+                adb(serial, "shell", "appops", "set", pkg, MIUI_BACKGROUND_START_OP, "allow")
+                run.notes.append(f"Android: MIUI reset the background-start permission at {time.strftime('%H:%M:%S')}; allowed it again")
+                log("Android: MIUI reset the background-start permission; allowed it again")
+        except Exception:  # noqa: BLE001, S110
+            pass
 
 
 def android_env() -> dict[str, str]:
@@ -710,6 +844,11 @@ def run_android(run: Run) -> None:
     # Keep the screen on while it is plugged in, for the length of the run; teardown puts the setting back.
     run.args.stay_on = adb(serial, "shell", "settings", "get", "global", "stay_on_while_plugged_in").stdout.strip() or "0"
     adb(serial, "shell", "svc", "power", "stayon", "true")  # any power source: some phones report USB as AC
+    # "Stay on" only works while the phone reports being powered, and over some USB links it does not. The Compose tests
+    # click inside the app, which is not user activity, so the screen then went off after the phone's own timeout (10 min)
+    # and the phone locked mid-run. A long timeout for the run covers that; teardown puts the owner's value back.
+    run.args.screen_timeout = adb(serial, "shell", "settings", "get", "system", "screen_off_timeout").stdout.strip() or None
+    adb(serial, "shell", "settings", "put", "system", "screen_off_timeout", str(SCREEN_TIMEOUT_MS))
     if adb(serial, "shell", "getprop", "ro.miui.ui.version.name").stdout.strip():
         log("Xiaomi phone: tap Install on each 'Install via USB' prompt on the phone (two APKs)")
     log(f"Android: installing debug + test APKs on {serial} (installDebug keeps the app's data)")
@@ -741,6 +880,7 @@ def run_android(run: Run) -> None:
             run.notes.append("Android: Xiaomi phone without MIUI appop 10021; if the first test hangs, allow background starts for Pi TV")
         else:
             run.args.miui_appop = original
+            run.args.miui_appop_seen = True
             if original != "allow":
                 adb(serial, "shell", "appops", "set", run.args.android_pkg, MIUI_BACKGROUND_START_OP, "allow")
             if miui_appop(serial, run.args.android_pkg) != "allow":
@@ -765,6 +905,9 @@ def run_android(run: Run) -> None:
     cases: list[dict[str, Any]] = []
     cur: dict[str, str] = {}
     key = ""
+    stop_watch = threading.Event()
+    if run.args.miui_appop_seen:
+        threading.Thread(target=watch_miui_appop, args=(run, serial, stop_watch), daemon=True).start()
     with (run.dir / "android-instrument.log").open("w") as f:
         p = subprocess.Popen([ADB, "-s", serial, *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         assert p.stdout
@@ -790,6 +933,7 @@ def run_android(run: Run) -> None:
             elif key and not line.startswith("INSTRUMENTATION_"):
                 cur[key] = cur.get(key, "") + line  # multi-line values (stack traces)
         p.wait()
+    stop_watch.set()
     if not cases:
         cases.append({"name": "(instrumentation)", "status": "failed", "detail": "no test ran; see android-instrument.log"})
     run.results["Android"] = classify(cases)
@@ -839,6 +983,8 @@ def restore_android(run: Run) -> None:
         return
     if serial and getattr(run.args, "stay_on", None) is not None:
         adb(serial, "shell", "settings", "put", "global", "stay_on_while_plugged_in", run.args.stay_on)
+    if serial and getattr(run.args, "screen_timeout", None):
+        adb(serial, "shell", "settings", "put", "system", "screen_off_timeout", run.args.screen_timeout)
     if not serial or not pkg:
         return
     # The Xiaomi background-start permission stays "allow": this is the owner's dev phone for running tests.
@@ -933,6 +1079,7 @@ def main() -> int:
     if not (args.ios or args.android or args.android_emulator or args.witness_only or args.guided):
         args.ios = args.android = True
     args.ios_ran = args.android_ran = False
+    args.miui_appop_seen = False
 
     run_id = time.strftime("%Y%m%d-%H%M%S")
     run_dir = ROOT / "tmp" / "e2e" / run_id

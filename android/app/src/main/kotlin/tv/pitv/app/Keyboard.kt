@@ -140,7 +140,7 @@ fun KeyboardSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Pt.background) {
         // Scrolls inside the space above the IME. Without it, content taller than that space (a tall keyboard with clipboard
         // chips) makes the sheet and the IME inset feed each other, and the sheet bounces forever.
-        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).testTag("keyboard-sheet-content").padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Keyboard", style = MaterialTheme.typography.titleLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("keyboard-mode")) {
                 listOf("live" to "Live", "compose" to "Compose").forEachIndexed { i, (id, label) ->

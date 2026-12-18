@@ -436,6 +436,37 @@ class RealPiE2ETest {
         expectTv("Compose text with emoji arrives exactly", c, "kind" to "win.text", "text" to "Pi TV ✓ żółw 👍", timeoutS = 20.0)
     }
 
+    /**
+     * Regression (2026-12-18): Brave swallowed the first key wtype sent when it was not an ASCII letter or digit. Live mode
+     * sends one character per call, so spaces and Cyrillic were lost, and Compose lost its first character. The probe window
+     * on the TV is not Chromium and could not see it, so this reads the text back from a real input in Brave.
+     */
+    @Test fun t12b_textArrivesInABraveInputInBothModes() {
+        launchConnected()
+        assertTrue("an input page opens in Brave on the TV", w.openBrowserInput())
+        try {
+            tap("keyboard")
+            waitTag("live-typing-field")
+            val live = rule.onNodeWithTag("live-typing-field")
+            val liveText = " привет, мир. żółw 1"
+            liveText.forEach { live.performTextInput(it.toString()) } // one `text` command per character, as the phone sends them
+            val (liveOk, liveGot) = w.browserInputIs(liveText, 20.0)
+            assertTrue("Live typing into Brave: wanted '$liveText', the input holds '$liveGot'", liveOk)
+            assertTrue("the input page clears", w.clearBrowserInput())
+
+            rule.onNodeWithText("Compose").performClick()
+            waitTag("compose-field")
+            val composeText = " я.ż привет"
+            rule.onNodeWithTag("compose-field").performTextInput(composeText)
+            tap("compose-send")
+            val (composeOk, composeGot) = w.browserInputIs(composeText, 20.0)
+            assertTrue("Compose into Brave: wanted '$composeText', the input holds '$composeGot'", composeOk)
+            pass("keyboard in Brave", "Live and Compose arrive exactly", screenshot = true)
+        } finally {
+            w.closeBrowserInput()
+        }
+    }
+
     @Test fun t13_knownBugKb2_backspaceAfterAnEmojiDeletesOneCharacter() {
         // docs/known-bugs.md KB-2: Android counts code points, so 👍🏽 needs two Backspaces here and one on iOS/web.
         // Expected to fail until KB-2 is fixed; it records what the TV does.

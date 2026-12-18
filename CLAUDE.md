@@ -118,13 +118,13 @@ The phone is the owner's daily device. The app on it holds a real pairing.
      `cd hub && PITV_CONFIG_DIR=$W/config PITV_STATE_DIR=$W/state PITV_RUNTIME_DIR=$W/run .venv/bin/pitv-hub --fake --port 18771 --no-advertise`
   2. Create a test device with the same three env vars: `.venv/bin/pitvctl devices add --name "Android UI test" > $W/device.txt`. The token is the last line. Never print it.
   3. Reach the hub over USB with `adb reverse tcp:18771 tcp:18771`. The phone then uses `127.0.0.1:18771`, with no Wi-Fi or firewall involved.
-  4. Keep the phone awake and unlocked. Save `adb shell settings get global stay_on_while_plugged_in`, then run `adb shell svc power stayon true`.
+  4. Keep the phone awake and unlocked. `stay_on_while_plugged_in` does nothing when the phone reports no power (common over USB), so also save `adb shell settings get system screen_off_timeout` and set it to `1800000`. Save `adb shell settings get global stay_on_while_plugged_in`, then run `adb shell svc power stayon true`.
   5. On Xiaomi (MIUI), the system blocks instrumentation from opening the app. Logcat shows `MIUILOG- Permission Denied Activity`, and the first test hangs forever. Run `adb shell appops set com.example.pitv 10021 allow` and leave it allowed: this is a dev phone, so never revert it.
   6. Run the tests in the background (they take several minutes):
      `adb shell am instrument -w -r -e notPackage tv.pitv.app.e2e -e pitvHost 127.0.0.1:18771 -e pitvToken "$TOKEN" com.example.pitv.test/androidx.test.runner.AndroidJUnitRunner`
      For one class, use `-e class tv.pitv.app.LayoutsUiTest` instead of `-e notPackage ...`. The log ends with `OK (n tests)` or with `FAILURES!!!` plus stack traces.
   7. **Clean up, always, even after a failure:**
-     - Set `stay_on_while_plugged_in` back to the saved value (leave appop 10021 on `allow`).
+     - Set `stay_on_while_plugged_in` and `screen_off_timeout` back to the saved values (leave appop 10021 on `allow`).
      - Run `adb reverse --remove tcp:18771`.
      - Stop the fake hub and delete `$W/device.txt`.
      - Launch the app normally once: `adb shell monkey -p com.example.pitv -c android.intent.category.LAUNCHER 1`. Test launches move the owner's `pitv` preferences aside, and a normal start puts them back (`TestIsolation`). Check that `shared_prefs/pitv.uitest-backup.xml` is an empty `<map />` (`adb shell run-as com.example.pitv cat ...`). Never print `pitv.xml`, because it holds tokens.

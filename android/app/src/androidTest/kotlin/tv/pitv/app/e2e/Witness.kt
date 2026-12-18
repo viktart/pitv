@@ -116,6 +116,22 @@ class Witness {
 
     fun pairingCode() = get("/v1/pi/pairing-code", mapOf("timeout" to "15")).second?.optString("code")?.takeIf { it.length == 6 }
 
+    /** Shows a page with one focused text input in Brave on the TV; true once the page has reported in. */
+    fun openBrowserInput() = post("/v1/pi/browser-input/open").second?.optBoolean("ready") == true
+
+    /** True when the input in Brave holds exactly [text] within [timeoutS]; otherwise false and what it held. */
+    fun browserInputIs(
+        text: String,
+        timeoutS: Double = 10.0,
+    ): Pair<Boolean, String> {
+        val (code, body) = get("/v1/pi/browser-input", mapOf("expect" to text, "timeout" to "$timeoutS"))
+        return (code == 200) to (body?.optString("value") ?: "")
+    }
+
+    fun clearBrowserInput() = post("/v1/pi/browser-input/clear").second?.optBoolean("cleared") == true
+
+    fun closeBrowserInput() = post("/v1/pi/browser-input/close")
+
     fun restartHub() = post("/v1/pi/restart-hub").second
 
     fun revokeSelf() = post("/v1/pi/revoke", JSONObject().put("role", "android"))
