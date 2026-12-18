@@ -25,8 +25,10 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="Control the 
 devices_app = typer.Typer(no_args_is_help=True, help="Paired devices.")
 launcher_app = typer.Typer(no_args_is_help=True, help="TV launcher.")
 web_app = typer.Typer(no_args_is_help=True, help="The browser remote (E15).")
+bluetooth_app = typer.Typer(no_args_is_help=True, help="Bluetooth audio devices (E16).")
 app.add_typer(devices_app, name="devices")
 app.add_typer(web_app, name="web")
+app.add_typer(bluetooth_app, name="bluetooth")
 app.add_typer(launcher_app, name="launcher")
 
 JsonOpt = Annotated[bool, typer.Option("--json", help="machine-readable output")]
@@ -80,7 +82,7 @@ def _api(method: str, path: str, **kw: Any) -> Any:
     return body
 
 
-async def _ws_cmd_async(cmd: str, args: dict[str, Any]) -> dict[str, Any]:
+async def _ws_cmd_async(cmd: str, args: dict[str, Any], wait: float = 20) -> dict[str, Any]:
     from websockets.asyncio.client import unix_connect
 
     sock = paths.admin_socket()
@@ -90,7 +92,7 @@ async def _ws_cmd_async(cmd: str, args: dict[str, Any]) -> dict[str, Any]:
         await asyncio.wait_for(ws.recv(), 5)  # hello
         await ws.send(json.dumps({"t": "cmd", "id": 1, "cmd": cmd, "args": args}))
         while True:
-            msg = json.loads(await asyncio.wait_for(ws.recv(), 20))
+            msg = json.loads(await asyncio.wait_for(ws.recv(), wait))
             if msg.get("t") == "ack" and msg.get("id") == 1:
                 if msg.get("ok"):
                     return dict(msg.get("result") or {})
@@ -99,10 +101,10 @@ async def _ws_cmd_async(cmd: str, args: dict[str, Any]) -> dict[str, Any]:
                 raise CliError(f"{err.get('code')}: {err.get('message')}", code)
 
 
-def _cmd(cmd: str, **args: Any) -> dict[str, Any]:
+def _cmd(cmd: str, _wait: float = 20, **args: Any) -> dict[str, Any]:
     clean = {k: v for k, v in args.items() if v is not None}
     try:
-        return asyncio.run(_ws_cmd_async(cmd, clean))
+        return asyncio.run(_ws_cmd_async(cmd, clean, _wait))
     except (OSError, TimeoutError) as exc:
         raise CliError(f"hub not reachable: {exc}") from exc
 
@@ -195,6 +197,107 @@ def volume(
 ) -> None:
     """Volume control."""
     _run(lambda: _print(_cmd("volume", op=op, value=value)))
+
+
+@app.command("audio-settings")
+def audio_settings(
+    *,
+    max_volume: Annotated[int | None, typer.Option(help="volume ceiling, 30-150")] = None,
+    start_volume: Annotated[int | None, typer.Option(help="volume at boot, 0-100")] = None,
+    no_start_volume: Annotated[bool, typer.Option("--no-start-volume", help="do not set a volume at boot")] = False,
+    delay_ms: Annotated[int | None, typer.Option(help="audio delay of --output, -500 to 1000 ms")] = None,
+    output: Annotated[str | None, typer.Option(help="output name for --delay-ms (default: the current output)")] = None,
+    test: Annotated[bool, typer.Option("--test", help="play a short test tone")] = False,
+) -> None:
+    """Show or change the sound settings (volume ceiling, start volume, per-output delay)."""
+    fields: dict[str, Any] = {"max_volume": max_volume, "start_volume": start_volume, "delay_ms": delay_ms, "output": output}
+    if no_start_volume:
+        fields["clear_start_volume"] = True
+    op = "test" if test else "set" if any(v is not None for v in fields.values()) else "get"
+    _run(lambda: _print(_cmd("audio_settings", op=op, **fields)))
+
+
+def _bt_lines(state: dict[str, Any]) -> str:
+    rows = [
+        f"{d['address']}  {d['name']}  [{'connected' if d['connected'] else 'paired' if d['paired'] else 'new'}]"
+        for d in state.get("devices", [])
+    ]
+    return "\n".join(rows) or "no audio devices found"
+
+
+@bluetooth_app.command("list")
+def bluetooth_list(as_json: JsonOpt = False) -> None:
+    """Audio devices BlueZ knows (paired ones, and the ones a scan found a moment ago)."""
+
+    def go() -> None:
+        state = _cmd("bluetooth", op="list")
+        _print(state if as_json else _bt_lines(state), as_json)
+
+    _run(go)
+
+
+@bluetooth_app.command("scan")
+def bluetooth_scan(seconds: Annotated[int, typer.Option(help="how long to look")] = 12) -> None:
+    """Look for nearby audio devices and list them. Put the speaker in pairing mode first."""
+
+    async def go() -> dict[str, Any]:
+        from websockets.asyncio.client import unix_connect
+
+        sock = paths.admin_socket()
+        if not sock.exists():
+            raise CliError(f"hub not reachable: no admin socket at {sock}")
+        async with unix_connect(
+            str(sock), "ws://pitv-hub/api/v1/ws", additional_headers={"Authorization": f"Bearer {_admin_token()}"}
+        ) as ws:
+            await asyncio.wait_for(ws.recv(), 5)
+
+            async def call(n: int, op: str) -> dict[str, Any]:
+                await ws.send(json.dumps({"t": "cmd", "id": n, "cmd": "bluetooth", "args": {"op": op}}))
+                while True:
+                    msg = json.loads(await asyncio.wait_for(ws.recv(), 30))
+                    if msg.get("t") == "ack" and msg.get("id") == n:
+                        if not msg.get("ok"):
+                            raise CliError(f"{msg['error']['code']}: {msg['error']['message']}")
+                        return dict(msg.get("result") or {})
+
+            await call(1, "scan")  # a scan ends when this connection closes, so it stays open while we wait
+            await asyncio.sleep(seconds)
+            state = await call(2, "list")
+            await call(3, "stop_scan")
+            return state
+
+    def run() -> None:
+        _print(_bt_lines(asyncio.run(go())), False)
+
+    _run(run)
+
+
+def _bt_action(op: str, address: str) -> None:
+    _run(lambda: _print(_bt_lines(_cmd("bluetooth", 60, op=op, address=address)), False))
+
+
+@bluetooth_app.command("pair")
+def bluetooth_pair(address: str) -> None:
+    """Pair, trust and connect a device (it must have been found by a scan or already be known)."""
+    _bt_action("pair", address)
+
+
+@bluetooth_app.command("connect")
+def bluetooth_connect(address: str) -> None:
+    """Connect a paired device."""
+    _bt_action("connect", address)
+
+
+@bluetooth_app.command("disconnect")
+def bluetooth_disconnect(address: str) -> None:
+    """Disconnect a device but keep it paired."""
+    _bt_action("disconnect", address)
+
+
+@bluetooth_app.command("forget")
+def bluetooth_forget(address: str) -> None:
+    """Remove a paired device."""
+    _bt_action("forget", address)
 
 
 @app.command()

@@ -394,10 +394,10 @@ export class HubClient {
   /**
    * Send a command and wait for its ack (3 s). Resolves with the ack's `result`; rejects with a HubError carrying the
    * hub's code, or `disconnected` / `timeout`. Never queued while offline.
-   * @param {string} cmd @param {Record<string, unknown>} [args]
+   * @param {string} cmd @param {Record<string, unknown>} [args] @param {number} [timeoutMs] longer than the default for slow steps such as Bluetooth pairing
    * @returns {Promise<any>}
    */
-  send(cmd, args = {}) {
+  send(cmd, args = {}, timeoutMs = this.#timing.ackTimeoutMs) {
     const sock = this.#sock;
     if (this.#state !== 'connected' || !sock) {
       return Promise.reject(new HubError({ code: 'disconnected', message: 'Not connected to the hub' }));
@@ -407,7 +407,7 @@ export class HubClient {
       const timer = this.#timers.setTimeout(() => {
         this.#pending.delete(id);
         reject(new HubError({ code: 'timeout', message: 'The hub did not answer in time' }));
-      }, this.#timing.ackTimeoutMs);
+      }, timeoutMs);
       this.#pending.set(id, { resolve, reject, timer });
       try {
         sock.send(encodeCmd(id, cmd, args));

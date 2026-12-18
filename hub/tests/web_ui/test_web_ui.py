@@ -197,6 +197,45 @@ async def test_a_tv_with_cec_keeps_its_buttons(web: Web) -> None:
     assert "TV control isn't available" not in await page.eval("document.body.innerText")
 
 
+async def test_pairing_a_bluetooth_speaker_from_the_tv_and_audio_sheet(web: Web) -> None:
+    from pitv_hub.backends.base import BluetoothError, BtDevice
+
+    page, hub = web.page, web.live.hub
+    bt = hub.backends.bluetooth
+    bt.nearby = {"AA:BB:CC:DD:EE:01": BtDevice("AA:BB:CC:DD:EE:01", "Kitchen speaker", audio=True)}  # type: ignore[attr-defined]
+    await web.open_remote()
+    await page.tap("TV & audio")
+    await page.wait_for_control("Scan for speakers")
+    await page.tap("Scan for speakers")
+    await page.wait_text("Kitchen speaker")
+    await page.wait_text("Not paired")
+    bt.fail = BluetoothError("not_in_pairing_mode", "The device did not answer. Put it in pairing mode and try again.")  # type: ignore[attr-defined]
+    await page.tap("Pair")
+    await page.wait_text("Put it in pairing mode")  # the failure is said in plain words
+    await page.tap("Pair")
+    await page.wait_for_control("Disconnect")
+    assert bt.known["AA:BB:CC:DD:EE:01"].connected  # type: ignore[attr-defined]
+    await page.tap("Disconnect")
+    await page.wait_for_control("Connect")
+
+
+async def test_the_volume_ceiling_and_audio_delay_are_set_from_the_sheet(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.open_remote()
+    await page.tap("TV & audio")
+    await page.wait_for_control("Audio delay")
+    await page.eval(
+        "(() => { const el = document.getElementById('audio-delay'); el.value = '200'; el.dispatchEvent(new Event('change')); })()"
+    )
+    await settle(0.6)
+    assert hub.audio_service.settings.delay_ms == {"HDMI": 200}  # type: ignore[union-attr]
+    await page.eval(
+        "(() => { const el = document.getElementById('max-volume'); el.value = '60'; el.dispatchEvent(new Event('change')); })()"
+    )
+    await settle(0.6)
+    assert hub.audio_service.settings.max_volume == 60  # type: ignore[union-attr]
+
+
 # ---------------------------------------------------------------------------------------------------------- trackpad
 
 

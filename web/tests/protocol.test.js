@@ -10,6 +10,7 @@ import {
   pairStartBody,
   parseActions,
   parseApps,
+  parseBluetooth,
   parseDevices,
   parseErrorEnvelope,
   parseInfo,
@@ -86,6 +87,9 @@ Deno.test('every fixture decodes through the web client parsers or is a native-o
         assertEquals(v.map((d) => d.is_self), raw.devices.map((d) => d.is_self === true), file);
         break;
       }
+      case 'http.bluetooth':
+        assertEquals(parseBluetooth(raw), raw, file);
+        break;
       case 'http.system_status':
         assertEquals(parseSystemStatus(raw), raw, file);
         break;

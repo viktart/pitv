@@ -243,6 +243,49 @@ class SystemBackend(Protocol):
         ...
 
 
+# --------------------------------------------------------------- bluetooth
+
+
+@dataclass(frozen=True)
+class BtDevice:
+    address: str
+    name: str
+    audio: bool = False
+    paired: bool = False
+    connected: bool = False
+    trusted: bool = False
+
+
+class BluetoothError(Exception):
+    """A Bluetooth step failed. ``reason``: not_in_pairing_mode, pin_needed, out_of_range, no_adapter, timeout or failed."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+class BluetoothBackend(Protocol):
+    async def adapter_ready(self) -> bool:
+        """An adapter exists and is powered."""
+        ...
+
+    async def start_scan(self, seconds: int) -> None:
+        """Begin discovery; it ends by itself after ``seconds``."""
+        ...
+
+    async def stop_scan(self) -> None: ...
+    @property
+    def scanning(self) -> bool: ...
+    async def devices(self) -> list[BtDevice]: ...
+    async def pair(self, address: str) -> None:
+        """Pair and trust. Raises :class:`BluetoothError`."""
+        ...
+
+    async def connect(self, address: str) -> None: ...
+    async def disconnect(self, address: str) -> None: ...
+    async def forget(self, address: str) -> None: ...
+
+
 # ------------------------------------------------------------------ display
 
 
@@ -269,5 +312,6 @@ class Backends:
     mirror: MirrorBackend
     system: SystemBackend
     display: DisplayBackend
+    bluetooth: BluetoothBackend
     fake: bool = False
     extras: dict[str, Any] = field(default_factory=dict)

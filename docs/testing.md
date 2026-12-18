@@ -109,6 +109,20 @@ Open `http://pitv.local:8765/` on the phone. The automated browser tests run on 
 - [ ] VoiceOver (Safari) or TalkBack (Chrome) can reach and operate every button of the Remote.
 - [ ] With the Pi's hub restarted (`systemctl --user restart pitv-hub`) the open page reconnects by itself.
 
+### 5.6 Bluetooth audio and sound settings (E16), on both apps and the web client
+
+Needs a Bluetooth speaker or headphones that can be put in pairing mode, and a TV or video with a visible speaker (lips or claps).
+
+- [ ] Settings → TV, audio & mirroring → Bluetooth → *Scan for speakers*: the device appears within about 15 seconds while it is in pairing mode, and nothing but audio devices (no phones, watches or TVs) is listed.
+- [ ] *Pair*: the speaker connects, and "Output" now lists it (and plays sound) within a few seconds. A device that is not in pairing mode says so in plain words.
+- [ ] A device that wants a PIN says that it cannot be paired from here. Note which devices these were.
+- [ ] Switch the speaker off and on: it reconnects by itself. Reboot the Pi (ask first) and do it again.
+- [ ] *Disconnect* and *Connect* from the app; *Forget* asks first, and the speaker no longer reconnects.
+- [ ] Sound: set the volume ceiling to 60 and press volume up past it: the volume stops at 60. Set it back.
+- [ ] Audio delay: with a video playing through the speaker, move the delay until the sound matches the picture, use *Play a test sound* to hear the change; start a new video and restart the hub: the delay is still applied.
+- [ ] Each output remembers its volume: set HDMI to 30 and the speaker to 70, switch between them in the app and the volume follows.
+- [ ] A scan ends when the app is closed or the screen is left (the Pi's Bluetooth stops discovering within a minute).
+
 ## 6. Results log
 
 | Date | Commit | Test | Result | Notes |

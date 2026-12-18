@@ -26,6 +26,7 @@ from .services import system as system_service
 from .services.actions import ActionService
 from .services.apps import AppService
 from .services.audio import AudioService
+from .services.bluetooth import BluetoothService
 from .services.events import EventBus, SessionQueue, StateStore
 from .services.input import InputService
 from .services.launcher import LauncherSupervisor
@@ -112,6 +113,7 @@ class HubContext:
     input: InputService | None = None
     apps_service: AppService | None = None
     audio_service: AudioService | None = None
+    bluetooth_service: BluetoothService | None = None
     actions_service: ActionService | None = None
     mirror_service: MirrorService | None = None
     launcher_supervisor: LauncherSupervisor | None = None
@@ -221,6 +223,8 @@ class HubContext:
             await self.windows_service.stop()
         if self.audio_service is not None:
             await self.audio_service.stop()
+        if self.bluetooth_service is not None:
+            await self.bluetooth_service.stop()
         if self.actions_service is not None:
             await self.actions_service.stop()
 
@@ -285,6 +289,7 @@ def register_core_commands(ctx: HubContext) -> None:
     from .services import actions as actions_module
     from .services import apps as apps_module
     from .services import audio as audio_module
+    from .services import bluetooth as bluetooth_module
     from .services import input as input_service
     from .services import mirror as mirror_module
     from .services import windows as windows_module
@@ -293,6 +298,7 @@ def register_core_commands(ctx: HubContext) -> None:
     actions_module.register(ctx)
     mirror_module.register(ctx)
     audio_module.register(ctx)
+    bluetooth_module.register(ctx)
     windows_module.register(ctx)
     from .services import playback
 

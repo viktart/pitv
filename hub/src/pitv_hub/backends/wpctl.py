@@ -11,7 +11,7 @@ from .base import ProcessBackend, SinkInfo, VolumeInfo
 DEFAULT_SINK_TTL_S = 10.0  # how long the default output is remembered between volume reads
 
 SINK = "@DEFAULT_AUDIO_SINK@"
-MAX_VOLUME = 100
+MAX_VOLUME = 150  # the ceiling a user may configure (E16-S03); the hub applies its own, lower, ceiling
 TIMEOUT_S = 2.0
 _VOL = re.compile(r"Volume:\s*([0-9.]+)(\s*\[MUTED\])?")
 _SINK_LINE = re.compile(r"^[\s│├└─]*(\*)?\s*(\d+)\.\s+(.*?)\s*(?:\[vol:.*)?$")
@@ -67,7 +67,7 @@ class WpctlBackend:
         return VolumeInfo(level, muted, self._default_sink)
 
     async def set_volume(self, pct: int) -> VolumeInfo:
-        await self._run("set-volume", SINK, f"{max(0, min(MAX_VOLUME, pct))}%")
+        await self._run("set-volume", "-l", "1.5", SINK, f"{max(0, min(MAX_VOLUME, pct))}%")
         return await self.volume()
 
     async def step(self, delta: int) -> VolumeInfo:

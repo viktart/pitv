@@ -323,6 +323,18 @@ async def _disk(_hub: HubContext | None) -> CheckResult:
     return CheckResult("disk.free", "fail", f"only {free_gb:.1f} GB free", "free up space (apt clean, old logs)")
 
 
+@hardware("bluetooth.adapter")
+async def _bluetooth(_hub: HubContext | None) -> CheckResult:
+    rc, out = await _run(["bluetoothctl", "show"])
+    if rc == -1:
+        return CheckResult("bluetooth.adapter", "skipped", out)
+    if rc == 0 and "Powered: yes" in out:
+        return CheckResult("bluetooth.adapter", "ok", "adapter present and powered")
+    if rc == 0:
+        return CheckResult("bluetooth.adapter", "warn", "adapter is powered off", "bluetoothctl power on")
+    return CheckResult("bluetooth.adapter", "warn", "no Bluetooth adapter or service", "systemctl status bluetooth; sudo apt install bluez")
+
+
 @hardware("timer.ytdlp")
 async def _timer(_hub: HubContext | None) -> CheckResult:
     rc, out = await _run(["systemctl", "--user", "is-active", "pitv-ytdlp-update.timer"])

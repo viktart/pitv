@@ -52,6 +52,10 @@ sealed interface HubEvent {
 
     data class Mirroring(val state: MirroringState) : HubEvent
 
+    data class Bluetooth(val state: BluetoothState) : HubEvent
+
+    data class AudioSettingsChanged(val state: AudioSettings) : HubEvent
+
     data class AppsChanged(val version: Int) : HubEvent
 
     data class ActionsChanged(val version: Int) : HubEvent
@@ -99,6 +103,8 @@ sealed interface ServerMessage {
                 "foreground" -> HubEvent.ForegroundChanged(dec(Foreground.serializer()))
                 "tv" -> HubEvent.Tv(dec(TvState.serializer()))
                 "mirroring" -> HubEvent.Mirroring(dec(MirroringState.serializer()))
+                "bluetooth" -> HubEvent.Bluetooth(dec(BluetoothState.serializer()))
+                "audio_settings" -> HubEvent.AudioSettingsChanged(dec(AudioSettings.serializer()))
                 "apps_changed" -> HubEvent.AppsChanged(data.jsonObject["apps_version"]?.jsonPrimitive?.intOrNull ?: 0)
                 "actions_changed" -> HubEvent.ActionsChanged(data.jsonObject["actions_version"]?.jsonPrimitive?.intOrNull ?: 0)
                 "action_finished" -> HubEvent.ActionRunFinished(dec(ActionFinished.serializer()))

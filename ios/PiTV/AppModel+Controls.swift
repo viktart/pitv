@@ -55,4 +55,42 @@ extension AppModel {
     }
 
     func setSink(_ id: String) async { _ = await send("audio_output", .object(["op": "set", "sink_id": .string(id)])) }
+
+    // MARK: Bluetooth and sound settings (E16)
+
+    /// Runs a Bluetooth command and keeps the answer (the new list). Returns a sentence for the user when it failed.
+    @discardableResult
+    func bluetoothCall(_ op: String, _ address: String? = nil) async -> String? {
+        var args: [String: JSONValue] = ["op": .string(op)]
+        if let address { args["address"] = .string(address) }
+        // Pairing and connecting can take half a minute; the default acknowledgement timeout would cut them short.
+        let slow = op == "pair" || op == "connect"
+        switch await send("bluetooth", .object(args), timeout: slow ? .seconds(60) : nil) {
+        case .success(let ack):
+            if let result = ack.result, let data = try? JSONEncoder().encode(result), let state = try? JSONDecoder().decode(BluetoothState.self, from: data) {
+                bluetooth = state
+            }
+            return nil
+        case .failure(let error):
+            await refreshBluetooth()
+            return Self.describe(error)
+        }
+    }
+
+    func refreshBluetooth() async { _ = await bluetoothCall("list") }
+
+    /// `op: get`, or `set` with fields; the answer is the settings as they are now.
+    @discardableResult
+    func audioSettingsCall(_ fields: [String: JSONValue] = [:]) async -> String? {
+        var args = fields
+        if args["op"] == nil { args["op"] = .string("get") }
+        switch await send("audio_settings", .object(args)) {
+        case .success(let ack):
+            if let result = ack.result, let data = try? JSONEncoder().encode(result), let value = try? JSONDecoder().decode(AudioSettings.self, from: data) {
+                audioSettings = value
+            }
+            return nil
+        case .failure(let error): return Self.describe(error)
+        }
+    }
 }

@@ -30,6 +30,8 @@ import tv.pitv.app.layout.LiveTyping
 import tv.pitv.app.media.MediaControlService
 import tv.pitv.app.media.shouldShowMediaNotification
 import tv.pitv.core.ActionFinished
+import tv.pitv.core.AudioSettings
+import tv.pitv.core.BluetoothState
 import tv.pitv.core.ButtonAction
 import tv.pitv.core.ConnectionState
 import tv.pitv.core.HubClient
@@ -384,6 +386,43 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Bluetooth and sound settings (E16)
+
+    /** The last Bluetooth list and sound settings the hub sent; null until this phone has asked. */
+    val bluetooth = MutableStateFlow<BluetoothState?>(null)
+    val audioSettings = MutableStateFlow<AudioSettings?>(null)
+
+    /** Runs a Bluetooth command and keeps the answer (the new list). Returns a sentence for the user when it failed. */
+    suspend fun bluetoothCall(
+        op: String,
+        address: String? = null,
+    ): String? {
+        val args =
+            buildJsonObject {
+                put("op", op)
+                if (address != null) put("address", address)
+            }
+        // Pairing and connecting can take half a minute: the default acknowledgement timeout would cut them short.
+        val slow = op == "pair" || op == "connect"
+        return try {
+            val ack = client?.send("bluetooth", args, if (slow) 60_000L else null) ?: return "Not connected to the TV"
+            ack.result?.let { r -> runCatching { PitvJson.decodeFromJsonElement(BluetoothState.serializer(), r) }.getOrNull() }?.let { bluetooth.value = it }
+            null
+        } catch (e: Exception) {
+            if (op != "list") bluetoothCall("list")
+            describe(e)
+        }
+    }
+
+    suspend fun audioSettingsCall(fields: JsonObject = buildJsonObject { put("op", "get") }): String? =
+        try {
+            val ack = client?.send("audio_settings", fields) ?: return "Not connected to the TV"
+            ack.result?.let { r -> runCatching { PitvJson.decodeFromJsonElement(AudioSettings.serializer(), r) }.getOrNull() }?.let { audioSettings.value = it }
+            null
+        } catch (e: Exception) {
+            describe(e)
+        }
+
     suspend fun setSink(id: String) {
         runCatching { client?.send("audio_output", buildJsonObject { put("op", "set"); put("sink_id", id) }) }.getOrNull()
     }
@@ -566,6 +605,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 syncIrCache(hubState.value)
             }
             is HubEvent.Mirroring -> hubState.value = s?.copy(mirroring = e.state)
+            is HubEvent.Bluetooth -> bluetooth.value = e.state
+            is HubEvent.AudioSettingsChanged -> audioSettings.value = e.state
             is HubEvent.AppsChanged, is HubEvent.ActionsChanged -> refreshLists()
             is HubEvent.ToastShown -> notice.value = e.value.message
             is HubEvent.ActionRunFinished -> {

@@ -15,6 +15,7 @@ def build_backends(fake: bool) -> Backends:
     if fake:
         from .fake import (
             FakeAudio,
+            FakeBluetooth,
             FakeCec,
             FakeDisplay,
             FakeInput,
@@ -41,9 +42,19 @@ def build_backends(fake: bool) -> Backends:
             mirror=FakeMirror(),
             system=FakeSystem(),
             display=display,
+            bluetooth=_fake_bluetooth(FakeBluetooth),
             fake=True,
         )
     return _build_real()
+
+
+def _fake_bluetooth(factory: Any) -> Any:
+    """The fake hub on the Mac has one speaker nearby, so a phone can try the scan and pair screens without hardware."""
+    from .base import BtDevice
+
+    fake = factory()
+    fake.nearby = {"AA:BB:CC:DD:EE:01": BtDevice("AA:BB:CC:DD:EE:01", "Fake Speaker", audio=True)}
+    return fake
 
 
 def _philips_edid() -> bytes:
@@ -75,6 +86,7 @@ def _build_real() -> Backends:
     except Exception as exc:  # no evdev (macOS) or no /dev/uinput permission: the hub still runs
         log.warning("uinput unavailable: %s", exc)
         input_backend = na("input")
+    from .bluetooth import BluezCtlBackend
     from .cec import CecCtlBackend
     from .display import SysfsDisplay
     from .mirror import SystemdAdbMirror
@@ -98,5 +110,6 @@ def _build_real() -> Backends:
         mirror=SystemdAdbMirror(process),
         system=SystemctlSystem(process),
         display=SysfsDisplay(),
+        bluetooth=BluezCtlBackend(process),
         fake=False,
     )

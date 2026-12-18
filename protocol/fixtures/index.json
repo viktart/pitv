@@ -152,6 +152,24 @@
     "cmd_tv_ir_set_pronto.json": {
       "kind": "ws.client.cmd"
     },
+    "cmd_bluetooth_scan.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_bluetooth_pair.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_audio_settings_set.json": {
+      "kind": "ws.client.cmd"
+    },
+    "evt_bluetooth.json": {
+      "kind": "ws.evt"
+    },
+    "evt_audio_settings.json": {
+      "kind": "ws.evt"
+    },
+    "bluetooth_response.json": {
+      "kind": "http.bluetooth"
+    },
     "cmd_tv_ir_clear.json": {
       "kind": "ws.client.cmd"
     },

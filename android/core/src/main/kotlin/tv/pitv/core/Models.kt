@@ -124,6 +124,33 @@ data class PairedDevice(
 )
 
 @Serializable
+data class BluetoothDevice(
+    val address: String,
+    val name: String,
+    val audio: Boolean = true,
+    val paired: Boolean = false,
+    val connected: Boolean = false,
+    val trusted: Boolean = false,
+)
+
+@Serializable
+data class BluetoothState(
+    val available: Boolean = false,
+    val scanning: Boolean = false,
+    val pairing: String? = null,
+    val devices: List<BluetoothDevice> = emptyList(),
+)
+
+/** What phones can tune about the sound (E16-S03). Per-output values are keyed by the output's name. */
+@Serializable
+data class AudioSettings(
+    @SerialName("start_volume") val startVolume: Int? = null,
+    @SerialName("max_volume") val maxVolume: Int = 100,
+    @SerialName("delay_ms") val delayMs: Map<String, Int> = emptyMap(),
+    val volumes: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
 data class DevicesResponse(val devices: List<PairedDevice>)
 
 @Serializable

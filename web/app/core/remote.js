@@ -27,14 +27,14 @@ export function describeError(error) {
 
 /**
  * @param {object} options
- * @param {{ send: (cmd: string, args?: Record<string, unknown>) => Promise<any> }} options.client
+ * @param {{ send: (cmd: string, args?: Record<string, unknown>, timeoutMs?: number) => Promise<any> }} options.client
  * @param {() => import('./protocol.js').Playback | null} options.playback the latest playback snapshot
  * @param {(error: unknown) => void} [options.onError]
  */
 export function createRemote({ client, playback, onError = () => {} }) {
-  /** @param {string} cmd @param {Record<string, unknown>} [args] */
-  const run = (cmd, args = {}) =>
-    client.send(cmd, args).catch((error) => {
+  /** @param {string} cmd @param {Record<string, unknown>} [args] @param {number} [timeoutMs] */
+  const run = (cmd, args = {}, timeoutMs) =>
+    client.send(cmd, args, timeoutMs).catch((error) => {
       onError(error);
       return null;
     });
@@ -76,6 +76,14 @@ export function createRemote({ client, playback, onError = () => {} }) {
     action: (id, confirm = false) => run('action', { id, confirm }),
     /** @param {'wake' | 'standby' | 'activate_input' | 'status'} op */
     tv: (op) => run('tv', { op }),
+    /**
+     * Bluetooth audio devices (E16). Pairing and connecting can take a while, so they wait up to a minute for the hub's answer.
+     * @param {'list' | 'scan' | 'stop_scan' | 'pair' | 'connect' | 'disconnect' | 'forget'} op @param {string} [address]
+     */
+    bluetooth: (op, address) =>
+      run('bluetooth', address ? { op, address } : { op }, op === 'pair' || op === 'connect' ? 60_000 : undefined),
+    /** Read or change the sound settings (E16-S03). @param {Record<string, unknown>} [args] */
+    audioSettings: (args = { op: 'get' }) => run('audio_settings', args),
     /** The audio outputs, with `default` marking the current one. */
     audioOutputs: () => run('audio_output', { op: 'list' }),
     /** @param {string} sinkId */

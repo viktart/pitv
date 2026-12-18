@@ -1,0 +1,9 @@
+{
+  "t": "cmd",
+  "id": 34,
+  "cmd": "bluetooth",
+  "args": {
+    "op": "pair",
+    "address": "AA:BB:CC:DD:EE:01"
+  }
+}

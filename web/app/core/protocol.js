@@ -24,6 +24,9 @@ export const CLOSE_SLOW_CLIENT = 4429;
  * @property {QueueItem[]} queue
  * @property {{ code: string, message: string } | null} error
  */
+/** @typedef {{ address: string, name: string, audio: boolean, paired: boolean, connected: boolean, trusted: boolean }} BluetoothDevice */
+/** @typedef {{ available: boolean, scanning: boolean, pairing: string | null, devices: BluetoothDevice[] }} BluetoothState */
+/** @typedef {{ start_volume: number | null, max_volume: number, delay_ms: Record<string, number>, volumes: Record<string, number> }} AudioSettings */
 /** @typedef {{ level: number, muted: boolean, sink: { id: string, name: string } | null }} Volume */
 /** @typedef {{ app: string, app_id: string | null }} Foreground */
 /** @typedef {{ set_id: string | null, table_version: number | null, pronto: Record<string, string> | null }} TvIr */
@@ -151,6 +154,43 @@ export function parseTv(v) {
   };
 }
 
+/** @param {unknown} v @returns {BluetoothState} */
+export function parseBluetooth(v) {
+  const o = obj(v);
+  return {
+    available: bool(o.available),
+    scanning: bool(o.scanning),
+    pairing: strOrNull(o.pairing),
+    devices: (Array.isArray(o.devices) ? o.devices : []).filter(isObject).map((d) => ({
+      address: str(d.address),
+      name: str(d.name),
+      audio: d.audio !== false,
+      paired: bool(d.paired),
+      connected: bool(d.connected),
+      trusted: bool(d.trusted),
+    })),
+  };
+}
+
+/** @param {unknown} map @returns {Record<string, number>} */
+function numberMap(map) {
+  /** @type {Record<string, number>} */
+  const out = {};
+  if (isObject(map)) { for (const [k, val] of Object.entries(map)) if (typeof val === 'number') out[k] = val; }
+  return out;
+}
+
+/** @param {unknown} v @returns {AudioSettings} */
+export function parseAudioSettings(v) {
+  const o = obj(v);
+  return {
+    start_volume: numOrNull(o.start_volume),
+    max_volume: num(o.max_volume, 100),
+    delay_ms: numberMap(o.delay_ms),
+    volumes: numberMap(o.volumes),
+  };
+}
+
 /** @param {unknown} v @returns {Mirroring} */
 export function parseMirroring(v) {
   const o = obj(v);
@@ -203,6 +243,8 @@ const EVENT_PARSERS = {
   foreground: parseForeground,
   tv: parseTv,
   mirroring: parseMirroring,
+  bluetooth: parseBluetooth,
+  audio_settings: parseAudioSettings,
   apps_changed: (d) => ({ apps_version: num(obj(d).apps_version, 0) }),
   actions_changed: (d) => ({ actions_version: num(obj(d).actions_version, 0) }),
   action_finished: (d) => {

@@ -1,0 +1,15 @@
+{
+  "t": "evt",
+  "evt": "audio_settings",
+  "data": {
+    "start_volume": 30,
+    "max_volume": 80,
+    "delay_ms": {
+      "HDMI": 0,
+      "Living room speaker": 150
+    },
+    "volumes": {
+      "HDMI": 40
+    }
+  }
+}

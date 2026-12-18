@@ -16,6 +16,8 @@ import { parseHubRef, parseState } from './protocol.js';
  * @property {import('./protocol.js').Volume | null} volume
  * @property {import('./protocol.js').Tv | null} tv
  * @property {import('./protocol.js').Mirroring | null} mirroring
+ * @property {import('./protocol.js').BluetoothState | null} bluetooth the last Bluetooth list the hub sent (null until a phone asks)
+ * @property {import('./protocol.js').AudioSettings | null} audioSettings
  * @property {number} appsVersion
  * @property {number} actionsVersion
  */
@@ -33,6 +35,8 @@ export function initialState() {
     volume: null,
     tv: null,
     mirroring: null,
+    bluetooth: null,
+    audioSettings: null,
     appsVersion: 0,
     actionsVersion: 0,
   };
@@ -99,6 +103,10 @@ export function applyEvent(state, event, now = Date.now()) {
       return { ...state, tv: event.data };
     case 'mirroring':
       return { ...state, mirroring: event.data };
+    case 'bluetooth':
+      return { ...state, bluetooth: event.data };
+    case 'audio_settings':
+      return { ...state, audioSettings: event.data };
     case 'apps_changed':
       return { ...state, appsVersion: event.data.apps_version };
     case 'actions_changed':

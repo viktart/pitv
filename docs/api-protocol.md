@@ -56,6 +56,7 @@ HTTP errors and WebSocket acks use the same error object:
 | `locked` | 429 | Too many attempts / rate limited. `details.retry_after_s` says how long to wait |
 | `incompatible_api` | 426 | Client API outside the supported range |
 | `not_implemented` | 501 | Command exists in the catalog but is not available in this hub version |
+| `bluetooth_failed` | 502 | A Bluetooth step failed; `details.reason` says why (see `bluetooth`) |
 | `unavailable` | 503 | The hardware or helper behind the command is missing right now (e.g. no HDMI-CEC device) |
 | `internal` | 500 | Unexpected error (details logged on the hub) |
 
@@ -175,6 +176,7 @@ Response `202`:
 
 | Method & path | Body | Response |
 |---|---|---|
+| `GET /api/v1/bluetooth` | — | `BluetoothState` (§3.4) |
 | `GET /api/v1/apps` | — | `{"apps": [App]}` |
 | `POST /api/v1/apps/{id}/launch` | — | `202 {"result": "launched" \| "focused"}` |
 | `POST /api/v1/apps/{id}/close` | — | `202 {}` |
@@ -257,6 +259,8 @@ Events:
 | `foreground` | `{"app": "<apps id>" \| "launcher" \| "mpv" \| "desktop" \| "mirroring" \| "unknown", "app_id": "…"}` |
 | `tv` | Same shape as `state.tv` |
 | `mirroring` | Same shape as `state.mirroring` |
+| `bluetooth` | `BluetoothState`: sent whenever the list or a scan changes (E16) |
+| `audio_settings` | `AudioSettings`: sent whenever a phone changes them (E16) |
 | `apps_changed` | `{"apps_version": n}`; client refetches `/apps` |
 | `actions_changed` | `{"actions_version": n}`; client refetches `/actions` |
 | `action_finished` | `{"run_id","id","exit_code","duration_ms","output_tail"}` (`output_tail` ≤ 4 KB, only if output mode ≠ none) |
@@ -315,6 +319,8 @@ Rate limits per connection:
 | `action` | `{"id": "update-ytdlp", "confirm": true}` | `{"run_id": "r_…"}` |
 | `action_cancel` | `{"run_id": "r_…"}` | `{}` |
 | `tv` | `{"op": "wake" \| "standby" \| "activate_input" \| "status" \| "ir_set" \| "ir_clear", …}`. `ir_set` takes `{"set_id": "philips-rc5", "table_version": 1}` or `{"pronto": {"power": "0000 006D …", "input": "…"}}` (see below) | `state.tv` |
+| `bluetooth` | `{"op": "list" \| "scan" \| "stop_scan" \| "pair" \| "connect" \| "disconnect" \| "forget", "address": "AA:BB:CC:DD:EE:01"}` (address only for the last four) | `BluetoothState` |
+| `audio_settings` | `{"op": "get"}` `{"op": "test"}` plays a short tone through the current output (to judge `delay_ms` by ear), or `{"op": "set", "start_volume": 30, "clear_start_volume": true, "max_volume": 80, "output": "HDMI", "delay_ms": 150}`. Every field of `set` is optional; `output` defaults to the current output | `AudioSettings` |
 | `mirror` | `{"op": "airplay_enable" \| "airplay_disable" \| "status"}` | `state.mirroring` |
 | `mirror` | `{"op": "android_pair", "host": "192.168.1.23", "port": 37123, "code": "123456"}` | `{"paired": true}` |
 | `mirror` | `{"op": "android_start", "host": "192.168.1.23", "port": 40111}` / `{"op": "android_stop"}` | `state.mirroring` |
@@ -331,6 +337,10 @@ Rate limits per connection:
 **`state.tv` fields** (E10-S12): `power`, `active_source`, `cec_available`, and, optional (`null` when unknown), `brand` (the 3-letter EDID manufacturer ID of the connected display, such as `PHL`, `SAM`, `GSM` for LG, `SNY`; read from `/sys/class/drm`, with or without CEC), `model` (the EDID monitor name) and `ir` (`null`, or the infrared code set the owner picked on a phone: `{"set_id", "table_version"}` for a set bundled with the Android app, or `{"pronto": {"power": …, "power_on": …, "power_off": …, "input": …}}`). The hub refreshes `state.tv` at start-up and every 30 s while a client is connected.
 
 `tv` op `ir_set` stores the choice in the hub's state directory (`tv-ir.json`, not a user config file) so every Android phone with an infrared emitter paired to this hub uses it. It validates the shape: `set_id` is 1–64 characters of `A-Za-z0-9_.-` with a `table_version` ≥ 1, or `pronto` has `power` (or both `power_on` and `power_off`) plus optionally `input`, each a Pronto hex string of at most 1 KB. Otherwise `invalid_args`. `ir_clear` removes it. Neither needs HDMI-CEC; the CEC ops still answer `unavailable` without it. The hub never sends infrared itself: only an Android phone can (ADR-018).
+
+**`bluetooth`** (E16-S02). `BluetoothState` is `{"available": bool, "scanning": bool, "pairing": "<address>" | null, "devices": [{"address", "name", "audio", "paired", "connected", "trusted"}]}`. `available` means an adapter exists and is powered. Only audio devices (A2DP sink UUID, audio class of device or an audio icon) are listed, connected ones first, then paired, then new. `scan` runs at most 60 s and stops by itself when the last client disconnects; while it runs the hub publishes `bluetooth` events as devices turn up (nothing polls when nobody scans). `pair` stops the scan, pairs, trusts and connects; the new output shows up in `audio_output` within a few seconds. An `address` must come from the last list the hub produced (`not_found` otherwise); only one `pair`/`connect`/`disconnect`/`forget` runs at a time (`busy`). Failures are `bluetooth_failed` (HTTP 502) with `details.reason` ∈ `no_adapter`, `out_of_range`, `not_in_pairing_mode`, `refused` (the device wants a PIN or turned the pairing down), `busy`, `timeout`, `failed`, and a message fit to show.
+
+**`audio_settings`** (E16-S03). `AudioSettings` is `{"start_volume": 0–100 | null, "max_volume": 30–150, "delay_ms": {"<output name>": -500…1000}, "volumes": {"<output name>": 0–100}}`. `max_volume` (default 100) caps `volume set` and `step`; lowering it lowers a louder volume. `start_volume` is applied once when the hub starts. `volumes` is what each output was last set to: when the default output changes (a speaker connects, or `audio_output set`), the new default gets its own volume back. `delay_ms` for the current output is sent to mpv as `audio-delay` when playback starts and when the output changes. The values live in the hub's state directory (`audio.json`).
 
 `SystemStatus`:
 

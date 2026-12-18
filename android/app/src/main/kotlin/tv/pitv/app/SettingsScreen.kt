@@ -31,6 +31,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.testTag
@@ -406,6 +410,8 @@ private fun TvAudioSettings(vm: AppModel) {
             }
         }
     }
+    BluetoothGroup(vm)
+    SoundGroup(vm, sinks)
     TvControlGroup(vm)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pt.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MirroringSection(vm)
@@ -545,4 +551,129 @@ private fun IrSetupDialog(
             }
         },
     )
+}
+
+/** Pairing speakers and headphones from the phone (E16-S05): scan, pair, connect, disconnect, forget. */
+@Composable
+private fun BluetoothGroup(vm: AppModel) {
+    val state by vm.bluetooth.collectAsState()
+    val link by vm.link.collectAsState()
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var forgetting by remember { mutableStateOf<tv.pitv.core.BluetoothDevice?>(null) }
+    LaunchedEffect(link) { if (link == Link.Connected) message = vm.bluetoothCall("list") }
+    DisposableEffect(Unit) {
+        onDispose { if (vm.bluetooth.value?.scanning == true) scope.launch { vm.bluetoothCall("stop_scan") } } // a scan ends with the screen
+    }
+    Group("Bluetooth", "Put the speaker or headphones in pairing mode, then scan. Some devices need a PIN, which Pi TV cannot enter.") {
+        val s = state
+        if (s != null && !s.available) {
+            Text("No Bluetooth adapter is ready on the Pi.", color = Pt.textSecondary, modifier = Modifier.testTag("bt-unavailable"))
+        } else {
+            TextButton(
+                { scope.launch { message = vm.bluetoothCall(if (s?.scanning == true) "stop_scan" else "scan") } },
+                Modifier.heightIn(min = 48.dp).testTag("bt-scan"),
+            ) { Text(if (s?.scanning == true) "Stop scanning" else "Scan for speakers") }
+            s?.devices?.forEach { d ->
+                val working = s.pairing == d.address
+                var menu by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("bt-device-${d.address}"), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name)
+                        Text(
+                            if (working) "Pairing…" else if (d.connected) "Connected" else if (d.paired) "Paired" else "Not paired",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Pt.textSecondary,
+                        )
+                    }
+                    if (working) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                    } else if (!d.paired) {
+                        TextButton({ scope.launch { message = vm.bluetoothCall("pair", d.address) } }, Modifier.testTag("bt-pair-${d.address}")) { Text("Pair") }
+                    } else {
+                        Box {
+                            TextButton({ menu = true }, Modifier.testTag("bt-more-${d.address}")) { Text("Options") }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(if (d.connected) "Disconnect" else "Connect") },
+                                    onClick = {
+                                        menu = false
+                                        scope.launch { message = vm.bluetoothCall(if (d.connected) "disconnect" else "connect", d.address) }
+                                    },
+                                )
+                                DropdownMenuItem(text = { Text("Forget", color = Pt.dangerText) }, onClick = { menu = false; forgetting = d })
+                            }
+                        }
+                    }
+                }
+            }
+            if (s?.devices.isNullOrEmpty()) Text(if (s?.scanning == true) "Looking… put the speaker in pairing mode." else "No audio devices yet.", color = Pt.textSecondary)
+        }
+        message?.let { Text(it, color = Pt.dangerText, modifier = Modifier.testTag("bt-message")) }
+    }
+    forgetting?.let { d ->
+        AlertDialog(
+            onDismissRequest = { forgetting = null },
+            title = { Text("Forget ${d.name}?") },
+            text = { Text("It will have to be paired again.") },
+            confirmButton = { TextButton({ forgetting = null; scope.launch { message = vm.bluetoothCall("forget", d.address) } }) { Text("Forget", color = Pt.dangerText) } },
+            dismissButton = { TextButton({ forgetting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Volume ceiling, start volume and the audio delay of the current output (E16-S03/S05). */
+@Composable
+private fun SoundGroup(
+    vm: AppModel,
+    sinks: List<AudioSink>,
+) {
+    val settings by vm.audioSettings.collectAsState()
+    val hub by vm.hubState.collectAsState()
+    val link by vm.link.collectAsState()
+    val scope = rememberCoroutineScope()
+    val output = sinks.firstOrNull { it.isDefault }?.name ?: hub?.volume?.sink?.name ?: ""
+    var ceiling by remember { mutableFloatStateOf(100f) }
+    var startOn by remember { mutableStateOf(false) }
+    var start by remember { mutableFloatStateOf(30f) }
+    var delay by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(link) { if (link == Link.Connected) vm.audioSettingsCall() }
+    LaunchedEffect(settings, output) {
+        settings?.let {
+            ceiling = it.maxVolume.toFloat()
+            startOn = it.startVolume != null
+            start = (it.startVolume ?: 30).toFloat()
+            delay = (it.delayMs[output] ?: 0).toFloat()
+        }
+    }
+
+    fun set(vararg fields: Pair<String, Any>) {
+        scope.launch {
+            vm.audioSettingsCall(
+                buildJsonObject {
+                    put("op", "set")
+                    fields.forEach { (k, v) -> if (v is Boolean) put(k, v) else if (v is String) put(k, v) else put(k, (v as Number).toDouble()) }
+                },
+            )
+        }
+    }
+    Group("Sound", "Bluetooth speakers play a little late. Move the delay until lips and sound match, using the test sound.") {
+        Text("Volume ceiling: ${ceiling.toInt()}%")
+        Slider(ceiling, { ceiling = it }, Modifier.testTag("sound-ceiling"), valueRange = 30f..150f, steps = 23, onValueChangeFinished = { set("max_volume" to ceiling) })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Start volume", Modifier.weight(1f))
+            androidx.compose.material3.Switch(startOn, { startOn = it; if (it) set("start_volume" to start) else set("clear_start_volume" to true) })
+        }
+        if (startOn) Slider(start, { start = it }, valueRange = 0f..100f, steps = 19, onValueChangeFinished = { set("start_volume" to start) })
+        Text("Audio delay: ${if (delay > 0) "+" else ""}${delay.toInt()} ms")
+        Slider(
+            delay,
+            { delay = it },
+            Modifier.testTag("sound-delay"),
+            valueRange = -500f..1000f,
+            steps = 149,
+            onValueChangeFinished = { if (output.isNotEmpty()) set("output" to output, "delay_ms" to delay) },
+        )
+        TextButton({ scope.launch { vm.audioSettingsCall(buildJsonObject { put("op", "test") }) } }, Modifier.heightIn(min = 48.dp).testTag("sound-test")) { Text("Play a test sound") }
+    }
 }

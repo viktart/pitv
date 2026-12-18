@@ -56,6 +56,7 @@ HTTP_STATUS: dict[str, int] = {
     "incompatible_api": 426,
     "not_implemented": 501,
     "unavailable": 503,
+    "bluetooth_failed": 502,
     "internal": 500,
 }
 
@@ -240,6 +241,33 @@ class TvState(Msg):
     ir: TvIrSet | None = None
 
 
+class BluetoothDevice(Msg):
+    address: str
+    name: str
+    audio: bool = True
+    paired: bool = False
+    connected: bool = False
+    trusted: bool = False
+
+
+class BluetoothState(Msg):
+    """The adapter and the audio devices around (E16-S02). Only audio devices are listed."""
+
+    available: bool = False  # an adapter exists and is powered
+    scanning: bool = False
+    pairing: str | None = None  # the address being paired right now
+    devices: list[BluetoothDevice] = Field(default_factory=list)
+
+
+class AudioSettings(Msg):
+    """What phones can tune about the sound (E16-S03). Per-output values are keyed by the output's name."""
+
+    start_volume: int | None = Field(default=None, ge=0, le=100)  # set at boot; None = leave it
+    max_volume: int = Field(default=100, ge=30, le=150)  # the ceiling for set and step
+    delay_ms: dict[str, int] = Field(default_factory=dict)  # audio delay per output, -500..1000
+    volumes: dict[str, int] = Field(default_factory=dict)  # last level per output, restored when it becomes the default
+
+
 class AirplayState(Msg):
     enabled: bool = False
     active: bool = False
@@ -347,6 +375,8 @@ EVENT_MODELS: dict[str, type[Msg]] = {
     "foreground": Foreground,
     "tv": TvState,
     "mirroring": MirroringState,
+    "bluetooth": BluetoothState,
+    "audio_settings": AudioSettings,
     "apps_changed": AppsChanged,
     "actions_changed": ActionsChanged,
     "action_finished": ActionFinished,
@@ -511,6 +541,20 @@ class TvArgs(Msg):
     pronto: dict[str, str] | None = None
 
 
+class BluetoothArgs(Msg):
+    op: Literal["list", "scan", "stop_scan", "pair", "connect", "disconnect", "forget"]
+    address: str | None = None
+
+
+class AudioSettingsArgs(Msg):
+    op: Literal["get", "set", "test"] = "get"
+    start_volume: int | None = Field(default=None, ge=0, le=100)
+    clear_start_volume: bool = False
+    max_volume: int | None = Field(default=None, ge=30, le=150)
+    output: str | None = None  # the output a delay applies to (its name); default: the current one
+    delay_ms: int | None = Field(default=None, ge=-500, le=1000)
+
+
 class MirrorArgs(Msg):
     op: Literal["airplay_enable", "airplay_disable", "status", "android_pair", "android_start", "android_stop"]
     host: str | None = None
@@ -545,6 +589,8 @@ COMMAND_ARGS: dict[str, type[Msg]] = {
     "action": ActionArgs,
     "action_cancel": ActionCancelArgs,
     "tv": TvArgs,
+    "bluetooth": BluetoothArgs,
+    "audio_settings": AudioSettingsArgs,
     "mirror": MirrorArgs,
     "system": SystemArgs,
 }

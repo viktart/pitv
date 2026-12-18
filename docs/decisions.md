@@ -442,3 +442,19 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 
 **Consequences.** iOS and web only hide the TV controls when CEC is missing. The owner's phone and TV still have to confirm which set works (and the EDID ID), after which the table can be trimmed.
 
+## ADR-019 — Bluetooth from the hub through `bluetoothctl`, one process per step
+
+**Status.** Accepted 2026-12-18 (E16-S01, decided on the owner's Pi; pairing a new device is still to be confirmed by the owner).
+
+**Context.** The apps need to scan for audio devices, pair, connect, disconnect and forget. The Pi runs BlueZ 5.82 with `bluetoothctl`, and the hub runs as the desktop user.
+
+**Findings on the Pi (2026-12-18).**
+- `bluetoothctl show`, `devices`, `info <addr>` and `--timeout 8 scan on` work from the normal user without `sudo` or extra groups. A speaker (Xiaomi) was already paired, trusted and connected, and PipeWire showed it as a `bluez5` sink.
+- An 8-second scan listed 14 devices, only one of them an audio device: the filter matters. `info` shows `Class`, `Icon` and the `UUID` list (`Audio Sink` = `0000110b` for A2DP), enough to tell audio devices apart.
+- The scan exits and discovery stops by itself with `--timeout`; killing the process stops it too.
+- Not yet measured (needs the owner and a device in pairing mode): time to find a new device, pairing result text for the failure modes, PIN devices, reconnect after reboot.
+
+**Decision.** Use the `bluetoothctl` command line, one process per step, parsed in pure functions (tested on output captured from the Pi). `pair` runs `bluetoothctl --agent NoInputNoOutput pair <addr>` (Just Works), then `trust`, then `connect`. Why not D-Bus: it would add a dependency (`dbus-fast` or similar) and an always-open bus connection to a hub that must idle under 1 % CPU, and it needs an agent object for pairing; the CLI costs a process only while someone is scanning or pairing. The hub never polls Bluetooth when nobody scans.
+
+**Consequences.** Output text from `bluetoothctl` is a soft interface: failures are classified by their `org.bluez.Error.*` names (`not_in_pairing_mode`, `refused`, `out_of_range`, `busy`, `no_adapter`, `timeout`, `failed`); anything unknown is `failed` with a generic sentence and never echoes PINs. Devices that ask for a PIN or passkey are reported as `refused` for now; showing the passkey on the TV is a possible follow-up once the owner has a device that needs one.
+

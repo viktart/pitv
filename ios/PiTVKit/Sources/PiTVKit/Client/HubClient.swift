@@ -148,13 +148,13 @@ public actor HubClient {
     // MARK: commands
 
     @discardableResult
-    public func send(_ name: String, _ args: JSONValue = .object([:])) async throws -> Ack {
+    public func send(_ name: String, _ args: JSONValue = .object([:]), timeout: Duration? = nil) async throws -> Ack {
         guard state == .connected, let conn = connection else { throw HubClientError.disconnected }
         let id = nextId; nextId += 1
         let text = try encode(.cmd(id: id, name: name, args: args))
-        let timeout = timing.ackTimeout
+        let wait = timeout ?? timing.ackTimeout // pairing a Bluetooth speaker takes much longer than a key press
         let timer = Task { [weak self] in
-            try? await Task.sleep(for: timeout)
+            try? await Task.sleep(for: wait)
             await self?.expire(id)
         }
         defer { timer.cancel() }

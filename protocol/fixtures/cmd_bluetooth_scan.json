@@ -1,0 +1,8 @@
+{
+  "t": "cmd",
+  "id": 33,
+  "cmd": "bluetooth",
+  "args": {
+    "op": "scan"
+  }
+}

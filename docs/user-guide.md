@@ -31,6 +31,17 @@ How Pi TV reaches your TV depends on the TV and the phone:
 - **If no brand code works:** use *Enter a code* and paste the Pronto hex code for the TV's power key (many manuals and code lists print them), or use the TV's own remote.
 - **iPhones and browsers cannot send infrared.** Without HDMI-CEC they show no TV buttons, and Settings says why.
 
+## Bluetooth speakers and headphones
+
+1. Put the speaker or headphones in pairing mode (usually a long press on its Bluetooth button).
+2. In the app: Settings → TV, audio & mirroring → Bluetooth → *Scan for speakers*. The device shows up within about 15 seconds. Only audio devices are listed.
+3. Tap *Pair*. The speaker connects and appears under *Audio output*. It reconnects by itself later when you switch it on.
+4. Under the device's menu: *Disconnect* (keeps the pairing), *Connect*, or *Forget* (removes it; it must be paired again).
+
+If a device will not pair: check it is in pairing mode (many stop after a minute), move it closer to the Pi, and try again. Devices that ask for a PIN or passkey cannot be paired from the app. Pair them once from the Pi's desktop (Bluetooth settings) instead.
+
+**Sound settings** (same screen): the *volume ceiling* stops the volume buttons going past a level you choose; the *start volume* is set whenever the Pi starts; each audio output remembers its own volume, so switching from HDMI to a speaker does not blast it; the *audio delay* makes the picture wait for a Bluetooth speaker (Bluetooth sound arrives a little late). Play the test sound, then move the delay until what you hear matches what you see. The delay is per output, and it is applied when a video starts and when you change output.
+
 ## Using Pi TV from a phone browser (no app)
 
 The hub also serves a remote that runs in any phone browser, for a guest, a phone without the app, or a quick try. It is a smaller twin of the app: D-pad, touch and trackpad surfaces, keyboard, playback, volume, Apps, Actions, TV & audio, Settings and *Send a link*. It never replaces an app feature. *(unverified on phones)*

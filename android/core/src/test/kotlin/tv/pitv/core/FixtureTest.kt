@@ -46,6 +46,7 @@ class FixtureTest {
                 "http.apps.response" -> roundTrip(AppsResponse.serializer())
                 "http.actions.response" -> roundTrip(ActionsResponse.serializer())
                 "http.devices.response" -> roundTrip(DevicesResponse.serializer())
+                "http.bluetooth" -> roundTrip(BluetoothState.serializer())
                 "http.system_status" -> roundTrip(SystemStatus.serializer())
                 "http.error" -> roundTrip(ApiErrorEnvelope.serializer())
                 "ws.hello" -> assertTrue(file, ServerMessage.parse(text) is ServerMessage.HelloMsg)

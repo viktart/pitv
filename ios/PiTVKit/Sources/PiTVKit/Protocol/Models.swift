@@ -125,6 +125,32 @@ public struct PairedDevice: Codable, Equatable, Sendable, Identifiable {
     enum CodingKeys: String, CodingKey { case id, name, platform, pairedAt = "paired_at", lastSeen = "last_seen", isSelf = "is_self" }
 }
 
+public struct BluetoothDevice: Codable, Equatable, Sendable, Identifiable {
+    public var address: String
+    public var name: String
+    public var audio: Bool
+    public var paired: Bool
+    public var connected: Bool
+    public var trusted: Bool
+    public var id: String { address }
+}
+
+public struct BluetoothState: Codable, Equatable, Sendable {
+    public var available: Bool
+    public var scanning: Bool
+    public var pairing: String?
+    public var devices: [BluetoothDevice]
+}
+
+/// What phones can tune about the sound (E16-S03). Per-output values are keyed by the output's name.
+public struct AudioSettings: Codable, Equatable, Sendable {
+    public var startVolume: Int?
+    public var maxVolume: Int
+    public var delayMs: [String: Int]
+    public var volumes: [String: Int]
+    enum CodingKeys: String, CodingKey { case startVolume = "start_volume", maxVolume = "max_volume", delayMs = "delay_ms", volumes }
+}
+
 public struct DevicesResponse: Codable, Equatable, Sendable { public var devices: [PairedDevice] }
 
 public struct SystemStatus: Codable, Equatable, Sendable {

@@ -1,0 +1,23 @@
+{
+  "available": true,
+  "scanning": true,
+  "pairing": null,
+  "devices": [
+    {
+      "address": "AA:BB:CC:00:00:02",
+      "name": "Living room speaker",
+      "audio": true,
+      "paired": true,
+      "connected": true,
+      "trusted": true
+    },
+    {
+      "address": "AA:BB:CC:DD:EE:01",
+      "name": "New headphones",
+      "audio": true,
+      "paired": false,
+      "connected": false,
+      "trusted": false
+    }
+  ]
+}

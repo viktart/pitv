@@ -221,6 +221,8 @@ struct TVAudioForm: View {
                     }.frame(minHeight: Theme.tapTarget)
                 }
             }
+            BluetoothSection()
+            SoundSection(sinks: sinks)
             Section("TV") {
                 if model.tvControl == .cec {
                     Button("TV on") { model.tv("wake") }.frame(minHeight: Theme.tapTarget)
@@ -241,6 +243,119 @@ struct TVAudioForm: View {
         }
         .navigationTitle("TV, audio & mirroring").navigationBarTitleDisplayMode(.inline)
         .task { sinks = await model.loadSinks() }
+    }
+}
+
+/// Pairing speakers and headphones from the phone (E16-S04): scan, pair, connect, disconnect, forget.
+struct BluetoothSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var message: String?
+    @State private var forgetting: BluetoothDevice?
+
+    private var state: BluetoothState? { model.bluetooth }
+
+    var body: some View {
+        Section {
+            if let s = state, !s.available {
+                Text("No Bluetooth adapter is ready on the Pi.").foregroundStyle(.secondary)
+            } else {
+                Button(state?.scanning == true ? "Stop scanning" : "Scan for speakers") {
+                    Task { message = await model.bluetoothCall(state?.scanning == true ? "stop_scan" : "scan") }
+                }
+                .frame(minHeight: Theme.tapTarget).accessibilityIdentifier("bt-scan")
+                ForEach(state?.devices ?? []) { d in row(d) }
+                if state?.devices.isEmpty ?? true {
+                    Text(state?.scanning == true ? "Looking… put the speaker in pairing mode." : "No audio devices yet.").foregroundStyle(.secondary)
+                }
+            }
+            if let message { Text(message).foregroundStyle(Theme.danger).accessibilityIdentifier("bt-message") }
+        } header: { Text("Bluetooth") } footer: {
+            Text("Put the speaker or headphones in pairing mode, then scan. Some devices need a PIN, which Pi TV cannot enter.")
+        }
+        .task { message = await model.bluetoothCall("list") }
+        .onDisappear { if model.bluetooth?.scanning == true { Task { await model.bluetoothCall("stop_scan") } } }
+        .confirmationDialog("Forget \(forgetting?.name ?? "this device")?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Forget", role: .destructive) {
+                if let d = forgetting { Task { message = await model.bluetoothCall("forget", d.address) } }
+            }
+        } message: { Text("It will have to be paired again.") }
+    }
+
+    private func row(_ d: BluetoothDevice) -> some View {
+        let working = state?.pairing == d.address
+        return HStack {
+            VStack(alignment: .leading) {
+                Text(d.name)
+                Text(working ? "Pairing…" : d.connected ? "Connected" : d.paired ? "Paired" : "Not paired").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if working { ProgressView() }
+            else if !d.paired { Button("Pair") { Task { message = await model.bluetoothCall("pair", d.address) } }.buttonStyle(.borderedProminent) }
+            else {
+                Menu {
+                    if d.connected { Button("Disconnect") { Task { message = await model.bluetoothCall("disconnect", d.address) } } }
+                    else { Button("Connect") { Task { message = await model.bluetoothCall("connect", d.address) } } }
+                    Button("Forget", role: .destructive) { forgetting = d }
+                } label: { Image(systemName: "ellipsis.circle").frame(width: Theme.tapTarget, height: Theme.tapTarget) }
+                    .accessibilityLabel("Options for \(d.name)")
+            }
+        }
+        .frame(minHeight: Theme.tapTarget)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("bt-device-\(d.address)")
+    }
+}
+
+/// Volume ceiling, start volume and the audio delay of the current output (E16-S03/S04).
+struct SoundSection: View {
+    @Environment(AppModel.self) private var model
+    let sinks: [AudioSink]
+    @State private var delay = 0.0
+    @State private var ceiling = 100.0
+    @State private var startOn = false
+    @State private var start = 30.0
+
+    private var output: String { sinks.first(where: \.isDefault)?.name ?? model.hubState?.volume.sink?.name ?? "" }
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading) {
+                Text("Volume ceiling: \(Int(ceiling))%")
+                Slider(value: $ceiling, in: 30...150, step: 5) { editing in
+                    if !editing { Task { await model.audioSettingsCall(["op": .string("set"), "max_volume": .number(ceiling)]) } }
+                }.accessibilityIdentifier("sound-ceiling")
+            }
+            Toggle("Start volume", isOn: $startOn).onChange(of: startOn) { _, on in
+                Task { await model.audioSettingsCall(on ? ["op": .string("set"), "start_volume": .number(start)] : ["op": .string("set"), "clear_start_volume": .bool(true)]) }
+            }
+            if startOn {
+                Slider(value: $start, in: 0...100, step: 5) { editing in
+                    if !editing { Task { await model.audioSettingsCall(["op": .string("set"), "start_volume": .number(start)]) } }
+                }
+            }
+            VStack(alignment: .leading) {
+                Text("Audio delay: \(delay > 0 ? "+" : "")\(Int(delay)) ms")
+                Slider(value: $delay, in: -500...1000, step: 10) { editing in
+                    if !editing, !output.isEmpty {
+                        Task { await model.audioSettingsCall(["op": .string("set"), "output": .string(output), "delay_ms": .number(delay)]) }
+                    }
+                }.accessibilityIdentifier("sound-delay")
+            }
+            Button("Play a test sound") { Task { await model.audioSettingsCall(["op": .string("test")]) } }.frame(minHeight: Theme.tapTarget)
+        } header: { Text("Sound") } footer: {
+            Text("Bluetooth speakers play a little late. Move the delay until lips and sound match, using the test sound.")
+        }
+        .task { await model.audioSettingsCall(); load() }
+        .onChange(of: model.audioSettings) { _, _ in load() }
+        .onChange(of: output) { _, _ in load() }
+    }
+
+    private func load() {
+        guard let s = model.audioSettings else { return }
+        ceiling = Double(s.maxVolume)
+        startOn = s.startVolume != nil
+        start = Double(s.startVolume ?? 30)
+        delay = Double(s.delayMs[output] ?? 0)
     }
 }
 

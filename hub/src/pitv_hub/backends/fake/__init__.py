@@ -14,6 +14,8 @@ from typing import Any, Literal
 
 from ..base import (
     AirplayStatus,
+    BluetoothError,
+    BtDevice,
     ButtonName,
     CecPower,
     KeyAction,
@@ -591,6 +593,79 @@ class FakeMirror(Recorder):
 
 
 # ------------------------------------------------------------------ system
+
+
+class FakeBluetooth(Recorder):
+    """Devices the test sets up; ``nearby`` ones appear in the list once a scan runs. ``fail`` makes the next step raise."""
+
+    def __init__(self, *, ready: bool = True) -> None:
+        super().__init__()
+        self.ready = ready
+        self.known: dict[str, BtDevice] = {}
+        self.nearby: dict[str, BtDevice] = {}
+        self.fail: BluetoothError | None = None
+        self._scanning = False
+        self.scan_seconds: int | None = None
+
+    async def adapter_ready(self) -> bool:
+        return self.ready
+
+    @property
+    def scanning(self) -> bool:
+        return self._scanning
+
+    async def start_scan(self, seconds: int) -> None:
+        self._rec("start_scan", seconds)
+        self._scanning = True
+        self.scan_seconds = seconds
+        for a, d in self.nearby.items():
+            self.known.setdefault(a, d)
+
+    async def stop_scan(self) -> None:
+        self._rec("stop_scan")
+        self._scanning = False
+
+    async def devices(self) -> list[BtDevice]:
+        return list(self.known.values())
+
+    def _check(self, address: str) -> BtDevice:
+        if self.fail is not None:
+            err, self.fail = self.fail, None
+            raise err
+        if address not in self.known:
+            raise BluetoothError("out_of_range", "not found")
+        return self.known[address]
+
+    def _set(self, address: str, **changes: bool) -> None:
+        d = self.known[address]
+        self.known[address] = BtDevice(
+            d.address,
+            d.name,
+            d.audio,
+            changes.get("paired", d.paired),
+            changes.get("connected", d.connected),
+            changes.get("trusted", d.trusted),
+        )
+
+    async def pair(self, address: str) -> None:
+        self._rec("pair", address)
+        self._check(address)
+        self._set(address, paired=True, trusted=True)
+
+    async def connect(self, address: str) -> None:
+        self._rec("connect", address)
+        self._check(address)
+        self._set(address, connected=True)
+
+    async def disconnect(self, address: str) -> None:
+        self._rec("disconnect", address)
+        self._check(address)
+        self._set(address, connected=False)
+
+    async def forget(self, address: str) -> None:
+        self._rec("forget", address)
+        self._check(address)
+        del self.known[address]
 
 
 class FakeDisplay(Recorder):

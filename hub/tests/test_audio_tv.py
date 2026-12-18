@@ -48,7 +48,7 @@ async def test_wpctl_set_volume_clamps_and_uses_percent() -> None:
     b = WpctlBackend(p)
     v = await b.set_volume(250)
     assert v.level == 80
-    assert ("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "100%") in [tuple(c[1][0]) for c in p.calls if c[0] == "run"]
+    assert ("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", "150%") in [tuple(c[1][0]) for c in p.calls if c[0] == "run"]
 
 
 @pytest.mark.parametrize(
@@ -87,7 +87,7 @@ async def test_volume_ops_update_state_and_show_overlay(hub: HubContext) -> None
 
 
 async def test_volume_set_validates_range(hub: HubContext) -> None:
-    for bad in (None, -1, 101):
+    for bad in (None, -1, 151):
         with pytest.raises(m.ApiError) as e:
             await cmd(hub, "volume", op="set", value=bad)
         assert e.value.code == "invalid_args"

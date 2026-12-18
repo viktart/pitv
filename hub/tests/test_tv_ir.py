@@ -130,3 +130,15 @@ async def test_the_tv_state_is_filled_at_startup_not_only_after_a_tv_command(hub
     assert hub.state.snapshot().tv.cec_available is False
     await hub.audio_service.refresh_tv()
     assert hub.state.snapshot().tv.cec_available is True
+
+
+async def test_a_cec_device_that_the_tv_never_answers_is_not_cec_available(hub: HubContext) -> None:
+    """On the owner's Pi /dev/cec1 exists but the TV does not answer: clients must see "no CEC", not dead TV buttons."""
+    assert isinstance(hub.backends.cec, FakeCec)
+    hub.backends.cec.power = "unknown"
+    s = await cmd(hub, op="status")
+    assert s["cec_available"] is False
+    hub.backends.cec.power = "standby"
+    assert (await cmd(hub, op="status"))["cec_available"] is True, "it answered"
+    hub.backends.cec.power = "unknown"
+    assert (await cmd(hub, op="status"))["cec_available"] is True, "a TV that has answered keeps counting while it is slow"

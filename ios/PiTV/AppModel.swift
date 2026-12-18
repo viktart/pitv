@@ -41,6 +41,9 @@ final class AppModel {
     var revokedNotice = false
     /// The target of a scrub from the touch surface (E10-S11): the Now Playing scrubber follows it.
     private(set) var scrubTarget: Double?
+    /// The last Bluetooth list and sound settings the hub sent (E16); nil until this phone has asked.
+    var bluetooth: BluetoothState?
+    var audioSettings: AudioSettings?
 
     private let tokens: TokenStore
     private let prefs: PrefsStore
@@ -179,6 +182,8 @@ final class AppModel {
     }
 
     private func apply(_ e: HubEvent) {
+        if case .bluetooth(let b) = e { bluetooth = b }
+        if case .audioSettings(let a) = e { audioSettings = a }
         guard var s = hubState else { return }
         switch e {
         case .playback(let p): s.playback = p
@@ -305,9 +310,9 @@ final class AppModel {
     func scrollPointer(dx: Double, dy: Double) { Task { await client?.scrollPointer(dx: dx, dy: dy) } }
     func button(_ b: MouseButton, _ a: ButtonAction) { Task { await client?.button(b, a) } }
 
-    func send(_ cmd: String, _ args: JSONValue = .object([:])) async -> Result<Ack, Error> {
+    func send(_ cmd: String, _ args: JSONValue = .object([:]), timeout: Duration? = nil) async -> Result<Ack, Error> {
         guard let client else { return .failure(HubClientError.disconnected) }
-        do { return .success(try await client.send(cmd, args)) } catch { return .failure(error) }
+        do { return .success(try await client.send(cmd, args, timeout: timeout)) } catch { return .failure(error) }
     }
 
     static func describe(_ error: Error) -> String {

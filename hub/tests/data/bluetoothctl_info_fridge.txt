@@ -1,0 +1,9 @@
+Device AA:BB:CC:00:00:03 (random)
+	Name: Fridge
+	Alias: Fridge
+	Paired: no
+	Bonded: no
+	Trusted: no
+	Blocked: no
+	Connected: no
+	LegacyPairing: no

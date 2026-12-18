@@ -187,6 +187,10 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
     async def play(body: m.PlayRequest, request: Request, p: Principal = Auth) -> dict[str, Any]:
         return await hub.commands.dispatch("play", body.model_dump(), cmd_ctx(request, p))
 
+    @app.get("/api/v1/bluetooth")
+    async def get_bluetooth(request: Request, p: Principal = Auth) -> dict[str, Any]:
+        return await hub.commands.dispatch("bluetooth", {"op": "list"}, cmd_ctx(request, p))
+
     @app.get("/api/v1/apps")
     async def get_apps(_p: Principal = Auth) -> dict[str, Any]:
         assert hub.apps_service is not None

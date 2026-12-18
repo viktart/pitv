@@ -270,6 +270,8 @@ class PlaybackService:
             if first:
                 s.loaded = True
                 s.live = s.duration is None
+                if self.hub.audio_service is not None:
+                    self._spawn(self.hub.audio_service.apply_delay())
             s.position = float(value)
             now = self.hub.clock.monotonic()
             if first or now - self._last_position_pub >= POSITION_INTERVAL_S:

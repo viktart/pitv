@@ -1,0 +1,11 @@
+{
+  "t": "cmd",
+  "id": 35,
+  "cmd": "audio_settings",
+  "args": {
+    "op": "set",
+    "max_volume": 80,
+    "output": "HDMI",
+    "delay_ms": 150
+  }
+}

@@ -168,6 +168,7 @@ class HubClient(
     suspend fun send(
         name: String,
         args: JsonObject = JsonObject(emptyMap()),
+        timeoutMs: Long? = null,
     ): Ack {
         val c = conn ?: throw Exception("Not connected")
         val id = nextId++
@@ -177,7 +178,7 @@ class HubClient(
             pending.remove(id)
             throw Exception("Not connected")
         }
-        val ack = withTimeoutOrNull(timing.ackTimeoutMs) { d.await() }
+        val ack = withTimeoutOrNull(timeoutMs ?: timing.ackTimeoutMs) { d.await() }
         if (ack == null) {
             pending.remove(id)
             throw AckTimeoutException()

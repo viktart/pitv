@@ -127,8 +127,16 @@ Built and tested on the Mac (hub, iOS, Android, web). Deploy first (`tools/deplo
 
 Built and tested on the Mac and the emulator. The app (Android, `./gradlew installDebug`) and the Pi (`tools/deploy.sh`) need the latest build.
 
-- [ ] **Spike on your Android phone and TV:** Settings → TV, audio & mirroring → *Set up infrared control*. The TV should be identified as Philips (EDID `PHL`; `ssh pitv pitvctl status --json` shows `tv.brand` and `tv.model`). Tell me which code number turned the TV off (it says "Code n of N"), and I will mark that set verified and trim the table. If none works, tell me the TV model and I will add its code or you can paste a Pronto code.
+- [ ] **Spike on your Android phone and TV:** Settings → TV, audio & mirroring → *Set up infrared control*. The Pi reads the TV's EDID as manufacturer `UPP`, name `MT25` (checked 2026-12-18; `pitvctl status --json` shows it), so setup will not start on a brand: it walks all sets from the beginning. If you know the real brand, tell me and I will map `UPP`. Tell me which code number turned the TV off (it says "Code n of N"), and I will mark that set verified and trim the table. If none works, tell me the TV model and I will add its code or you can paste a Pronto code.
 - [ ] **Power tile at 3 m:** the TV tile sends Power from the couch, and still works with the hub stopped (`ssh pitv sudo systemctl stop pitv-hub` needs your OK, or just switch the phone to airplane mode plus Wi-Fi off and on).
 - [ ] **iPhone and browser:** the TV tiles are gone and Settings says why.
 - [ ] Log of `getCarrierFrequencies()` is not recorded by the app; if the TV ignores 38 kHz codes, tell me and I will add a small diagnostics line.
+
+## E16 Bluetooth: checks for you (collected while Claude worked on without you)
+
+Deployed to the Pi 2026-12-18 and checked there without touching your speaker: `pitvctl bluetooth list|scan`, `doctor`, idle footprint (0.87 % CPU, 62 MB). Needs your hands:
+
+- [ ] **Spike E16-S01 on the real device:** put a speaker or headphones (not the Xiaomi that is already paired) in pairing mode, then `ssh pitv pitvctl bluetooth scan` and `pitvctl bluetooth pair <address>`: note how long the device takes to appear and whether it pairs. Then the checklist in `docs/testing.md` §5.6 (reconnect after switching off and on, after a Pi reboot, a device that asks for a PIN, the audio delay by ear). Tell me the results and I will fill ADR-019 and trim the failure texts.
+- [ ] **Phones:** the Bluetooth and Sound sections in Settings → TV, audio & mirroring on the iPhone, the Android phone and the web page.
+- [ ] The HDMI output on the Pi shows volume `0.00 MUTED` in `wpctl status` right now (seen 2026-12-18 while checking Bluetooth). It may be intended; check that the TV has sound.
 

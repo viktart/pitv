@@ -1,0 +1,3 @@
+Device AA:BB:CC:00:00:04 AA-BB-CC-00-00-04
+Device AA:BB:CC:00:00:03 Fridge
+Device AA:BB:CC:00:00:02 Example Speaker-0001
