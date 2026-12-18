@@ -40,7 +40,7 @@ struct E2EWitness {
             allowLocalNetwork()
             Thread.sleep(forTimeInterval: 1)
         }
-        throw XCTSkip("the witness on the Mac is not reachable from the iPhone (Local Network permission for PiTVUITests-Runner?)")
+        throw XCTSkip("the iPhone cannot reach the test server on the Mac: turn on Settings → Privacy & Security → Local Network → PiTVUITests-Runner")
     }
 
     func step(_ name: String, _ status: String, _ detail: String = "", screenshot: Bool = false) {

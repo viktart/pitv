@@ -62,12 +62,13 @@ class RealPiE2EBase: XCTestCase {
         e.tap()
     }
 
+    /// Taps the right-hand button ("Allow" / "OK" / "Zezwól", whatever the phone's language) of a system alert such as the
+    /// Local Network prompt the runner app triggers the first time it talks to the Mac.
     func allowLocalNetworkAlert() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow", "OK"] where springboard.buttons[label].exists {
-            springboard.buttons[label].tap()
-            return
-        }
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        guard alert.exists else { return }
+        let buttons = alert.buttons
+        buttons.element(boundBy: max(0, buttons.count - 1)).tap()
     }
 
     /// Opens the full-screen probe window on the TV (a focused text field), so keys, text and clicks land somewhere safe.
