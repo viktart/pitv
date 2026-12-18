@@ -13,10 +13,10 @@ Brave is the everyday browser with ad blocking and extensions. Streaming service
 
 Acceptance criteria:
 
-- [ ] Installer `brave` step adds Brave's official apt repository (signed keyring), installs `brave-browser` and sets it as the default for `x-scheme-handler/http`, `https` and `text/html` (`xdg-settings`/`xdg-mime`). `[device]`
-- [ ] The browser app and web tiles open Brave with the user's persistent default profile (extensions, logins survive restarts). `[device]`
+- [x] Installer `brave` step adds Brave's official apt repository (signed keyring), installs `brave-browser` and sets it as the default for `x-scheme-handler/http`, `https` and `text/html` (`xdg-settings`/`xdg-mime`). `[device]`
+- [x] The browser app and web tiles open Brave with the user's persistent default profile (extensions, logins survive restarts). `[device]`
 - [ ] Web tile launch flags are decided and recorded here. Tiles start full-screen; F11 via the phone keyboard leaves full-screen; the Back key does not close the browser (FR-WEB-02). `[device]`, `[manual]`
-- [ ] Brave runs natively on Wayland (its Ozone platform), with the app_id recorded. Typing and scrolling via E05 work. `[device]`
+- [x] Brave runs natively on Wayland (its Ozone platform), with the app_id recorded. Typing and scrolling via E05 work. `[device]`
 
 ### E13-S02 — Spike: DRM per browser
 
@@ -96,3 +96,6 @@ _(append here)_
 - **2026-12-08 · E13-S04 Steam Link (real Pi, partial).** `steamlink` (1.0.16, with armhf multiarch) is installed and the tile starts `~/.local/share/SteamLink/steamlink.sh`. The first run opens a terminal titled "Updating udev rules" and asks for the **sudo password** to copy its controller rules into place; I cancelled it (not typing passwords). Owner: run `steamlink` once from a terminal on the Pi and enter the password; after that the tile should open the app. Not verified: the app window `app_id`, discovery of a PC, remote keys and a gamepad inside Steam Link, exit returning to the launcher.
 
 - **2026-12-08 · E13-S02 DRM (real Pi, partial).** Widevine availability probed with a local EME test page: Pi OS Chromium has Widevine L3 (`SW_SECURE_CRYPTO`/`SW_SECURE_DECODE` yes); Brave has none. Recorded in ADR-009; the default Netflix tile already uses Chromium. Boxes stay open until a real service stream is tried with the owner's account. Side effect: closing Brave with `pkill` makes it show "didn't shut down correctly / quit unexpectedly" prompts on the next start (a TV user would see them after a crash).
+
+- **2026-12-18 · E13-S01 verified on the real Pi.** `xdg-settings get default-web-browser`, `xdg-mime query default x-scheme-handler/https` and `text/html` all answer `brave-browser.desktop` (Brave 159.1.101.63). `pitvctl launch browser` opened Brave in about 8 s, `wlrctl` lists it as app_id `brave-browser` (a native Wayland client, not XWayland), the hub reported `foreground: brave`, and Brave restored the tabs of its previous session, so the persistent profile (logins, extensions) is in use. Typing into Brave works since the Shift-tap fix (E05, commit 42f2b73). Closed it again afterwards (`wlrctl toplevel close`). Left open: the launch-flags decision and the full-screen/F11/Back behaviour (`[manual]`), which need eyes on the TV; the screenshot was deleted because it showed a restored browsing tab.
+
