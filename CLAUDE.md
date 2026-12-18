@@ -152,6 +152,8 @@ The phone is the owner's daily device. The app on it holds a real pairing.
 5. Append to the epic's *Implementation notes*: date, story, what changed, surprises, follow-ups. Spikes also update `docs/decisions.md`.
 6. Commit with the story ID (e.g. `E04-S03: mpv IPC player backend`). Then stop and summarize for the owner: what's done, how to check it, what's next.
 
+**Bugs.** When you find a bug, add a test for it in the same commit, one that fails without the fix. Put it at the level where the bug shows: a unit test if the logic is wrong, an E2E or device check if only the real app, phone or Pi shows it. If you can't automate it, say so in the epic's *Implementation notes* and list the manual check.
+
 ## Known facts and gotchas (from research; verify on the device when a story says so)
 
 - Pi 5 hardware video decode is **HEVC only**. YouTube H.264/VP9/AV1 is decoded on the CPU, so 1080p H.264 is the smooth default.
