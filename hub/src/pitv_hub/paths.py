@@ -17,6 +17,18 @@ def state_dir() -> Path:
     return Path(env).expanduser() if env else Path.home() / ".local" / "state" / "pitv"
 
 
+def mpv_binary() -> str:
+    """Pi TV's own mpv (E04-S13, ADR-021: `pi/install.sh --only mpv-deps,mpv-build`) when it is installed, else the system mpv.
+
+    ``PITV_MPV`` overrides (``PITV_MPV=mpv`` forces the system one). Read when the hub starts.
+    """
+    env = os.environ.get("PITV_MPV")
+    if env:
+        return env
+    own = Path.home() / ".local" / "opt" / "mpv" / "bin" / "mpv"
+    return str(own) if os.access(own, os.X_OK) else "mpv"
+
+
 def runtime_dir() -> Path:
     """Directory for sockets (`hub.sock`, `mpv.sock`, `overlay.sock`)."""
     env = os.environ.get("PITV_RUNTIME_DIR")

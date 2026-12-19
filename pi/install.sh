@@ -18,10 +18,10 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 # Ordered list of steps. Later epics append here.
 STEPS=(config packages launcher uv deno ytdlp hub uinput session units cli mpv tls display audio avahi brave mirroring streaming vacuumtube)
 # Opt-in steps: a plain run skips them; `--only <step>` runs them (E13-S09).
-OPTIN_STEPS=(retro-games)
+OPTIN_STEPS=(retro-games mpv-deps mpv-build)
 ALL_STEPS=("${STEPS[@]}" "${OPTIN_STEPS[@]}")
 # Steps that call sudo (so we can ask for the password once, up front).
-SUDO_STEPS=(packages launcher cli uinput display avahi brave vacuumtube retro-games)
+SUDO_STEPS=(packages launcher cli uinput display avahi brave vacuumtube retro-games mpv-deps)
 
 ONLY=""
 SKIP=""
@@ -245,6 +245,88 @@ step_cli() {
 step_mpv() {
   ensure_block "${HOME}/.config/mpv/mpv.conf" "${SCRIPT_DIR}/mpv/mpv.conf.block"
   ensure_block "${HOME}/.config/mpv/input.conf" "${SCRIPT_DIR}/mpv/input.conf.block"
+}
+
+# mpv-deps / mpv-build (E04-S13, ADR-021, opt-in): Pi TV's own mpv 0.42, because Trixie keeps 0.40, which neither waits for
+# YouTube's available_at nor splits streams into Range requests (ADR-020). Built from pinned commits against the Raspberry Pi
+# FFmpeg (HEVC hardware decode stays), with libplacebo as a static meson subproject (Trixie's 7.349 is too old; the system copy
+# stays for FFmpeg). Installed into ~/.local/opt/mpv; the system mpv is untouched and the hub falls back to it when this is
+# missing. `mpv-deps` needs sudo (apt); `mpv-build` does not, so it can be re-run over SSH:
+#   pi/install.sh --only mpv-deps,mpv-build
+MPV_VERSION=v0.42.0
+MPV_COMMIT=b0841e8c4d156b8403dc1876c4cbd9011eb583f3
+LIBPLACEBO_VERSION=v7.387.0
+LIBPLACEBO_COMMIT=275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+MPV_PREFIX=${HOME}/.local/opt/mpv
+MPV_SRC=${HOME}/.cache/pitv/mpv-build
+MPV_BUILD_DEPS=(
+  build-essential git pkgconf meson ninja-build python3-jinja2
+  libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev libswresample-dev libswscale-dev
+  libass-dev zlib1g-dev libluajit-5.1-dev libcurl4-openssl-dev liblcms2-dev libuchardet-dev
+  libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libgbm-dev libdrm-dev libdisplay-info-dev
+  libvulkan-dev libshaderc-dev libpipewire-0.3-dev libpulse-dev libasound2-dev
+)
+# What Pi TV needs is "enabled" (meson fails loudly if a header is missing); X11 and the rest are off (ADR-001).
+MPV_MESON_OPTS=(
+  --buildtype=release --wrap-mode=nodownload --force-fallback-for=libplacebo
+  -Dlibmpv=false -Dcplugins=disabled -Dtests=false -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled
+  -Dlua=luajit -Dlibcurl=enabled -Dlcms2=enabled -Dzlib=enabled
+  -Dwayland=enabled -Degl-wayland=enabled -Ddmabuf-wayland=enabled -Degl=enabled -Dgl=enabled -Dvulkan=enabled
+  -Ddrm=enabled -Dgbm=enabled -Degl-drm=enabled
+  -Dpipewire=enabled -Dpulse=enabled -Dalsa=enabled
+  -Dx11=disabled -Dx11-clipboard=disabled -Degl-x11=disabled -Dgl-x11=disabled -Dxv=disabled
+  -Dvaapi=disabled -Dvdpau=disabled -Dcuda-hwaccel=disabled -Dcuda-interop=disabled
+  -Dcaca=disabled -Dsixel=disabled -Dsdl2-video=disabled -Dsdl2-audio=disabled -Dsdl2-gamepad=disabled
+  -Djack=disabled -Dopenal=disabled -Dsndio=disabled -Doss-audio=disabled
+  -Dcdda=disabled -Ddvbin=disabled -Ddvdnav=disabled -Dlibbluray=disabled -Dlibarchive=disabled
+  -Djavascript=disabled -Dvapoursynth=disabled -Drubberband=disabled -Dlibavdevice=disabled
+  -Dlibplacebo:vulkan=enabled -Dlibplacebo:opengl=enabled -Dlibplacebo:shaderc=enabled -Dlibplacebo:glslang=disabled
+  -Dlibplacebo:lcms=enabled -Dlibplacebo:libdovi=disabled -Dlibplacebo:demos=false -Dlibplacebo:tests=false
+  -Dlibplacebo:bench=false
+)
+step_mpv_deps() {
+  apt_install_if_missing "${MPV_BUILD_DEPS[@]}"
+}
+
+# checkout_pinned <url> <tag> <commit> <dir> [--recursive]: a shallow clone of <tag> whose HEAD must be <commit>.
+checkout_pinned() {
+  local url=$1 tag=$2 commit=$3 dir=$4 rec=()
+  [ "${5:-}" = --recursive ] && rec=(--recurse-submodules --shallow-submodules)
+  if [ "$(git -C "${dir}" rev-parse HEAD 2>/dev/null)" = "${commit}" ]; then return 0; fi
+  rm -rf "${dir}"
+  git -c advice.detachedHead=false clone --quiet --depth 1 --branch "${tag}" "${rec[@]}" "${url}" "${dir}" || die "could not clone ${url} ${tag}"
+  [ "$(git -C "${dir}" rev-parse HEAD)" = "${commit}" ] || die "${url} ${tag} is not the pinned commit ${commit}; not building it"
+}
+
+step_mpv_build() {
+  local want="mpv=${MPV_COMMIT} libplacebo=${LIBPLACEBO_COMMIT}" stamp="${MPV_PREFIX}/.pitv-build"
+  if [ -x "${MPV_PREFIX}/bin/mpv" ] && [ "$(cat "${stamp}" 2>/dev/null)" = "${want}" ]; then return 0; fi
+  mark_changed
+  announce "build mpv ${MPV_VERSION} with libplacebo ${LIBPLACEBO_VERSION} into ${MPV_PREFIX} (about 15 minutes on a Pi 5)"
+  [ "${DRY_RUN}" = 1 ] && return 0
+  local p missing=()
+  for p in "${MPV_BUILD_DEPS[@]}"; do pkg_installed "${p}" || missing+=("${p}"); done
+  [ "${#missing[@]}" -eq 0 ] || die "build dependencies missing (${missing[*]}): run pi/install.sh --only mpv-deps first (it uses sudo)"
+  mkdir -p "${MPV_SRC}"
+  checkout_pinned https://github.com/mpv-player/mpv.git "${MPV_VERSION}" "${MPV_COMMIT}" "${MPV_SRC}/mpv"
+  mkdir -p "${MPV_SRC}/mpv/subprojects"
+  checkout_pinned https://code.videolan.org/videolan/libplacebo.git "${LIBPLACEBO_VERSION}" "${LIBPLACEBO_COMMIT}" \
+    "${MPV_SRC}/mpv/subprojects/libplacebo" --recursive
+  local build="${MPV_SRC}/build" stage="${MPV_SRC}/stage"
+  rm -rf "${build}" "${stage}"
+  (cd "${MPV_SRC}/mpv" && meson setup "${build}" --prefix="${MPV_PREFIX}" "${MPV_MESON_OPTS[@]}") >"${MPV_SRC}/setup.log" 2>&1 \
+    || die "meson setup failed; see ${MPV_SRC}/setup.log"
+  meson compile -C "${build}" >"${MPV_SRC}/compile.log" 2>&1 || die "mpv did not compile; see ${MPV_SRC}/compile.log"
+  meson install -C "${build}" --destdir "${stage}" >"${MPV_SRC}/install.log" 2>&1 || die "meson install failed; see ${MPV_SRC}/install.log"
+  "${stage}${MPV_PREFIX}/bin/mpv" --no-config --version >/dev/null || die "the new mpv does not start; the old one is kept"
+  # swap in one step, so a player that is running keeps its files and a failed build never leaves half an install
+  printf '%s\n' "${want}" >"${stage}${MPV_PREFIX}/.pitv-build"
+  rm -rf "${MPV_PREFIX}.old"
+  if [ -e "${MPV_PREFIX}" ]; then mv "${MPV_PREFIX}" "${MPV_PREFIX}.old"; fi
+  mkdir -p "$(dirname "${MPV_PREFIX}")"
+  mv "${stage}${MPV_PREFIX}" "${MPV_PREFIX}"
+  rm -rf "${MPV_PREFIX}.old" "${build}" "${stage}"
+  log "$("${MPV_PREFIX}/bin/mpv" --no-config --version | head -1)"
 }
 
 step_units() {

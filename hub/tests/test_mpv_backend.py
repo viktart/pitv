@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from pitv_hub.backends.base import PlayerEnded, PlayerEvent, PlayerLog, PlayerOptions, PropertyChanged
-from pitv_hub.backends.mpv import MpvBackend, exit_reason
+from pitv_hub.backends.mpv import CURL_MAX_REQUEST_SIZE, MpvBackend, exit_reason
 
 
 class FakeProc:
@@ -100,7 +100,7 @@ async def rig() -> AsyncIterator[tuple[MpvBackend, MockMpv, FakeProc, list[Playe
         await mock.start()
         return proc
 
-    backend = MpvBackend(sock, spawner=spawner, connect_timeout=3, command_timeout=1)
+    backend = MpvBackend(sock, spawner=spawner, connect_timeout=3, command_timeout=1, option_probe=None)
     events: list[PlayerEvent] = []
     backend.subscribe(events.append)
     try:
@@ -124,7 +124,7 @@ async def test_spawns_with_ipc_socket_format_and_ytdlp_path_then_observes_proper
     assert argv[0] == "mpv"
     assert f"--input-ipc-server={backend.socket_path}" in argv
     assert "--ytdl-format=best" in argv
-    assert "--script-opts=a-b=c,ytdl_hook-ytdl_path=/home/pi/.local/bin/yt-dlp" in argv
+    assert "--script-opts=a-b=c,ytdl_hook-ytdl_path=/home/pi/.local/bin/yt-dlp,ytdl_hook-all_formats=no" in argv
     assert "--start=30" in argv
     assert argv[-2:] == ["--", "https://www.youtube.com/watch?v=x"]  # URL never parsed as an option
     await asyncio.sleep(0.1)
@@ -143,6 +143,34 @@ async def test_spawns_with_ipc_socket_format_and_ytdlp_path_then_observes_proper
     }
     assert ["request_log_messages", "warn"] in mock.received
     assert backend.running
+
+
+async def test_options_are_probed_once_and_the_new_curl_option_is_used(rig: Any) -> None:
+    backend, _mock, proc, _events, argvs = rig
+    probed: list[str] = []
+
+    async def probe(mpv_bin: str) -> frozenset[str]:
+        probed.append(mpv_bin)
+        return frozenset({"--curl-max-request-size"})
+
+    backend._probe, backend._known_options = probe, None
+    await backend.start("https://example.com/a", PlayerOptions())
+    proc2 = FakeProc()
+    mock2 = MockMpv(backend.socket_path, proc2)
+
+    async def spawner(argv: Sequence[str]) -> FakeProc:
+        argvs.append(argv)
+        await mock2.start()
+        return proc2
+
+    backend._spawn = spawner
+    await backend.start("https://example.com/b", PlayerOptions())
+    assert probed == ["mpv"]  # once per hub process, not per video
+    assert len(argvs) == 2 and all(f"--curl-max-request-size={CURL_MAX_REQUEST_SIZE}" in a for a in argvs)
+    proc2.exit(0)
+    await asyncio.sleep(0.1)
+    await mock2.close()
+    _ = proc
 
 
 async def test_commands_await_replies_and_errors_raise(rig: Any) -> None:
@@ -225,7 +253,7 @@ async def test_start_fails_cleanly_when_mpv_dies_before_the_socket_exists(tmp_pa
         proc.exit(1)
         return proc
 
-    backend = MpvBackend(Path(tempfile.mkdtemp(dir="/tmp")) / "mpv.sock", spawner=spawner, connect_timeout=1)
+    backend = MpvBackend(Path(tempfile.mkdtemp(dir="/tmp")) / "mpv.sock", spawner=spawner, connect_timeout=1, option_probe=None)
     events: list[PlayerEvent] = []
     backend.subscribe(events.append)
     with pytest.raises(ConnectionError):

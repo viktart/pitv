@@ -99,7 +99,7 @@ def _build_real() -> Backends:
     windows = WlrctlBackend(process)
 
     return Backends(
-        player=MpvBackend(paths.runtime_dir() / "mpv.sock"),
+        player=MpvBackend(paths.runtime_dir() / "mpv.sock", mpv_bin=paths.mpv_binary()),
         input=input_backend,
         text=WtypeBackend(process, input_backend, windows=windows),
         windows=windows,

@@ -162,6 +162,8 @@ The fakes record calls and simulate behavior: fake playback advances position on
 | `~/.local/state/pitv/apns/AuthKey.p8` | The owner's APNs key, only after `pitvctl push enable` (E10-S14, 0600) | hub |
 | `~/pitv/web/app/` | Browser client files served by the hub (`web.root`); edit and reload, no build step | deploy script |
 | `~/.local/state/pitv/install.log` | Installer log | installer |
+| `~/.local/opt/mpv/` | Pi TV's own mpv 0.42 (opt-in, E04-S13, ADR-021); the hub uses it when present, else the system mpv | installer (`mpv-build`) |
+| `~/.cache/pitv/mpv-build/` | Its pinned sources and build logs | installer (`mpv-build`) |
 | `$XDG_RUNTIME_DIR/pitv/` | Sockets: `hub.sock` (admin), `mpv.sock`, `overlay.sock` | hub |
 | `~/.config/flex-launcher/config.ini` | **Generated**, do not edit | `pitvctl launcher render` |
 | `~/.config/mpv/{mpv.conf,input.conf,scripts/}` | Player config from `pi/mpv/` | installer |

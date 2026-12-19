@@ -35,6 +35,29 @@ class ProcHandle(Protocol):
 
 
 Spawner = Callable[[Sequence[str]], Awaitable[ProcHandle]]
+OptionProbe = Callable[[str], Awaitable[frozenset[str]]]
+
+# yt-dlp's http_chunk_size for YouTube. googlevideo throttles one open-ended request to about twice the video's bitrate; mpv 0.42's
+# libcurl backend can split a stream into Range requests of this size (ADR-020, ADR-021). mpv 0.40 has no such option.
+CURL_MAX_REQUEST_SIZE = 10 * 1024 * 1024
+
+
+async def default_option_probe(mpv_bin: str) -> frozenset[str]:
+    """The options this mpv knows (``--list-options``), so newer ones are passed only to an mpv that has them. Empty on failure."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            mpv_bin, "--no-config", "--list-options",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )  # fmt: skip
+    except OSError:
+        return frozenset()
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), 10)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return frozenset()
+    return frozenset(w for line in out.decode(errors="replace").splitlines() if (w := line.strip().split(" ", 1)[0]).startswith("--"))
 
 
 async def default_spawner(argv: Sequence[str]) -> ProcHandle:
@@ -76,10 +99,14 @@ class MpvBackend:
         spawner: Spawner = default_spawner,
         connect_timeout: float = 8.0,
         command_timeout: float = 3.0,
+        *,
+        option_probe: OptionProbe | None = default_option_probe,
     ) -> None:
         self.socket_path = socket_path
         self._bin = mpv_bin
         self._spawn = spawner
+        self._probe = option_probe
+        self._known_options: frozenset[str] | None = None if option_probe else frozenset()
         self._connect_timeout = connect_timeout
         self._command_timeout = command_timeout
         self._listeners: list[Callable[[PlayerEvent], None]] = []
@@ -109,11 +136,15 @@ class MpvBackend:
 
     def build_argv(self, url: str, opts: PlayerOptions) -> list[str]:
         argv = [self._bin, f"--input-ipc-server={self.socket_path}", "--no-terminal", "--force-window=immediate", "--idle=no"]
+        if "--curl-max-request-size" in (self._known_options or ()):
+            argv.append(f"--curl-max-request-size={CURL_MAX_REQUEST_SIZE}")
         if opts.ytdl_format:
             argv.append(f"--ytdl-format={opts.ytdl_format}")
         script_opts = dict(opts.script_opts)
         if opts.ytdl_path:
             script_opts["ytdl_hook-ytdl_path"] = opts.ytdl_path
+        # mpv 0.42 made every format a track by default; keep one video and one audio track, as with 0.40 (ADR-021)
+        script_opts.setdefault("ytdl_hook-all_formats", "no")
         if script_opts:
             argv.append("--script-opts=" + ",".join(f"{k}={_quote(v)}" for k, v in script_opts.items()))
         if opts.start:
@@ -124,6 +155,8 @@ class MpvBackend:
 
     async def start(self, url: str, opts: PlayerOptions) -> None:
         await self._shutdown(quiet=True)
+        if self._known_options is None and self._probe is not None:
+            self._known_options = await self._probe(self._bin)  # once per hub process
         self.socket_path.parent.mkdir(parents=True, exist_ok=True)
         with contextlib.suppress(FileNotFoundError):
             self.socket_path.unlink()

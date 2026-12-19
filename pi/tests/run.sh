@@ -142,5 +142,19 @@ check "--only retro-games plans the ES-DE AppImage" grep -q 'ES-DE arm64 AppImag
 check "--list names the opt-in step" bash -c "'${PI_DIR}/install.sh' --list | grep -qx retro-games"
 check "--only with another step does not run it" bash -c "! HOME='${H3}' '${PI_DIR}/install.sh' --dry-run --only config | grep -q retro-games"
 
+# ---- mpv 0.42 build (E04-S13, opt-in): deps need sudo, the build does not ------------------------------------
+check "a plain run does not build mpv" bash -c "! grep -qE 'mpv-(deps|build)' '${SANDBOX}/optin-default.txt'"
+HOME="${H3}" "${PI_DIR}/install.sh" --dry-run --only mpv-deps,mpv-build >"${SANDBOX}/mpv-build.txt" 2>&1 || fail "--only mpv-deps,mpv-build dry-run exit"
+check "mpv-deps plans the build packages" grep -q 'apt install: .*libavcodec-dev.*libcurl4-openssl-dev' "${SANDBOX}/mpv-build.txt"
+check "mpv-build plans the pinned build into ~/.local/opt/mpv" grep -q "build mpv v0.42.0 with libplacebo v7.387.0 into ${H3}/.local/opt/mpv" "${SANDBOX}/mpv-build.txt"
+check "mpv-deps comes before mpv-build" bash -c "'${PI_DIR}/install.sh' --list | tr '\n' ' ' | grep -q ' mpv-deps mpv-build'"
+check "only mpv-deps asks for sudo" bash -c "grep -q '^SUDO_STEPS=.* mpv-deps' '${PI_DIR}/install.sh' && ! grep -q '^SUDO_STEPS=.*mpv-build' '${PI_DIR}/install.sh'"
+check "mpv build turns X11 off (ADR-001)" grep -q -- '-Dx11=disabled' "${PI_DIR}/install.sh"
+check "mpv build is not linked with -rdynamic (cplugins off), so its libplacebo stays private" grep -q -- '-Dcplugins=disabled' "${PI_DIR}/install.sh"
+H7="${SANDBOX}/home-mpv"; mkdir -p "${H7}/.local/opt/mpv/bin" "${H7}/.cache/pitv/mpv-build"
+printf '#!/bin/sh\n' >"${H7}/.local/opt/mpv/bin/mpv"
+HOME="${H7}" "${PI_DIR}/uninstall.sh" </dev/null >"${SANDBOX}/un-mpv.txt" 2>&1 || { cat "${SANDBOX}/un-mpv.txt"; fail "uninstall exit (mpv)"; }
+[ ! -e "${H7}/.local/opt/mpv" ] && [ ! -e "${H7}/.cache/pitv/mpv-build" ] && ok "uninstall removes Pi TV's own mpv and its build cache" || fail "mpv build left behind"
+
 printf '\n%d passed, %d failed\n' "${PASSES}" "${FAILS}"
 [ "${FAILS}" = 0 ]

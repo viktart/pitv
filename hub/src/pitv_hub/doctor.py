@@ -199,7 +199,13 @@ async def _version(check_id: str, argv: Sequence[str], fix: str, required: bool 
 
 @hardware("versions.mpv")
 async def _mpv(_hub: HubContext | None) -> CheckResult:
-    return await _version("versions.mpv", ["mpv", "--version"], "pi/install.sh --only packages")
+    from . import paths
+
+    mpv = paths.mpv_binary()
+    result = await _version("versions.mpv", [mpv, "--version"], "pi/install.sh --only packages")
+    if mpv != "mpv" and result.status == "ok":
+        result = CheckResult(result.id, result.status, f"{result.detail} ({mpv})")  # Pi TV's own build (E04-S13)
+    return result
 
 
 @hardware("versions.yt_dlp")

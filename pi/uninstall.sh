@@ -61,6 +61,13 @@ for f in /etc/udev/rules.d/99-pitv-uinput.rules /etc/modules-load.d/pitv.conf /e
 done
 [ "${DRY_RUN}" = 1 ] || { have udevadm && run_sudo udevadm control --reload-rules || true; }
 
+echo "==> Pi TV's own mpv (E04-S13; the system mpv and the build packages from 'mpv-deps' stay)"
+for d in "${HOME}/.local/opt/mpv" "${HOME}/.cache/pitv/mpv-build"; do
+  [ -d "${d}" ] || continue
+  announce "delete ${d}"
+  [ "${DRY_RUN}" = 1 ] || rm -rf "${d}"
+done
+
 echo "==> user data"
 remove_data() {
   local d=$1
