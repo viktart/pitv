@@ -183,6 +183,7 @@ hub:
 playback:
   max_height: 1080                  # capped further by TV output height
   codec_preference: [avc1, vp9, av01]
+  prefer_hls: true                  # each codec as HLS before the direct stream (ADR-020: direct YouTube streams are throttled)
   seek_step_s: 10
   scrub_preview: all                # all | local | none: frames shown while scrubbing from the touch surface (E10-S11)
   default_share_mode: auto          # auto | now | queue | browser
@@ -315,13 +316,21 @@ The phone accelerates and coalesces touch deltas and sends `{"t":"m","dx":…,"d
 
 ### 5.2 Format selection
 
-Default (`max_height` H = min(config, TV output height)):
+Default (`max_height` H = min(config, TV output height)), one line per `/`-separated clause:
 
 ```
-bv*[height<=H][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<=H][vcodec~='^vp0?9']+ba/bv*[height<=H]+ba/b[height<=H]/b
+bv*[height<=H][vcodec^=avc1][protocol^=m3u8]+ba[protocol^=m3u8]
+bv*[height<=H][vcodec^=avc1]+ba[acodec^=mp4a]
+bv*[height<=H][vcodec~='^vp0?9'][protocol^=m3u8]+ba[protocol^=m3u8]
+bv*[height<=H][vcodec~='^vp0?9']+ba
+bv*[height<=H][vcodec^=av01][protocol^=m3u8]+ba[protocol^=m3u8]
+bv*[height<=H][vcodec^=av01]+ba
+bv*[height<=H]+ba
+b[height<=H]
+b
 ```
 
-Generated from `codec_preference` and passed as `--ytdl-format`. Pass `--script-opts=ytdl_hook-ytdl_path=<uv tool path to yt-dlp>` so mpv uses the auto-updated yt-dlp.
+Generated from `codec_preference` and `prefer_hls` and passed as `--ytdl-format`. With `prefer_hls: false` the `[protocol^=m3u8]` clauses are left out; the hub's last retry after a refused stream also flips it (ADR-020). Pass `--script-opts=ytdl_hook-ytdl_path=<uv tool path to yt-dlp>` so mpv uses the auto-updated yt-dlp.
 
 ### 5.3 mpv configuration (template `pi/mpv/`)
 

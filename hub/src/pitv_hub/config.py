@@ -72,6 +72,7 @@ def _default_codecs() -> list[Codec]:
 class PlaybackCfg(_Strict):
     max_height: int = Field(1080, ge=144, le=4320)
     codec_preference: list[Codec] = Field(default_factory=_default_codecs)
+    prefer_hls: bool = True  # try each codec as HLS before the direct stream (ADR-020: direct YouTube streams are throttled)
     seek_step_s: int = Field(10, ge=1, le=600)
     default_share_mode: Literal["auto", "now", "queue", "browser"] = "auto"
     playlist_behavior: Literal["video_only", "whole_playlist"] = "video_only"

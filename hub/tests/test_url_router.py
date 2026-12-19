@@ -94,10 +94,33 @@ def test_custom_classifier_decides_ytdlp_vs_browser() -> None:
 H = "[height<=1080]"
 
 
+HLS = "[protocol^=m3u8]"
+
+
 def test_default_format_matches_the_architecture_string() -> None:
     f = build_ytdl_format(1080, ["avc1", "vp9", "av01"])
-    assert f.startswith(f"bv*{H}[vcodec^=avc1]+ba[acodec^=mp4a]/bv*{H}[vcodec~='^vp0?9']+ba/")
+    assert f.startswith(
+        f"bv*{H}[vcodec^=avc1]{HLS}+ba{HLS}/bv*{H}[vcodec^=avc1]+ba[acodec^=mp4a]/bv*{H}[vcodec~='^vp0?9']{HLS}+ba{HLS}/bv*{H}[vcodec~='^vp0?9']+ba/"
+    )
     assert f.endswith(f"/bv*{H}+ba/b{H}/b")
+
+
+def test_without_hls_the_format_has_only_direct_streams() -> None:
+    """``prefer_hls: false`` (and the hub's last retry) give the string used before ADR-020's HLS change."""
+    f = build_ytdl_format(1080, ["avc1", "vp9", "av01"], prefer_hls=False)
+    assert f == (f"bv*{H}[vcodec^=avc1]+ba[acodec^=mp4a]/bv*{H}[vcodec~='^vp0?9']+ba/bv*{H}[vcodec^=av01]+ba/bv*{H}+ba/b{H}/b")
+
+
+def test_hls_is_tried_before_the_direct_stream_of_the_same_codec() -> None:
+    """Measured 2026-12-19 on the Pi: a direct YouTube stream read with one open-ended request (mpv 0.40, FFmpeg 7.1) comes at
+    about 0.8 MB/s and is sometimes refused; HLS segments arrive at full speed. Codec order still comes first (CPU decode)."""
+    clauses = build_ytdl_format(1080, ["vp9", "avc1"]).split("/")
+    assert clauses[:4] == [
+        f"bv*{H}[vcodec~='^vp0?9']{HLS}+ba{HLS}",
+        f"bv*{H}[vcodec~='^vp0?9']+ba",
+        f"bv*{H}[vcodec^=avc1]{HLS}+ba{HLS}",
+        f"bv*{H}[vcodec^=avc1]+ba[acodec^=mp4a]",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -110,9 +133,11 @@ def test_default_format_matches_the_architecture_string() -> None:
     ],
 )
 def test_codec_preference_order_is_respected(order: list[str], first_tokens: list[str]) -> None:
-    clauses = build_ytdl_format(1080, order).split("/")
-    for clause, token in zip(clauses, first_tokens, strict=False):
-        assert token in clause
+    for prefer_hls in (True, False):
+        clauses = build_ytdl_format(1080, order, prefer_hls=prefer_hls).split("/")
+        codec_clauses = clauses[::2] if prefer_hls else clauses  # with HLS each codec has two clauses
+        for clause, token in zip(codec_clauses, first_tokens, strict=False):
+            assert token in clause
 
 
 def test_height_is_capped_by_tv_output_and_config() -> None:

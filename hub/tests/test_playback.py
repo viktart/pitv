@@ -178,8 +178,8 @@ def _starts(live: Live) -> list[Any]:
 
 async def test_refused_stream_extracts_again_without_updating_ytdlp(rig: tuple[Live, str]) -> None:
     """Found on the Pi (2026-12-19): YouTube answers 403 for the stream URLs of part of the extractions. That is not yt-dlp being
-    out of date: it used to show "Updating yt-dlp…" and fail. Now the hub extracts again (the last time with yt-dlp's own YouTube
-    client, via an empty --ytdl-raw-options) and only then reports the error. The update is never run for it."""
+    out of date: it used to show "Updating yt-dlp…" and fail. Now the hub extracts again (the last time with the other kind of
+    stream, HLS or direct) and only then reports the error. The update is never run for it."""
     live, token = rig
     svc = live.hub.playback
     assert svc is not None
@@ -194,8 +194,12 @@ async def test_refused_stream_extracts_again_without_updating_ytdlp(rig: tuple[L
         svc._on_player_event(PlayerEnded("error", "mpv exited with status 2"))
         await _wait(lambda attempt=attempt: len(_starts(live)) == attempt)
         await _wait(lambda: _pb(live).status == "playing")
-    assert _starts(live)[1][1][1].extra_args == ()  # mpv.conf's client again: most fresh extractions work
-    assert tuple(_starts(live)[2][1][1].extra_args) == ("--ytdl-raw-options=",)  # last try: yt-dlp's default client
+    first, again, last = (call[1][1] for call in _starts(live))
+    assert again.ytdl_format == first.ytdl_format and again.extra_args == ()  # the same again: most fresh extractions work
+    assert "m3u8" in first.ytdl_format and "m3u8" not in last.ytdl_format  # last try: the direct stream instead of HLS
+    # ...and still mpv.conf's YouTube client. yt-dlp's own default (tv_samsung) gives URLs that are refused for the first ~3 s
+    # (available_at), which mpv 0.40 does not wait for, so that retry used to fail nearly every time.
+    assert "--ytdl-raw-options=" not in last.extra_args
     svc._on_player_event(PlayerLog("error", "ffmpeg", "https: HTTP error 403 Forbidden"))
     svc._on_player_event(PlayerEnded("error", "mpv exited with status 2"))
     await _wait(lambda: _pb(live).status == "error")
@@ -218,6 +222,41 @@ async def test_refused_stream_in_the_middle_resumes_where_it_was(rig: tuple[Live
     svc._on_player_event(PlayerEnded("error", "mpv exited with status 2"))
     await _wait(lambda: len(_starts(live)) == 2)
     assert _starts(live)[1][1][1].start == 123.0
+
+
+async def test_hls_cut_short_by_refused_segments_extracts_again_and_resumes(rig: tuple[Live, str]) -> None:
+    """Found on the Pi (2026-12-19): with HLS, FFmpeg skips segments that answer 403 (as after the URLs expire) and mpv then
+    exits normally at the last good position, so the video just stopped at 0:21 of 3:33. That now counts as a refused stream."""
+    live, token = rig
+    svc = live.hub.playback
+    assert svc is not None
+    from pitv_hub.backends.base import PlayerEnded, PlayerLog
+
+    await _play(live, token, YT)
+    await _wait(lambda: _pb(live).status == "playing")
+    svc._on_property("duration", 213.0)
+    svc._on_property("time-pos", 20.3)
+    svc._on_player_event(PlayerLog("warn", "ffmpeg", "https: HTTP error 403 Forbidden"))
+    svc._on_player_event(PlayerLog("warn", "ffmpeg/demuxer", "hls: Failed to open segment 4 of playlist 0"))
+    svc._on_player_event(PlayerEnded("eof"))
+    await _wait(lambda: len(_starts(live)) == 2)
+    assert _starts(live)[1][1][1].start == 20.3
+
+
+async def test_video_played_to_the_end_ends_normally_despite_a_skipped_segment(rig: tuple[Live, str]) -> None:
+    live, token = rig
+    svc = live.hub.playback
+    assert svc is not None
+    from pitv_hub.backends.base import PlayerEnded, PlayerLog
+
+    await _play(live, token, YT)
+    await _wait(lambda: _pb(live).status == "playing")
+    svc._on_property("duration", 213.0)
+    svc._on_player_event(PlayerLog("warn", "ffmpeg", "https: HTTP error 403 Forbidden"))  # one segment skipped, early on
+    svc._on_property("time-pos", 210.0)
+    svc._on_player_event(PlayerEnded("eof"))
+    await _wait(lambda: _pb(live).status == "idle")
+    assert len(_starts(live)) == 1
 
 
 async def test_loading_text_is_taken_down_when_the_first_frame_arrives(rig: tuple[Live, str]) -> None:

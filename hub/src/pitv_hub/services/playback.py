@@ -33,7 +33,8 @@ if TYPE_CHECKING:
 log = logging.getLogger("pitv.playback")
 
 UPDATE_MIN_INTERVAL_S = 6 * 3600
-STREAM_RETRIES = 2  # fresh extractions after a refused stream; the last one lets yt-dlp choose its own YouTube client
+STREAM_RETRIES = 2  # fresh extractions after a refused stream; the last one switches between HLS and the direct stream
+CUT_SHORT_S = 10.0  # an end this far before the duration, after a refused stream, is not the real end (HLS skipped the rest)
 POSITION_INTERVAL_S = 1.0
 RESUME_MIN_S = 60.0
 _EXTRACTION_MARKERS = ("unable to extract", "sign in", "video unavailable", "unsupported url", "http error", "nsig", "requested format")
@@ -115,15 +116,20 @@ class PlaybackService:
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
 
-    def _options(self, item: QueueItem, *, start: float | None = None, default_client: bool = False) -> PlayerOptions:
+    def _options(self, item: QueueItem, *, start: float | None = None, other_protocol: bool = False) -> PlayerOptions:
+        """mpv.conf picks the YouTube client (pi/mpv/mpv.conf.block). ``other_protocol`` flips ``prefer_hls`` for the last retry.
+
+        The last retry used to hand the choice of client back to yt-dlp. Its default client (``tv_samsung``) gives stream URLs that
+        only become valid about 3 s after extraction (yt-dlp's ``available_at``); mpv 0.40 opens them at once and gets 403, so
+        that retry nearly always failed (ADR-020, measured 2026-12-19).
+        """
         sb = item.sponsorblock if item.sponsorblock is not None else self.cfg.sponsorblock.enabled
+        prefer_hls = self.cfg.prefer_hls != other_protocol
         return PlayerOptions(
-            ytdl_format=build_ytdl_format(self.cfg.max_height, self.cfg.codec_preference, self._tv_height),
+            ytdl_format=build_ytdl_format(self.cfg.max_height, self.cfg.codec_preference, self._tv_height, prefer_hls=prefer_hls),
             ytdl_path=self._ytdlp_path,
             start=item.start if start is None else start,
             script_opts=sponsorblock_script_opts(sb, self.cfg.sponsorblock.categories),
-            # mpv.conf picks the YouTube client (pi/mpv/mpv.conf.block); an empty value here gives yt-dlp's own choice back
-            extra_args=("--ytdl-raw-options=",) if default_client else (),
         )
 
     def _state(self, status: m.PlaybackStatus) -> m.PlaybackState:
@@ -325,11 +331,21 @@ class PlaybackService:
         elif name == "playlist-pos" and isinstance(value, int) and 0 <= value < len(s.items) and value != s.index:
             s.index = value
             s.position, s.duration, s.loaded, s.live = None, None, False, False
+            s.stream_error = None  # a skipped HLS segment of the previous item says nothing about this one
             self._publish()
+
+    def _cut_short(self, ev: PlayerEnded) -> bool:
+        """With HLS, FFmpeg skips segments that answer 403 (as after the stream URLs expire) and mpv then ends normally (exit 0)
+        at the last good position. Measured on the Pi 2026-12-19: a 3:33 video refused from 0:21 on ended "eof" at 0:21."""
+        s = self._s
+        return (
+            ev.reason == "eof" and s.stream_error is not None and not s.live and s.duration is not None and s.position is not None
+            and s.duration - s.position > CUT_SHORT_S
+        )  # fmt: skip
 
     async def _on_ended(self, ev: PlayerEnded) -> None:
         s = self._s
-        failed = ev.reason == "error" or s.extraction_error is not None
+        failed = ev.reason == "error" or s.extraction_error is not None or self._cut_short(ev)
         if failed and s.items and ev.reason != "stopped":
             await self._handle_failure(ev)
             return
@@ -346,7 +362,8 @@ class PlaybackService:
         now = self.hub.clock.monotonic()
         if s.stream_error is not None and s.stream_retries < STREAM_RETRIES:
             # Not yt-dlp's fault, so no update: YouTube hands out stream URLs that answer 403 for part of the extractions
-            # (2026-12-19: about 1 in 10 with the visionos client, 6 in 10 with yt-dlp's default). Ask again, and resume where it was.
+            # (2026-12-19: about 1 in 6 direct visionos streams). Ask again, and resume where it was; the last time with the other
+            # kind of stream (HLS or direct), in case the trouble is with that kind.
             s.stream_retries += 1
             resume_at = s.position if s.loaded and s.position and not s.live else None
             log.warning("stream refused; extracting again", extra={"detail": detail[:160], "attempt": s.stream_retries})
@@ -356,7 +373,7 @@ class PlaybackService:
             await self._show_loading("Loading…")
             try:
                 await self.hub.backends.player.start(
-                    item.url, self._options(item, start=resume_at, default_client=s.stream_retries >= STREAM_RETRIES)
+                    item.url, self._options(item, start=resume_at, other_protocol=s.stream_retries >= STREAM_RETRIES)
                 )
                 return
             except Exception as exc:
