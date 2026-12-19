@@ -48,13 +48,15 @@ A story is **Done** only when every acceptance criterion is checked with its tag
 
 | Script | Measures | Target |
 |---|---|---|
-| `frames.py` | mpv drop counters over 60 s for 1080p30/60 at 1.0×/1.25× | NFR-PERF-04 |
-| `latency.py` | WS `key` command RTT + hub-side processing time (from logs) over 500 samples | NFR-PERF-01 |
-| `pointer.py` | 2-minute pointer stream at 120 Hz; hub receive→emit p95; dropped/coalesced counts | NFR-PERF-02 |
-| `share_to_frame.py` | `POST /play` → first `playing` event, 10 runs | NFR-PERF-03 |
+| `frames.py` | mpv drop counters over 60 s for 1080p30/60 at 1.0×/1.25× (downloads a 100 s test clip once; 60 fps at 1.25× is 75 frames/s, which a 60 Hz screen cannot show, so there only decoder drops are judged) | NFR-PERF-04 |
+| `latency.py` | WS `key` command RTT, emit time at the kernel (evdev timestamp of the hub's virtual keyboard) and hub-side processing time (from the `summary` log lines) over 500 samples. ON the Pi it leaves out the network; `--host` from the Mac gives the round trip over Wi-Fi | NFR-PERF-01 |
+| `pointer.py` | 2-minute pointer stream at 120 Hz; message sent→pointer event in the kernel (p50/p95), pixels lost, hub CPU. It pauses 25 ms at each direction change: a pending +1 px and the next −1 px cancel inside the hub's 8 ms accumulator, which would read as latency | NFR-PERF-02 |
+| `share_to_frame.py` | `play` command → first `playing` event, 10 runs (default clip Big Buck Bunny) | NFR-PERF-03 |
 | `idle.py` | Hub CPU% and RSS over a window (10 minutes for the record), with `--clients N` idle sessions held open, over a paired device's token or `--admin` (the local admin socket, no device needed); run it ON the Pi with `hub/.venv/bin/python`. Last result: no client 0.71 %, one session 0.80 %, 61 MB (E15, 2026-12-13) | NFR-PERF-05 |
-| `home.py` | `nav home` from mpv/Brave/desktop → launcher focused | NFR-PERF-07 |
+| `home.py` | `nav home` from mpv/Brave/desktop → `wlrctl` says the launcher is focused (polled every ~15 ms from outside the hub), 5 runs each | NFR-PERF-07 |
 | boot timing | `systemd-analyze --user` + hub log "launcher visible" timestamp after reboot (ask the user before rebooting) | NFR-PERF-06 |
+
+All scripts run ON the Pi with `hub/.venv/bin/python tools/perf/<script>.py` (copy with `rsync -a tools/perf/ pitv:pitv/tools/perf/` when the hub must not be restarted; `tools/deploy.sh` restarts it). They use the TV: run them when nobody is watching.
 
 Record results in the table in §6 with the date and commit.
 
@@ -127,7 +129,11 @@ Needs a Bluetooth speaker or headphones that can be put in pairing mode, and a T
 
 | Date | Commit | Test | Result | Notes |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-19 | 1704147 + perf scripts | `latency.py` (500 key taps, ON the Pi, admin socket) | pass | NFR-PERF-01: round trip p50 0.8 ms / p95 1.3 ms; key event in the kernel p95 0.7 ms; hub processing p95 0.16 ms (target 5 ms). Network not included: add the Wi-Fi round trip |
+| 2026-12-19 | 1704147 + perf scripts | `pointer.py` (120 Hz, 120 s) | pass | NFR-PERF-02: sent→kernel event p50 6.4 ms, p95 8.4 ms, max 9.5 ms; 14034 of 14034 px emitted (94 events/s, the hub merges messages per 8 ms tick); hub 3.4 % CPU, 65 MB while streaming. The first version of the script showed 355 ms: it was the script (direction reversals), see its docstring |
+| 2026-12-19 | 1704147 + perf scripts | `share_to_frame.py` (10 runs) | p50 5.16 s: **just over target** | NFR-PERF-03 (≤5 s p50, ≤8 s p90): p50 5.16 s, p90 5.41 s, min 5.04, max 6.56 (first, cold run); the command is accepted in 0.2 s. About 4.5 s is yt-dlp's extraction (E14 notes, 2026-12-08). Needs the owner's decision: accept, or resolve the URLs in the hub |
+| 2026-12-19 | 1704147 + perf scripts | `home.py` (5 runs × mpv, Brave, desktop) | pass | NFR-PERF-07 (≤1 s): launcher focused after p50 20 ms from mpv (max 25), 64 ms from Brave (max 68), 19 ms from the desktop (max 21), by `wlrctl` outside the hub; one TV screenshot 0.4 s after Home from a playing video showed the launcher |
+| 2026-12-19 | 1704147 + perf scripts | `frames.py` (60 s each, mpv.conf `hwdec=auto-safe`, real 1080p60 H.264 clip + its 30 fps copy) | pass (with a note) | NFR-PERF-04: 1080p60 at 1.0×: 0 drops, CPU 23 % busy; 1080p30 at 1.0×: 0, 14 %; 1080p30 at 1.25×: 0, 17 %; 1080p60 at 1.25×: 0 decoder drops, 25 % busy, but the output drops 20 % because 75 frames/s cannot be shown on a 60 Hz screen. The requirement should say so (decision for the owner). No throttling in any run |
 
 ## 7. Real-device end-to-end suite (E17)
 
