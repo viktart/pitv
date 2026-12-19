@@ -34,7 +34,7 @@ Acceptance criteria:
 Acceptance criteria:
 
 - [ ] Run every script in `testing.md` §4 on the device. Record the results in the §6 table with date and commit. Each NFR-PERF item is met, or the deviation is explicitly accepted by the owner and noted. `[device]`
-- [ ] 24-hour soak test (hub + periodic synthetic commands + hourly playback): no crash, <20% RSS growth. A 7-day run is optional (NFR-REL-03). `[device]`
+- [ ] 24-hour soak test (hub + periodic synthetic commands + hourly playback): no crash, <20% RSS growth. A 7-day run is optional (NFR-REL-03). `[device]` _(scheduled last; started only on the owner's command, see `owner-todo.md` item 5)_
 
 ### E14-S04 — Uninstall
 
