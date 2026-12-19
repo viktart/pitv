@@ -38,7 +38,8 @@ Spawner = Callable[[Sequence[str]], Awaitable[ProcHandle]]
 OptionProbe = Callable[[str], Awaitable[frozenset[str]]]
 
 # yt-dlp's http_chunk_size for YouTube. googlevideo throttles one open-ended request to about twice the video's bitrate; mpv 0.42's
-# libcurl backend can split a stream into Range requests of this size (ADR-020, ADR-021). mpv 0.40 has no such option.
+# libcurl backend can split a stream into Range requests of this size (ADR-020, ADR-021). mpv 0.40 has no such option. mpv turns
+# that backend on only with FFmpeg 8, so with the Pi's FFmpeg 7.1 the option is accepted and does nothing (measured, ADR-021).
 CURL_MAX_REQUEST_SIZE = 10 * 1024 * 1024
 
 

@@ -267,6 +267,9 @@ MPV_BUILD_DEPS=(
   libvulkan-dev libshaderc-dev libpipewire-0.3-dev libpulse-dev libasound2-dev
 )
 # What Pi TV needs is "enabled" (meson fails loudly if a header is missing); X11 and the rest are off (ADR-001).
+# cplugins off: no -rdynamic, so the binary exports only what a linked library asks for. That still includes the 64 libplacebo
+# functions the system libavfilter imports for its libplacebo filter (GNU ld exports them even with --exclude-libs; checked on
+# the Pi), so that filter would call the newer copy. Pi TV never uses it; mpv renders with its own libplacebo (ADR-021).
 MPV_MESON_OPTS=(
   --buildtype=release --wrap-mode=nodownload --force-fallback-for=libplacebo
   -Dlibmpv=false -Dcplugins=disabled -Dtests=false -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled
@@ -299,10 +302,12 @@ checkout_pinned() {
 }
 
 step_mpv_build() {
-  local want="mpv=${MPV_COMMIT} libplacebo=${LIBPLACEBO_COMMIT}" stamp="${MPV_PREFIX}/.pitv-build"
+  local digest want stamp="${MPV_PREFIX}/.pitv-build"
+  if have sha256sum; then digest=$(printf '%s\n' "${MPV_MESON_OPTS[@]}" | sha256sum); else digest=$(printf '%s\n' "${MPV_MESON_OPTS[@]}" | shasum -a 256); fi
+  want="mpv=${MPV_COMMIT} libplacebo=${LIBPLACEBO_COMMIT} options=${digest:0:16}"  # new pins or options: build again
   if [ -x "${MPV_PREFIX}/bin/mpv" ] && [ "$(cat "${stamp}" 2>/dev/null)" = "${want}" ]; then return 0; fi
   mark_changed
-  announce "build mpv ${MPV_VERSION} with libplacebo ${LIBPLACEBO_VERSION} into ${MPV_PREFIX} (about 15 minutes on a Pi 5)"
+  announce "build mpv ${MPV_VERSION} with libplacebo ${LIBPLACEBO_VERSION} into ${MPV_PREFIX} (a few minutes on a Pi 5)"
   [ "${DRY_RUN}" = 1 ] && return 0
   local p missing=()
   for p in "${MPV_BUILD_DEPS[@]}"; do pkg_installed "${p}" || missing+=("${p}"); done
