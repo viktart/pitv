@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("pitv.playback")
 
 UPDATE_MIN_INTERVAL_S = 6 * 3600
+STREAM_RETRIES = 2  # fresh extractions after a refused stream; the last one lets yt-dlp choose its own YouTube client
 POSITION_INTERVAL_S = 1.0
 RESUME_MIN_S = 60.0
 _EXTRACTION_MARKERS = ("unable to extract", "sign in", "video unavailable", "unsupported url", "http error", "nsig", "requested format")
@@ -64,6 +65,8 @@ class _Session:
     buffering: bool = False
     live: bool = False
     extraction_error: str | None = None
+    stream_error: str | None = None  # the CDN refused a stream URL (HTTP 403 ...): a fresh extraction usually gets working ones
+    stream_retries: int = 0
     retried: bool = False
 
 
@@ -92,6 +95,7 @@ class PlaybackService:
         self._s = _Session()
         self._last_position_pub = -1e9
         self._last_update: float | None = None
+        self._loading_shown = False
         self._oembed_cache: dict[str, tuple[str | None, str | None]] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._error: m.PlaybackError | None = None
@@ -111,13 +115,15 @@ class PlaybackService:
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
 
-    def _options(self, item: QueueItem) -> PlayerOptions:
+    def _options(self, item: QueueItem, *, start: float | None = None, default_client: bool = False) -> PlayerOptions:
         sb = item.sponsorblock if item.sponsorblock is not None else self.cfg.sponsorblock.enabled
         return PlayerOptions(
             ytdl_format=build_ytdl_format(self.cfg.max_height, self.cfg.codec_preference, self._tv_height),
             ytdl_path=self._ytdlp_path,
-            start=item.start,
+            start=item.start if start is None else start,
             script_opts=sponsorblock_script_opts(sb, self.cfg.sponsorblock.categories),
+            # mpv.conf picks the YouTube client (pi/mpv/mpv.conf.block); an empty value here gives yt-dlp's own choice back
+            extra_args=("--ytdl-raw-options=",) if default_client else (),
         )
 
     def _state(self, status: m.PlaybackStatus) -> m.PlaybackState:
@@ -180,7 +186,7 @@ class PlaybackService:
         self._reset_session()
         self._s.items = [item]
         self._publish()  # status: loading, immediately
-        await self.hub.backends.overlay.loading("Loading…")
+        await self._show_loading("Loading…")
         self._resume_from = self._load_resume(item.url) if item.start is None else None
         if running:
             await self.hub.backends.player.command("loadfile", item.url, "replace")
@@ -192,7 +198,24 @@ class PlaybackService:
         await self._toast(f"Received from {who}")
         return m.PlayResponse(result="starting", item_id=item.id, normalized_url=item.url).model_dump(mode="json")
 
+    async def _show_loading(self, text: str) -> None:
+        """The overlay has no timeout for this text, so it is taken down again when the first frame arrives."""
+        self._loading_shown = True
+        try:
+            await self.hub.backends.overlay.loading(text)
+        except Exception:
+            log.debug("overlay unavailable for loading text")
+
+    async def _hide_loading(self) -> None:
+        if self._loading_shown:
+            self._loading_shown = False
+            try:
+                await self.hub.backends.overlay.clear()
+            except Exception:
+                log.debug("overlay unavailable to clear")
+
     async def _toast(self, text: str) -> None:
+        self._loading_shown = False  # a toast replaces the text and hides itself
         try:
             await self.hub.backends.overlay.toast(text)
         except Exception:
@@ -253,6 +276,8 @@ class PlaybackService:
             self._on_property(ev.name, ev.value)
         elif isinstance(ev, PlayerLog):
             text = ev.text.lower()
+            if "http error 403" in text or "http error 410" in text:  # ffmpeg: the googlevideo URL was refused or has expired
+                s.stream_error = ev.text
             if ev.prefix.startswith("ytdl") and (ev.level in ("error", "fatal") or any(k in text for k in _EXTRACTION_MARKERS)):
                 s.extraction_error = ev.text
         elif isinstance(ev, PlayerEnded):
@@ -270,6 +295,7 @@ class PlaybackService:
             if first:
                 s.loaded = True
                 s.live = s.duration is None
+                self._spawn(self._hide_loading())
                 if self.hub.audio_service is not None:
                     self._spawn(self.hub.audio_service.apply_delay())
             s.position = float(value)
@@ -316,19 +342,37 @@ class PlaybackService:
     async def _handle_failure(self, ev: PlayerEnded) -> None:
         s = self._s
         item = s.items[s.index] if s.index < len(s.items) else s.items[0]
-        detail = s.extraction_error or ev.error or "playback failed"
+        detail = s.stream_error or s.extraction_error or ev.error or "playback failed"
         now = self.hub.clock.monotonic()
+        if s.stream_error is not None and s.stream_retries < STREAM_RETRIES:
+            # Not yt-dlp's fault, so no update: YouTube hands out stream URLs that answer 403 for part of the extractions
+            # (2026-12-19: about 1 in 10 with the visionos client, 6 in 10 with yt-dlp's default). Ask again, and resume where it was.
+            s.stream_retries += 1
+            resume_at = s.position if s.loaded and s.position and not s.live else None
+            log.warning("stream refused; extracting again", extra={"detail": detail[:160], "attempt": s.stream_retries})
+            s.stream_error = s.extraction_error = None
+            s.loaded = False
+            self._publish()
+            await self._show_loading("Loading…")
+            try:
+                await self.hub.backends.player.start(
+                    item.url, self._options(item, start=resume_at, default_client=s.stream_retries >= STREAM_RETRIES)
+                )
+                return
+            except Exception as exc:
+                detail = f"restart failed: {exc}"
         can_update = self._update_argv is not None and (self._last_update is None or now - self._last_update >= UPDATE_MIN_INTERVAL_S)
-        if not s.retried and can_update:
+        if not s.retried and can_update and s.stream_error is None:
             s.retried = True
             self._last_update = now
             log.warning("extraction failed; updating yt-dlp and retrying once", extra={"detail": detail})
-            await self.hub.backends.overlay.loading("Updating yt-dlp…")
+            await self._show_loading("Updating yt-dlp…")
             assert self._update_argv is not None
             await self.hub.backends.process.run(self._update_argv, timeout=180)
             s.extraction_error = None
             s.loaded = False
             self._publish()
+            await self._show_loading("Loading…")  # the update text must not stay on the TV while the video starts
             try:
                 await self.hub.backends.player.start(item.url, self._options(item))
                 return
@@ -430,7 +474,9 @@ class PlaybackService:
         else:
             text = f"${{?pause==yes:Paused}}${{?pause==no:Playing}}\n{where}"
         try:
-            await self.hub.backends.player.command("expand-properties", "show-text", text, 1500)  # over IPC, mpv expands ${...} only with this prefix
+            await self.hub.backends.player.command(
+                "expand-properties", "show-text", text, 1500
+            )  # over IPC, mpv expands ${...} only with this prefix
         except Exception as exc:
             log.debug("OSD not shown: %s", exc)
 

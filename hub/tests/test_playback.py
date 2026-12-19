@@ -172,6 +172,74 @@ async def test_extraction_failure_updates_ytdlp_once_then_errors(rig: tuple[Live
     assert _pb(live).error is not None
 
 
+def _starts(live: Live) -> list[Any]:
+    return [c for c in live.hub.backends.player.calls if c[0] == "start"]  # type: ignore[attr-defined]
+
+
+async def test_refused_stream_extracts_again_without_updating_ytdlp(rig: tuple[Live, str]) -> None:
+    """Found on the Pi (2026-12-19): YouTube answers 403 for the stream URLs of part of the extractions. That is not yt-dlp being
+    out of date: it used to show "Updating yt-dlp…" and fail. Now the hub extracts again (the last time with yt-dlp's own YouTube
+    client, via an empty --ytdl-raw-options) and only then reports the error. The update is never run for it."""
+    live, token = rig
+    svc = live.hub.playback
+    assert svc is not None
+    svc._update_argv = ["yt-dlp-update"]
+    from pitv_hub.backends.base import PlayerEnded, PlayerLog
+
+    await _play(live, token, YT)
+    await _wait(lambda: _pb(live).status == "playing")
+    assert len(_starts(live)) == 1
+    for attempt in (2, 3):
+        svc._on_player_event(PlayerLog("error", "ffmpeg", "https: HTTP error 403 Forbidden"))
+        svc._on_player_event(PlayerEnded("error", "mpv exited with status 2"))
+        await _wait(lambda attempt=attempt: len(_starts(live)) == attempt)
+        await _wait(lambda: _pb(live).status == "playing")
+    assert _starts(live)[1][1][1].extra_args == ()  # mpv.conf's client again: most fresh extractions work
+    assert tuple(_starts(live)[2][1][1].extra_args) == ("--ytdl-raw-options=",)  # last try: yt-dlp's default client
+    svc._on_player_event(PlayerLog("error", "ffmpeg", "https: HTTP error 403 Forbidden"))
+    svc._on_player_event(PlayerEnded("error", "mpv exited with status 2"))
+    await _wait(lambda: _pb(live).status == "error")
+    assert len(_starts(live)) == 3
+    assert not [c for c in live.hub.backends.process.calls if c[0] == "run"]  # type: ignore[attr-defined]
+    assert "403" in _pb(live).error.message
+
+
+async def test_refused_stream_in_the_middle_resumes_where_it_was(rig: tuple[Live, str]) -> None:
+    live, token = rig
+    svc = live.hub.playback
+    assert svc is not None
+    from pitv_hub.backends.base import PlayerEnded, PlayerLog
+
+    await _play(live, token, YT)
+    await _wait(lambda: _pb(live).status == "playing")
+    svc._on_property("duration", 600.0)
+    svc._on_property("time-pos", 123.0)
+    svc._on_player_event(PlayerLog("error", "ffmpeg", "https: HTTP error 403 Forbidden"))
+    svc._on_player_event(PlayerEnded("error", "mpv exited with status 2"))
+    await _wait(lambda: len(_starts(live)) == 2)
+    assert _starts(live)[1][1][1].start == 123.0
+
+
+async def test_loading_text_is_taken_down_when_the_first_frame_arrives(rig: tuple[Live, str]) -> None:
+    """The overlay's loading text has no timeout: after "Updating yt-dlp…" it used to stay on the TV for the whole video."""
+    live, token = rig
+    svc = live.hub.playback
+    assert svc is not None
+    svc._update_argv = ["yt-dlp-update"]
+    from pitv_hub.backends.base import PlayerEnded, PlayerLog
+
+    overlay = live.hub.backends.overlay
+    await _play(live, token, YT)
+    await _wait(lambda: _pb(live).status == "playing")
+    svc._on_player_event(PlayerLog("error", "ytdl_hook", "ERROR: Unable to extract"))
+    svc._on_player_event(PlayerEnded("error", "mpv exited with status 2"))
+    await _wait(lambda: len(_starts(live)) == 2)
+    await _wait(lambda: _pb(live).status == "playing")
+    await _wait(lambda: overlay.calls[-1][0] == "clear")  # type: ignore[attr-defined]
+    texts = [c[1][0] for c in overlay.calls if c[0] == "loading"]  # type: ignore[attr-defined]
+    assert texts[-2:] == ["Updating yt-dlp…", "Loading…"]  # the update text is replaced before the video starts
+
+
 async def test_duration_arriving_after_the_first_position_clears_live(rig: tuple[Live, str]) -> None:
     """Found on the Pi: mpv reported `duration` after the first `time-pos`, so every YouTube video stayed 'live'."""
     live, _ = rig

@@ -13,3 +13,8 @@ stop-screensaver=yes
 osd-font-size=44
 osd-bar-h=3
 osd-on-seek=msg-bar
+# YouTube: yt-dlp's default client (tv_samsung, 2026-12) returns stream URLs that answer 403 for many monetized videos (music
+# videos), so they fail to play, often only on some attempts. The visionos client returns working 1080p H.264 URLs (checked
+# 2026-12-19: 18 of 18 extractions, against 0 of 9 with the default for those videos). The hub passes an empty
+# --ytdl-raw-options on its retry to fall back to yt-dlp's own choice. Remove this line if YouTube changes it again.
+ytdl-raw-options=extractor-args=youtube:player_client=visionos

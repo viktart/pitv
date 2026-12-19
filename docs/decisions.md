@@ -458,3 +458,23 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 
 **Consequences.** Output text from `bluetoothctl` is a soft interface: failures are classified by their `org.bluez.Error.*` names (`not_in_pairing_mode`, `refused`, `out_of_range`, `busy`, `no_adapter`, `timeout`, `failed`); anything unknown is `failed` with a generic sentence and never echoes PINs. Devices that ask for a PIN or passkey are reported as `refused` for now; showing the passkey on the TV is a possible follow-up once the owner has a device that needs one.
 
+
+## ADR-020 — YouTube playback: `visionos` client in mpv.conf, retry on refused streams, PO tokens left open
+
+**Status.** Accepted 2026-12-19 (found on the owner's Pi: "too often YouTube playback fails, sometimes the second try works, and the TV shows Updating yt-dlp"). A PO token provider is **not** decided: it needs the owner's approval.
+
+**Findings (Pi 5, yt-dlp 2026.12.18, Deno 2.9.9, no PO token provider).**
+- Which videos fail depends on the extraction, not on the video's availability: yt-dlp's default clients (`tv_samsung` and `visionos`) are mixed and the `tv_samsung` URLs answer **HTTP 403** (the hub only saw "mpv exited with status 2"; the 403 is in mpv's ffmpeg log). With mpv, end to end, 5 runs each: default client 7 of 20 runs played (three music videos 1/5, 0/5 and 1/5, a plain video 5/5); `player_client=visionos` 18 of 20.
+- Even then YouTube hands out URLs that serve small ranges (up to about 1 MB) but answer 403 for larger or open-ended ones, which is what mpv asks for. About a third of the extractions of one video were bad. yt-dlp's own downloader fails the same way (1 of 6 with `visionos`). Per extraction, not per request: another extraction of the same video usually works. That is the "fails on the first try, plays on the second" the owner saw. yt-dlp's own guide names the cause: formats of some clients need a GVS PO token, otherwise 403.
+- A probe that fetched only the first 1 KB said `visionos` was 18 of 18; it was misleading. Only mpv end to end counts.
+- The `visionos` extraction is also faster: first frame about 2.5 s instead of 5 s (not yet re-measured with `share_to_frame.py`, which would bring NFR-PERF-03 from 5.16 s under 5 s).
+- **"Updating yt-dlp…" on the TV:** it appeared whenever the first attempt failed for any reason (the 6 h guard is per hub process, so every hub restart allows another update) and the overlay's loading text has no timeout, so it stayed up until another overlay replaced it. A refused stream is not a yt-dlp problem, so the update never helped.
+
+**Decision.**
+1. `pi/mpv/mpv.conf.block` sets `ytdl-raw-options=extractor-args=youtube:player_client=visionos`. It lives in the config so it can be changed without a hub release; remove the line if YouTube changes things again.
+2. The hub treats an `HTTP error 403/410` in mpv's log as a refused stream: it does not update yt-dlp, it extracts again, up to two times (resuming at the position it had), the second time with an empty `--ytdl-raw-options=` so yt-dlp chooses its own client. Only then does it show the error. Genuine extraction failures keep the old update-and-retry path.
+3. The overlay's loading text is shown through one helper and taken down when the first frame arrives; after an update the text goes back to "Loading…" before the video starts.
+
+**Not decided (needs the owner).** A PO token provider (`bgutil-ytdlp-pot-provider`, which has a Deno script mode, plus a yt-dlp plugin) is the real fix for the remaining 403s. It adds a third-party plugin and a script from GitHub that talk to YouTube only, so it is an owner decision (LAN-only is not affected, but supply-chain and maintenance are). Expect it to still not be a guarantee.
+
+**Consequences.** About 1 in 10 plays needs one silent retry (a few seconds); a video can still fail if three extractions in a row are refused. The setting is tuned to what YouTube does today; the `share_to_frame.py` and a repeat of the mpv matrix (see E04 notes) are the way to re-check it.
