@@ -20,6 +20,13 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
+
+try:  # the same mpv the hub uses: Pi TV's own 0.42 build when installed (E04-S13), else the system one
+    from pitv_hub.paths import mpv_binary
+except ImportError:  # not run with the hub's venv
+    def mpv_binary() -> str:
+        return os.environ.get("PITV_MPV") or "mpv"
 
 CLIP = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
 WORK = Path("/tmp/pitv-perf")
@@ -50,7 +57,7 @@ class Ipc:
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self.r, self.w, self.n = reader, writer, 0
 
-    async def get(self, prop: str) -> float | None:
+    async def get(self, prop: str) -> Any:
         self.n += 1
         self.w.write(json.dumps({"command": ["get_property", prop], "request_id": self.n}).encode() + b"\n")
         await self.w.drain()
@@ -74,7 +81,7 @@ async def measure(fps: str, speed: float, seconds: int) -> tuple[bool, str]:
     SOCK.unlink(missing_ok=True)
     env = {**os.environ, "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", "WAYLAND_DISPLAY": os.environ.get("WAYLAND_DISPLAY", "wayland-0")}
     proc = await asyncio.create_subprocess_exec(
-        "mpv", "--fs", "--no-audio", "--no-terminal", f"--speed={speed}", f"--input-ipc-server={SOCK}", "--osd-level=0", "--keep-open=no",
+        mpv_binary(), "--fs", "--no-audio", "--no-terminal", f"--speed={speed}", f"--input-ipc-server={SOCK}", "--osd-level=0", "--keep-open=no",
         str(WORK / f"clip-1080p{fps}.mp4"), env=env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
     )
     try:
@@ -95,6 +102,7 @@ async def measure(fps: str, speed: float, seconds: int) -> tuple[bool, str]:
         if None in a.values() or None in b.values():
             return False, f"mpv did not report its counters: {a} {b}"
         refresh = await ipc.get("display-fps") or 0.0
+        out, hwdec = await ipc.get("current-vo"), await ipc.get("hwdec-current")
         vo = b["frame-drop-count"] - a["frame-drop-count"]
         dec = b["decoder-frame-drop-count"] - a["decoder-frame-drop-count"]
         shown = b["estimated-frame-number"] - a["estimated-frame-number"]
@@ -104,7 +112,7 @@ async def measure(fps: str, speed: float, seconds: int) -> tuple[bool, str]:
         pct_dropped = ((dec if limited else vo + dec) / shown * 100) if shown else 100.0
         busy = (1 - (i1 - i0) / (t1 - t0)) * 100 if t1 > t0 else 0.0
         line = (f"1080p{fps} at {speed}x: {shown:.0f} frames in {seconds} s, dropped {vo:.0f} by the output + {dec:.0f} by the decoder = "
-                f"{pct_dropped:.2f} % (target <= 1{f'; display-limited: the screen shows {refresh:.0f} frames/s, so only decoder drops count' if limited else ''}); all four cores {busy:.0f} % busy; {throttled()}")
+                f"{pct_dropped:.2f} % (target <= 1{f'; display-limited: the screen shows {refresh:.0f} frames/s, so only decoder drops count' if limited else ''}); all four cores {busy:.0f} % busy; vo={out} hwdec={hwdec}; {throttled()}")
         return pct_dropped <= 1.0, line
     finally:
         if proc.returncode is None:
@@ -122,6 +130,7 @@ async def main() -> int:
 
     if subprocess.run(["pgrep", "-x", "mpv"], capture_output=True, check=False).returncode == 0:
         sys.exit("an mpv is already running (the hub is playing something?): stop it first")
+    print(f"mpv: {mpv_binary()}", flush=True)
     cases = [(f, sp) for f, sp in CASES if not args.only or args.only == f"{f}@{sp:g}"]
     prepare({f for f, _ in cases})
     ok = True

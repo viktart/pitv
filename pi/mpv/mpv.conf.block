@@ -5,6 +5,10 @@ vo=gpu-next
 profile=fast
 # HEVC decodes in hardware (reported as "drm"); H.264, VP9 and AV1 fall back to the CPU.
 hwdec=auto-safe
+# Look for a hardware decoder only for HEVC, the one the Pi 5 has. For other codecs, auto-safe tried CUDA, VA-API and VDPAU; the
+# VDPAU probe opens X display :0, which made labwc start Xwayland (86 MB) on the first video and keep it (measured 2026-12-19,
+# mpv 0.40 and 0.42 alike).
+hwdec-codecs=hevc
 fs=yes
 force-window=immediate
 keep-open=no

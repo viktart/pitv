@@ -151,6 +151,7 @@ check "mpv-deps comes before mpv-build" bash -c "'${PI_DIR}/install.sh' --list |
 check "only mpv-deps asks for sudo" bash -c "grep -q '^SUDO_STEPS=.* mpv-deps' '${PI_DIR}/install.sh' && ! grep -q '^SUDO_STEPS=.*mpv-build' '${PI_DIR}/install.sh'"
 check "mpv build turns X11 off (ADR-001)" grep -q -- '-Dx11=disabled' "${PI_DIR}/install.sh"
 check "mpv build is not linked with -rdynamic (cplugins off)" grep -q -- '-Dcplugins=disabled' "${PI_DIR}/install.sh"
+check "mpv build keeps VA-API on: it carries the zero-copy HEVC path (dmabuf interop)" bash -c "grep -q -- '-Dvaapi=enabled' '${PI_DIR}/install.sh' && grep -q 'libva-dev' '${PI_DIR}/install.sh'"
 H7="${SANDBOX}/home-mpv"; mkdir -p "${H7}/.local/opt/mpv/bin" "${H7}/.cache/pitv/mpv-build"
 printf '#!/bin/sh\n' >"${H7}/.local/opt/mpv/bin/mpv"
 HOME="${H7}" "${PI_DIR}/uninstall.sh" </dev/null >"${SANDBOX}/un-mpv.txt" 2>&1 || { cat "${SANDBOX}/un-mpv.txt"; fail "uninstall exit (mpv)"; }

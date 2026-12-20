@@ -264,9 +264,11 @@ MPV_BUILD_DEPS=(
   libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev libswresample-dev libswscale-dev
   libass-dev zlib1g-dev libluajit-5.1-dev libcurl4-openssl-dev liblcms2-dev libuchardet-dev
   libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libgbm-dev libdrm-dev libdisplay-info-dev
-  libvulkan-dev libshaderc-dev libpipewire-0.3-dev libpulse-dev libasound2-dev
+  libvulkan-dev libshaderc-dev libpipewire-0.3-dev libpulse-dev libasound2-dev libva-dev
 )
 # What Pi TV needs is "enabled" (meson fails loudly if a header is missing); X11 and the rest are off (ADR-001).
+# VA-API: the Pi has no VA-API driver, but mpv compiles its libplacebo dmabuf interop only with this feature, and without it
+# hardware-decoded HEVC is copied back to memory ("drm-copy") instead of shown directly ("drm", as with 0.40; ADR-021).
 # cplugins off: no -rdynamic, so the binary exports only what a linked library asks for. That still includes the 64 libplacebo
 # functions the system libavfilter imports for its libplacebo filter (GNU ld exports them even with --exclude-libs; checked on
 # the Pi), so that filter would call the newer copy. Pi TV never uses it; mpv renders with its own libplacebo (ADR-021).
@@ -278,7 +280,8 @@ MPV_MESON_OPTS=(
   -Ddrm=enabled -Dgbm=enabled -Degl-drm=enabled
   -Dpipewire=enabled -Dpulse=enabled -Dalsa=enabled
   -Dx11=disabled -Dx11-clipboard=disabled -Degl-x11=disabled -Dgl-x11=disabled -Dxv=disabled
-  -Dvaapi=disabled -Dvdpau=disabled -Dcuda-hwaccel=disabled -Dcuda-interop=disabled
+  -Dvaapi=enabled -Dvaapi-drm=enabled -Dvaapi-wayland=enabled -Dvaapi-x11=disabled
+  -Dvdpau=disabled -Dcuda-hwaccel=disabled -Dcuda-interop=disabled
   -Dcaca=disabled -Dsixel=disabled -Dsdl2-video=disabled -Dsdl2-audio=disabled -Dsdl2-gamepad=disabled
   -Djack=disabled -Dopenal=disabled -Dsndio=disabled -Doss-audio=disabled
   -Dcdda=disabled -Ddvbin=disabled -Ddvdnav=disabled -Dlibbluray=disabled -Dlibarchive=disabled
