@@ -22,13 +22,14 @@ When a spike finishes, record its findings under the ADR (date, setup, measureme
 
 ## ADR-002 — Native playback with mpv + yt-dlp; 1080p H.264 by default
 
-**Status:** Accepted (tuning pending spike E04-S01)
+**Status:** Accepted (tuning pending spike E04-S01). **Amended 2026-12-20 by ADR-022** (owner decision): a YouTube link may open in the YouTube TV app instead of mpv when the user picks that.
 
 **Context.** YouTube in a browser struggles on the Pi 5. The Pi 5 hardware-decodes only HEVC; H.264, VP9 and AV1 are decoded on the CPU. yt-dlp needs Deno and yt-dlp-ejs for YouTube.
 
 **Decision.**
 
-- Play handed-off URLs in mpv, spawned per session, with yt-dlp as the extractor.
+- Play handed-off URLs in mpv by default, spawned per session, with yt-dlp as the extractor. Modes `auto`, `now` and `queue` always use mpv.
+- **Exception (ADR-022):** when the user picks "Open in YouTube" (play mode `app`), a YouTube video or playlist link opens in the YouTube TV app (VacuumTube, an Electron wrapper of youtube.com/tv) through its `apps.yaml` entry. This is the only case where handed-off video plays in a browser engine. It is never chosen without the user asking (a tap, or a remembered "Always use this").
 - Default format: ≤1080p, preferring avc1 → vp9 → av01.
 - Install `yt-dlp[default]` with `uv tool`, plus Deno, and auto-update daily.
 
@@ -521,3 +522,37 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 - **On the TV (same evening):** `gpu-next` on `waylandvk`, full screen, OSD and remote keys as with 0.40; `frames.py` passes (1080p60 0.03 %, CPU 19 % against 0.40's 23 %); `share_to_frame.py` p50 2.93 s, p90 3.13 s. **HEVC was `drm-copy`** (decoded in hardware, then copied to memory), where 0.40 shows it without a copy (`drm`): mpv builds its libplacebo dmabuf interop (`video/out/hwdec/dmabuf_interop_pl.c`) only with the VA-API feature. So VA-API is enabled (DRM and Wayland backends, X11 off; the Pi has no VA-API driver, the feature is only for that interop) and `libva-dev` is a build dependency.
 - **Xwayland:** with `hwdec=auto-safe`, H.264 made both 0.40 and 0.42 probe CUDA, VA-API and VDPAU; FFmpeg's VDPAU probe opens X display `:0`, and labwc then starts Xwayland (86 MB) and keeps it. `hwdec-codecs=hevc` (mpv.conf) limits the search to the one codec the Pi decodes in hardware: no probes left, first frame unchanged.
 - **VA-API rebuild (2026-12-20), on a synthetic 1080p30 HEVC clip (no real file was left from E04-S01, so one was generated with `ffmpeg testsrc` and deleted after):** `hwdec-current=drm`, `hwdec-interop=drmprime`, `current-vo=gpu-next` — same zero-copy path as mpv 0.40. `ldd` also shows `libva-x11.so.2` linked even with `vaapi-x11=disabled`; that is libva's own dynamic winsys loader pulling in all its backends, not mpv's video output (X11 stays off, ADR-001).
+
+## ADR-022 — "Open in YouTube": YouTube links can open in the YouTube TV app (VacuumTube); mpv stays the default
+
+**Status.** Accepted 2026-12-20 (owner decision). The device facts below are assumptions until the spike part of E13-S10 confirms or corrects them.
+
+**Context.** ADR-002 plays every handed-off link in mpv, because YouTube in a browser decodes on the CPU and struggles on the Pi 5. The owner also wants to open a YouTube link in the YouTube app on the TV: their account, subscriptions, history, YouTube's own TV interface and its "Up next". The YouTube tile (E13-S03) already runs VacuumTube, an Electron wrapper of `https://www.youtube.com/tv`. Its README and `src/index.js` (read 2026-12-20, v2.1.x) say:
+- `vacuumtube [--fullscreen] --deeplink <url>` (or a last positional `<url>`) opens that video in the TV interface. `--deeplink` always takes the next argument, so a URL is never read as a flag. `youtu.be` links and bare `v=ID` work too.
+- It is single-instance (`requestSingleInstanceLock`): a second launch hands its deeplink to the running window (`second-instance` → `webContents.send('deeplink', …)`) and quits.
+- There is no `vacuumtube://` protocol handler and no environment variable for a video.
+- A "Device Discoverability" setting (DIAL) lets the phone's YouTube app cast to it. It is not in `src/index.js`, so it is unverified.
+
+**Decision.**
+1. **New play mode `app`.** `POST /api/v1/play` (and the WebSocket `play` command) takes `mode: "app"` and an optional `app` (an `apps.yaml` id). The hub opens the normalized link in the first app whose `open_urls` matches it (or the named one), and answers `result: "opened_in_app"` with `app`. `auto`, `now` and `queue` stay mpv-only, and `default_share_mode` keeps its default.
+2. **Apps declare which links they open.** An `apps.yaml` entry of kind `command` gets two optional fields:
+   - `open_urls`: a list of URL prefixes, matched against the router's normalized URL (architecture.md §5.1). The default `youtube` entry lists `https://www.youtube.com/watch?` and `https://www.youtube.com/playlist?`. Shorts, live and `youtu.be` links are normalized to `/watch`, so they match. `music.youtube.com` links and channel pages do not match.
+   - `url_args`: argv items added after `command`, where exactly one item is the whole string `{url}`. Default for `youtube`: `["--fullscreen", "--deeplink", "{url}"]`.
+
+   Both fields are required together. `{url}` may appear only as a whole item of `url_args`, never inside `command`. The value put there is the normalized URL, which always starts with `https://`, so no shell is involved and the URL cannot be read as an option (FR-SEC-06 holds: only `apps.yaml` entries run).
+3. **The hub decides the order of the choices, and the clients show them in that order.** `GET /api/v1/play/options?url=<text>` returns the normalized URL and the ordered choices. For a link that an installed app opens, `{"mode": "app", "app": "youtube", "title": "YouTube"}` comes first, followed by Play now, Add to queue and Open in browser. For any other link the list is the classic three, in today's order. The iOS share sheet, the Android share dialog and the web client's link screen show what they get, so the three clients cannot drift apart. If the call fails, takes longer than 700 ms, or the hub is older (`404`), the client shows the classic three.
+4. **Availability goes through a backend.** An app is offered only when `ProcessBackend.available(command[0])` is true: `shutil.which` on the Pi, always true in fake mode (ADR-011). So the option disappears when VacuumTube is not installed, and the fake hub offers it for client tests.
+5. **One player at a time.** Opening a link in the app pauses mpv the way Home does with `home_behavior: pause`, so the phone can go back to it. Starting mpv playback while the app is in front first stops the app's sound. Pressing Home with the app in front also stops its sound. The spike chooses the mechanism: a pause key sent to the focused app window, or closing the app.
+6. **The light-Pi rule holds.** VacuumTube runs only while it is used and is never an always-on component. The hub's idle budget (NFR-PERF-05) must stay the same with the app open. Chrome DevTools remote debugging (`--remote-debugging-port`), which the measurement tool uses, is never part of an `apps.yaml` entry. Only `tools/perf/app_playback.py` passes it, bound to 127.0.0.1, for the length of a measurement run.
+
+**Consequences.**
+- App playback decodes on the CPU in Chromium. YouTube picks the format and resolution, and Pi TV's codec order, SponsorBlock and retry logic do not apply. The app shows YouTube's ads.
+- While the app plays, the hub has no now-playing data (title, position, seek, speed). The phone controls the app with the D-pad and with the media keys that the remote's Play/Pause button sends when mpv has nothing loaded. The Now Playing screen stays idle.
+- The app has to be signed in once on the TV (`[manual]`).
+- VacuumTube comes from a GitHub `.deb` and is not updated automatically. A YouTube TV change can break it independently of yt-dlp. Updating it is a follow-up for the `vacuumtube` installer step.
+- Old phones that talk to a new hub never see the new mode. New phones that talk to an old hub fall back to the classic three choices.
+
+**Alternatives considered.**
+- *Brave with `youtube.com/tv` and a TV user agent:* possible later as a second `open_urls` app, but Brave has no deeplink flag and loads the page itself, so it is not the default.
+- *Cast from the phone's YouTube app to VacuumTube (DIAL):* needs no Pi TV code and is complementary. The spike part of E13-S10 checks whether it works and records the result. It cannot be reached from the share sheet or Pi TV's own apps.
+- *yt-cast-receiver with mpv (E13-S08):* would keep mpv but is work in progress upstream, so it stays in the backlog.

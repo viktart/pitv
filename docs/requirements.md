@@ -100,6 +100,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-PLAY-14 | Playback position MAY be remembered per URL and offered as resume. | Could | E04 |
 | FR-PLAY-15 | When a URL arrives while the TV is off or on another input, the hub SHOULD wake the TV and switch it to the Pi via HDMI-CEC. | Should | E04, E07 |
 | FR-PLAY-16 | A "Play on TV player" action for video links inside the Pi's browser MAY hand them to mpv. | Could | E13 |
+| FR-PLAY-17 | A YouTube video or playlist link SHOULD be able to open in the YouTube TV app on the Pi (VacuumTube) when the user picks "Open in YouTube" (play mode `app`). It opens full-screen at that video, and mpv and the app never play sound at the same time. Which links an app opens is declared in `apps.yaml`. mpv stays the player for `auto`, `now` and `queue` (ADR-002, ADR-022). *(Added 2026-12-20, owner.)* | Should | E13 |
 
 ### 5.3 Browser — FR-WEB
 
@@ -130,7 +131,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 |---|---|---|---|
 | FR-SHARE-01 | The app MUST provide a share target "Send to Pi TV": an iOS Share Extension and an Android share intent. It MUST accept URLs and text containing URLs from any app, including Brave, Safari, Chrome and YouTube. | Must | E11 |
 | FR-SHARE-02 | Sharing MUST NOT leave the source app. It MUST confirm success or failure within 2 s (excluding hub-side extraction). | Must | E11 |
-| FR-SHARE-03 | The share UI SHOULD offer Play now / Add to queue / Open in browser, with a remembered default that allows one-tap sending. | Should | E11 |
+| FR-SHARE-03 | The share UI SHOULD offer Play now / Add to queue / Open in browser, with a remembered default that allows one-tap sending. For a link that an app on the Pi opens (FR-PLAY-17, e.g. YouTube), "Open in <app>" SHOULD be offered too and listed **first**. The order comes from the hub, so the iOS, Android and web clients match. *(Amended 2026-12-20, owner.)* | Should | E11, E13 |
 | FR-SHARE-04 | With several paired hubs, the share UI SHOULD let the user pick one (default: last used). | Should | E11 |
 | FR-SHARE-05 | Before the app exists, an interim path MUST be documented and working: an iOS Shortcut and Android "HTTP Shortcuts" calling the hub's play endpoint. | Must | E04 |
 
