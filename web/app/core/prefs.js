@@ -13,7 +13,7 @@ export const SCROLL_SPEED_RANGE = Object.freeze({ min: 0.5, max: 3, step: 0.1 })
 export const SURFACES = /** @type {const} */ (['dpad', 'touch', 'trackpad']);
 export const KEYBOARD_MODES = /** @type {const} */ (['live', 'compose']);
 /** How "Send a link" plays by default (api-protocol.md `play.mode`). */
-export const SHARE_MODES = /** @type {const} */ (['auto', 'now', 'queue', 'browser']);
+export const SHARE_MODES = /** @type {const} */ (['auto', 'now', 'queue', 'browser', 'app']);
 /** SponsorBlock for links sent from here: the hub's setting, or forced on or off. */
 export const SPONSORBLOCK_CHOICES = /** @type {const} */ (['default', 'on', 'off']);
 

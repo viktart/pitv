@@ -64,11 +64,11 @@ struct PiTVHomeIntent: AppIntent {
 }
 
 enum PlayModeOption: String, AppEnum {
-    case auto, now, queue, browser
+    case auto, now, queue, browser, app
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Play mode"
     static let caseDisplayRepresentations: [PlayModeOption: DisplayRepresentation] = [
-        .auto: "Automatic", .now: "Play now", .queue: "Add to queue", .browser: "Open in browser",
+        .auto: "Automatic", .now: "Play now", .queue: "Add to queue", .browser: "Open in browser", .app: "YouTube app (YouTube links)",
     ]
 
     var playMode: PlayMode { PlayMode(rawValue: rawValue) ?? .auto }

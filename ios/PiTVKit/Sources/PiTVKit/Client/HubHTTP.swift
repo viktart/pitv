@@ -65,6 +65,22 @@ public struct HubHTTP: Sendable {
     }
 
     public func play(_ r: PlayRequest) async throws -> PlayResponse { try await request("POST", "api/v1/play", body: r, as: PlayResponse.self) }
+
+    /// The choices to offer for a link, in the order to show them (E13-S10). A short timeout: callers fall back to the classic three.
+    public func playOptions(for text: String, timeout: TimeInterval = 0.7) async throws -> PlayOptions {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")  // everything else, `&` and `?` included, must be escaped inside the query value
+        let query = text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        guard let url = URL(string: base.appending(path: "api/v1/play/options").absoluteString + "?url=" + query) else { throw URLError(.badURL) }
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, http) = try await fetch(req)
+        guard (200..<300).contains(http.statusCode) else {
+            if let env = try? JSONDecoder().decode(ApiErrorEnvelope.self, from: data) { throw HubClientError.hub(env.error) }
+            throw HubClientError.hub(ApiErrorBody(code: "http_\(http.statusCode)", message: "HTTP \(http.statusCode)", details: nil))
+        }
+        return try JSONDecoder().decode(PlayOptions.self, from: data)
+    }
 }
 
 public enum Compatibility: Equatable, Sendable {

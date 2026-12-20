@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import shutil
 import signal
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -46,6 +47,9 @@ class AsyncioProcessBackend:
     def is_running(self, name: str) -> bool:
         p = self._procs.get(name)
         return p is not None and p.returncode is None
+
+    def available(self, executable: str) -> bool:
+        return shutil.which(os.path.expanduser(executable)) is not None
 
     async def terminate(self, name: str, timeout: float = 3.0) -> None:
         p = self._procs.get(name)

@@ -1,0 +1,9 @@
+{
+  "normalized_url": "https://example.com/video.mp4",
+  "kind": "media",
+  "options": [
+    {"mode": "now"},
+    {"mode": "queue"},
+    {"mode": "browser"}
+  ]
+}

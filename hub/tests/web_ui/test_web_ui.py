@@ -433,6 +433,34 @@ async def test_send_sheet_reports_what_the_hub_says(web: Web) -> None:
     await page.wait_no_text("Will send")
 
 
+CHOICE_LABELS = "[...document.querySelectorAll('[data-role=choices] button')].map((b) => b.textContent)"
+
+
+async def test_a_youtube_link_lists_open_in_youtube_first_and_opens_the_app(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.pair("/send?url=https%3A%2F%2Fyoutu.be%2FaqzKEbpKQ12%3Fsi%3Dx")
+    await page.wait_text("Open in YouTube")
+    # the default "automatic" adds a Send to the TV button; the app still comes first
+    assert await page.eval(CHOICE_LABELS) == ["Open in YouTube", "Send to the TV", "Play now", "Add to queue", "Open in browser"]
+    await page.tap("Open in YouTube")
+    await page.wait_text("Opened in YouTube on the TV.")
+    spawned = [list(call[0]) for call in hub.backends.process.called("spawn")]
+    assert spawned == [
+        ["vacuumtube", "--ozone-platform=wayland", "--fullscreen", "--deeplink", "https://www.youtube.com/watch?v=aqzKEbpKQ12"]
+    ]
+
+
+async def test_any_other_link_keeps_the_three_buttons_in_the_old_order(web: Web) -> None:
+    page = web.page
+    await web.pair("/send?url=https%3A%2F%2Fexample.com%2Fpage")
+    await page.wait_for(
+        "!document.querySelector('[data-role=choices-loading]') && document.querySelectorAll('[data-role=choices] button').length === 4",
+        timeout=6,
+        what="the buttons",
+    )
+    assert await page.eval(CHOICE_LABELS) == ["Send to the TV", "Play now", "Add to queue", "Open in browser"], "as before"
+
+
 async def test_a_revoked_browser_sending_a_link_is_sent_to_pairing(web: Web) -> None:
     page = web.page
     await web.pair("/send?url=https%3A%2F%2Fyoutu.be%2Fabc")

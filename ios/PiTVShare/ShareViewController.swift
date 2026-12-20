@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// "Send to Pi TV": one sheet, three modes. Reuses PiTVKit for storage, URL extraction and the retrying HTTP call.
+/// "Send to Pi TV": one sheet, three or four choices (the hub puts "Open in YouTube" first for YouTube links).
+/// Reuses PiTVKit for storage, URL extraction and the retrying HTTP call.
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -30,6 +31,8 @@ struct ShareView: View {
     @State private var state: ViewState = .choosing
     @AppStorage("shareOneTap") private var oneTap = false
     @State private var always = false
+    /// nil until the hub has answered or 700 ms have passed; the buttons then come from `ShareChoices` (E13-S10).
+    @State private var choices: [ShareChoice]?
 
     enum ViewState: Equatable { case choosing, sending, done, repair, error(String) }
 
@@ -44,32 +47,56 @@ struct ShareView: View {
                     }
                 } else if let h = prefs.hubs.first { Text(h.name).foregroundStyle(.secondary) }
                 if url == nil { Text("No link found").foregroundStyle(.red) }
-                Button("Play now") { send(.now) }.buttonStyle(.borderedProminent).frame(minHeight: 44)
-                Button("Add to queue") { send(.queue) }.frame(minHeight: 44)
-                Button("Open in browser") { send(.browser) }.frame(minHeight: 44)
+                if let choices {
+                    ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                        if index == 0 {
+                            Button(choice.label) { send(choice.mode, app: choice.app) }.buttonStyle(.borderedProminent).frame(minHeight: 44)
+                        } else {
+                            Button(choice.label) { send(choice.mode, app: choice.app) }.frame(minHeight: 44)
+                        }
+                    }
+                } else {
+                    // Room for the buttons, so they do not jump when the hub's list arrives.
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 3 * 44 + 2 * 8)
+                }
                 Toggle("Always use this", isOn: $always).font(.footnote)
             case .sending: ProgressView("Sending…")
             case .done: Label("Sent", systemImage: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
             case .repair: Text("Re-pair in the Pi TV app").foregroundStyle(.red)
-            case .error(let m): VStack { Text(m).foregroundStyle(.red); Button("Retry") { send(lastMode) }; Button("Close", action: done) }
+            case .error(let m): VStack { Text(m).foregroundStyle(.red); Button("Retry") { send(lastMode, app: lastApp) }; Button("Close", action: done) }
             }
         }
         .padding(24)
         .frame(maxWidth: .infinity)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .padding()
-        .task { url = await Self.findURL(in: items); if oneTap, url != nil { send(prefs.defaultShareMode) } }
+        .task {
+            url = await Self.findURL(in: items)
+            if oneTap, url != nil { send(prefs.defaultShareMode); return }  // one tap: nothing to choose, nothing to wait for
+            await loadChoices()
+        }
     }
 
     @State private var lastMode: PlayMode = .auto
+    @State private var lastApp: String?
 
-    private func send(_ mode: PlayMode) {
-        guard let url, let hub = prefs.hubs.first(where: { $0.id == (hubId ?? prefs.lastHubId) }) ?? prefs.hubs.first else { state = .repair; return }
-        lastMode = mode
+    private var currentHub: HubRecord? {
+        prefs.hubs.first(where: { $0.id == (hubId ?? prefs.lastHubId) }) ?? prefs.hubs.first
+    }
+
+    /// Asks the hub for the choices (at most 700 ms); any failure or an older hub gives the classic three.
+    private func loadChoices() async {
+        guard let url, let hub = currentHub else { choices = ShareChoices.make(nil); return }
+        choices = ShareChoices.make(await ShareService(tokens: tokens).options(for: url, hub: hub))
+    }
+
+    private func send(_ mode: PlayMode, app: String? = nil) {
+        guard let url, let hub = currentHub else { state = .repair; return }
+        lastMode = mode; lastApp = app
         if always { prefs.defaultShareMode = mode; oneTap = true }
         state = .sending
         Task {
-            let out = await ShareService(tokens: tokens).send(url: url, mode: mode, to: hub)
+            let out = await ShareService(tokens: tokens).send(url: url, mode: mode, app: app, to: hub)
             switch out {
             case .sent: state = .done; try? await Task.sleep(for: .milliseconds(700)); done()
             case .needsRepair: state = .repair

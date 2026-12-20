@@ -60,7 +60,9 @@ export const CLOSE_SLOW_CLIENT = 4429;
 /** @typedef {{ id: string, name: string, version: string, api: number, min_client_api: number, tls: boolean, tls_fingerprint: string | null }} HubInfo */
 /** @typedef {{ pairing_id: string, expires_in: number, code_length: number }} PairStart */
 /** @typedef {{ device_id: string, hub: HubRef }} PairConfirm */
-/** @typedef {{ result: string, item_id: string | null, normalized_url: string | null }} PlayResult */
+/** @typedef {{ result: string, item_id: string | null, normalized_url: string | null, app: string | null }} PlayResult */
+/** @typedef {{ mode: string, app: string | null, title: string | null }} PlayOption mode stays a string: a newer hub may name one this client does not know */
+/** @typedef {{ normalized_url: string, kind: string, options: PlayOption[] }} PlayOptions */
 /** @typedef {{ id: string, title: string, icon: string, kind: string, running: boolean }} AppEntry */
 /** @typedef {{ id: string, title: string, icon: string, confirm: boolean, output: string, group: string | null }} ActionEntry */
 /** @typedef {{ id: string, name: string, platform: string, paired_at: number | null, last_seen: number | null, is_self: boolean }} DeviceEntry paired_at and last_seen are epoch milliseconds */
@@ -335,7 +337,26 @@ export function parsePairConfirm(v) {
 /** @param {unknown} v @returns {PlayResult} */
 export function parsePlayResult(v) {
   const o = obj(v);
-  return { result: str(o.result), item_id: strOrNull(o.item_id), normalized_url: strOrNull(o.normalized_url) };
+  return {
+    result: str(o.result),
+    item_id: strOrNull(o.item_id),
+    normalized_url: strOrNull(o.normalized_url),
+    app: strOrNull(o.app),
+  };
+}
+
+/** @param {unknown} v @returns {PlayOptions} */
+export function parsePlayOptions(v) {
+  const o = obj(v);
+  return {
+    normalized_url: str(o.normalized_url),
+    kind: str(o.kind),
+    options: arr(o.options).map((x) => ({
+      mode: str(obj(x).mode),
+      app: strOrNull(obj(x).app),
+      title: strOrNull(obj(x).title),
+    })),
+  };
 }
 
 /** @param {unknown} v @returns {AppEntry[]} */
@@ -407,8 +428,8 @@ export function pairConfirmBody({ pairingId, code }) {
 }
 
 /**
- * @param {{ url: string, mode?: string | null, sponsorblock?: boolean | null, start?: number | null, source?: string }} p
+ * @param {{ url: string, mode?: string | null, sponsorblock?: boolean | null, start?: number | null, source?: string, app?: string | null }} p
  */
-export function playBody({ url, mode = null, sponsorblock = null, start = null, source = 'web' }) {
-  return { url, mode, sponsorblock, start, source };
+export function playBody({ url, mode = null, sponsorblock = null, start = null, source = 'web', app = null }) {
+  return app === null ? { url, mode, sponsorblock, start, source } : { url, mode, sponsorblock, start, source, app };
 }

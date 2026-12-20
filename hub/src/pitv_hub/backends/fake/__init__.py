@@ -19,6 +19,7 @@ from ..base import (
     ButtonName,
     CecPower,
     KeyAction,
+    MediaPlayer,
     PlayerEnded,
     PlayerEvent,
     PlayerLog,
@@ -472,13 +473,20 @@ class FakeProcess(Recorder):
         self.run_delay_s = 0.0
         self.last_run_env: Mapping[str, str] | None = None
         self.last_run_cwd: str | None = None
+        self.missing: set[str] = set()  # program names that "are not installed" (``available`` says no)
+        self.on_spawn: Callable[[Sequence[str], str], None] | None = None  # the fake hub opens a window for an app here
 
     def subscribe(self, listener: Callable[[ProcessExited], None]) -> None:
         self._listeners.append(listener)
 
+    def available(self, executable: str) -> bool:
+        return executable not in self.missing
+
     async def spawn(self, argv: Sequence[str], env: Mapping[str, str] | None, name: str) -> int | None:
         self._rec("spawn", tuple(argv), name)
         self._running[name] = (argv, env)
+        if self.on_spawn is not None:
+            self.on_spawn(argv, name)
         return 10_000 + len(self._running)
 
     def is_running(self, name: str) -> bool:
@@ -521,6 +529,31 @@ class FakeProcess(Recorder):
     async def run_shell(self, command: str, *, timeout: float, max_output: int = 4096) -> RunResult:
         self._rec("run_shell", command, timeout)
         return self.results.get(("sh", command), self.default_result)
+
+
+# ------------------------------------------------------------ media session
+
+
+class FakeMedia(Recorder):
+    """MPRIS players the tests (or the fake hub's spawn hook) put on the bus; ``pause`` makes a player Paused."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: dict[str, MediaPlayer] = {}
+
+    def add(self, process: str, status: Literal["Playing", "Paused", "Stopped"] = "Playing") -> str:
+        bus_name = f"org.mpris.MediaPlayer2.chromium.instance{len(self.found) + 1}"
+        self.found[bus_name] = MediaPlayer(bus_name, process, status)
+        return bus_name
+
+    async def players(self) -> list[MediaPlayer]:
+        self._rec("players")
+        return list(self.found.values())
+
+    async def pause(self, bus_name: str) -> None:
+        self._rec("pause", bus_name)
+        if bus_name in self.found:
+            self.found[bus_name] = dataclasses.replace(self.found[bus_name], status="Paused")
 
 
 # ----------------------------------------------------------------- overlay

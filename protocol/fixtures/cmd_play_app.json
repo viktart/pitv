@@ -1,0 +1,11 @@
+{
+  "t": "cmd",
+  "id": 22,
+  "cmd": "play",
+  "args": {
+    "url": "https://youtu.be/dQw4w9WgXcQ",
+    "mode": "app",
+    "app": "youtube",
+    "source": "app-android"
+  }
+}

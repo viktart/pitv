@@ -115,7 +115,7 @@ class SessionLogoutBody(Msg):
     revoke: bool = False
 
 
-PlayMode = Literal["auto", "now", "queue", "browser"]
+PlayMode = Literal["auto", "now", "queue", "browser", "app"]
 
 
 class PlayRequest(Msg):
@@ -124,12 +124,26 @@ class PlayRequest(Msg):
     sponsorblock: bool | None = None
     start: float | None = Field(default=None, ge=0)
     source: str = ""
+    app: Annotated[str | None, Field(max_length=64)] = None  # mode "app" only: an apps.yaml id (E13-S10, ADR-022)
 
 
 class PlayResponse(Msg):
-    result: Literal["starting", "queued", "opened_in_browser"]
+    result: Literal["starting", "queued", "opened_in_browser", "opened_in_app"]
     item_id: str | None = None
     normalized_url: str | None = None
+    app: str | None = None  # the apps.yaml id that opened the link, with result "opened_in_app"
+
+
+class PlayOption(Msg):
+    mode: str  # a PlayMode; clients skip a mode they do not know
+    app: str | None = None
+    title: str | None = None
+
+
+class PlayOptions(Msg):
+    normalized_url: str
+    kind: Literal["media", "ytdlp", "browser"]
+    options: list[PlayOption]
 
 
 class App(Msg):

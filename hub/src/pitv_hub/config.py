@@ -161,6 +161,7 @@ class Config(_Strict):
 # -------------------------------------------------------------------- apps.yaml
 
 _ID_PATTERN = r"^[a-z0-9][a-z0-9._-]*$"
+URL_PLACEHOLDER = "{url}"
 
 
 class AppEntry(_Strict):
@@ -176,6 +177,34 @@ class AppEntry(_Strict):
     app_id: str = ""
     single_instance: bool = False
     hidden: bool = False
+    # Links this app opens (E13-S10, ADR-022): URL prefixes matched against the router's normalized URL, and the argv items added
+    # after ``command`` when one is opened. Exactly one item of ``url_args`` is the whole string "{url}".
+    open_urls: list[str] | None = None
+    url_args: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _open_urls(self) -> AppEntry:
+        if self.open_urls is None and self.url_args is None:
+            return self
+        if self.open_urls is None or self.url_args is None:
+            raise ValueError("'open_urls' and 'url_args' go together")
+        if self.kind != "command":
+            raise ValueError("'open_urls' and 'url_args' are only for kind 'command'")
+        if not self.open_urls or any(not p.startswith("https://") for p in self.open_urls):
+            raise ValueError("every 'open_urls' prefix must start with https://")
+        if self.url_args.count(URL_PLACEHOLDER) != 1 or any(URL_PLACEHOLDER in a and a != URL_PLACEHOLDER for a in self.url_args):
+            raise ValueError("'url_args' needs the whole item \"{url}\" exactly once, and no other item may contain it")
+        if any(URL_PLACEHOLDER in a for a in self.command or []):
+            raise ValueError("'command' must not contain \"{url}\"; put it in 'url_args'")
+        return self
+
+    def url_argv(self, url: str) -> list[str]:
+        """``command`` plus ``url_args`` with the link in place of the placeholder (one argv item, never split or shell-parsed)."""
+        assert self.command is not None and self.url_args is not None
+        return [*self.command, *(url if a == URL_PLACEHOLDER else a for a in self.url_args)]
+
+    def opens(self, url: str) -> bool:
+        return bool(self.open_urls) and any(url.startswith(p) for p in self.open_urls or [])
 
     @model_validator(mode="after")
     def _kind_fields(self) -> AppEntry:
@@ -195,9 +224,17 @@ def default_apps() -> list[AppEntry]:
             title="YouTube",
             icon="smart_display",
             kind="command",
-            command=["vacuumtube"],
+            # --ozone-platform=wayland: the hub's environment has DISPLAY=:0 (ADR-021), and Electron then may not run as a Wayland client
+            # (the browsers in config.yaml get the same flag). --fullscreen: the "forced" mode, which VacuumTube does not remember. Its
+            # own remembered full-screen setting raced with a labwc ToggleFullscreen rule, so it came up windowed every other time
+            # (found on the Pi, 2026-12-20); that rule is gone from pi/labwc/rc-pitv.xml.block.
+            command=["vacuumtube", "--ozone-platform=wayland", "--fullscreen"],
             app_id="rocks.shy.VacuumTube",
             single_instance=True,
+            # --deeplink opens that video (E13-S10 spike, 2026-12-20); a running window takes the new link and ignores other flags.
+            # /watch covers youtu.be, Shorts and live links after the router's normalization; /playlist and watch?...&list= work too.
+            open_urls=["https://www.youtube.com/watch?", "https://www.youtube.com/playlist?"],
+            url_args=["--deeplink", URL_PLACEHOLDER],
         ),
         AppEntry(id="browser", title="Browser", icon="public", kind="browser", single_instance=True),
         AppEntry(id="steamlink", title="Steam Link", icon="sports_esports", kind="command", command=["steamlink"]),
@@ -209,9 +246,9 @@ def default_apps() -> list[AppEntry]:
 
 
 def fake_apps() -> list[AppEntry]:
-    """Three sample apps for the fake hub (E03-S05)."""
+    """Three sample apps for the fake hub (E03-S05). YouTube is the real default entry, so the fake hub offers "Open in YouTube" (E13-S10)."""
     return [
-        AppEntry(id="youtube", title="YouTube", icon="smart_display", kind="command", command=["true"], single_instance=True),
+        next(a for a in default_apps() if a.id == "youtube"),
         AppEntry(id="browser", title="Browser", icon="public", kind="browser", single_instance=True),
         AppEntry(id="desktop", title="Desktop", icon="desktop_windows", kind="builtin", builtin="desktop"),
     ]

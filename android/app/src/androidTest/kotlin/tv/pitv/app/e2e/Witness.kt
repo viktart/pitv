@@ -112,6 +112,9 @@ class Witness {
     /** PipeWire's own view of the default sink: (percent, muted). */
     fun piVolume(): Pair<Int?, Boolean>? = get("/v1/pi/volume").second?.let { (if (it.isNull("percent")) null else it.optInt("percent")) to it.optBoolean("muted") }
 
+    /** The MPRIS PlaybackStatus of a program's media session on the Pi: "Playing", "Paused", "Stopped" or "none". */
+    fun piMedia(name: String): String = get("/v1/pi/media", mapOf("name" to name)).second?.optString("status") ?: "none"
+
     fun piProc(name: String) = get("/v1/pi/proc", mapOf("name" to name)).second?.optBoolean("running") == true
 
     fun pairingCode() = get("/v1/pi/pairing-code", mapOf("timeout" to "15")).second?.optString("code")?.takeIf { it.length == 6 }

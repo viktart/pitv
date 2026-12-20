@@ -114,6 +114,8 @@ class WindowService:
                 log.warning("launcher window not found")
             else:
                 await w.set_fullscreen(LAUNCHER_APP_ID, True)
+            if to == "home" and self.hub.apps_service is not None and self.hub.config.bundle.config.playback.home_behavior != "background":
+                await self.hub.apps_service.pause_link_apps()  # the YouTube app keeps playing behind the launcher otherwise (ADR-022)
         await self.poll_once()
 
     async def nav(self, _ctx: CommandContext, a: m.NavArgs) -> dict[str, Any]:

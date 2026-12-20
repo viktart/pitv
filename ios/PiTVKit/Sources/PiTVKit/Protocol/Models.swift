@@ -78,7 +78,8 @@ public struct PairConfirmResponse: Codable, Equatable, Sendable {
     }
 }
 
-public enum PlayMode: String, Codable, Sendable { case auto, now, queue, browser }
+/// `app` opens the link in an app on the Pi, e.g. the YouTube app (ADR-022). Ask `HubHTTP.playOptions` before offering it: older hubs refuse it.
+public enum PlayMode: String, Codable, Sendable { case auto, now, queue, browser, app }
 
 public struct PlayRequest: Codable, Equatable, Sendable {
     public var url: String
@@ -86,9 +87,11 @@ public struct PlayRequest: Codable, Equatable, Sendable {
     public var sponsorblock: Bool?
     public var start: Double?
     public var source: String?
+    /// With `mode: .app`: an `apps.yaml` id. nil = the first installed app that opens the link.
+    public var app: String?
 
-    public init(url: String, mode: PlayMode? = nil, sponsorblock: Bool? = nil, start: Double? = nil, source: String? = nil) {
-        self.url = url; self.mode = mode; self.sponsorblock = sponsorblock; self.start = start; self.source = source
+    public init(url: String, mode: PlayMode? = nil, sponsorblock: Bool? = nil, start: Double? = nil, source: String? = nil, app: String? = nil) {
+        self.url = url; self.mode = mode; self.sponsorblock = sponsorblock; self.start = start; self.source = source; self.app = app
     }
 }
 
@@ -96,7 +99,25 @@ public struct PlayResponse: Codable, Equatable, Sendable {
     public var result: String
     public var itemId: String?
     public var normalizedUrl: String?
-    enum CodingKeys: String, CodingKey { case result, itemId = "item_id", normalizedUrl = "normalized_url" }
+    /// The `apps.yaml` id that opened the link, with `result == "opened_in_app"`.
+    public var app: String?
+    enum CodingKeys: String, CodingKey { case result, itemId = "item_id", normalizedUrl = "normalized_url", app }
+}
+
+/// One choice from `GET /api/v1/play/options`. `mode` stays a string: a newer hub may name a mode this app does not know.
+public struct PlayOption: Codable, Equatable, Sendable {
+    public var mode: String
+    public var app: String?
+    public var title: String?
+    public init(mode: String, app: String? = nil, title: String? = nil) { self.mode = mode; self.app = app; self.title = title }
+}
+
+public struct PlayOptions: Codable, Equatable, Sendable {
+    public var normalizedUrl: String
+    public var kind: String
+    public var options: [PlayOption]
+    enum CodingKeys: String, CodingKey { case normalizedUrl = "normalized_url", kind, options }
+    public init(normalizedUrl: String, kind: String, options: [PlayOption]) { self.normalizedUrl = normalizedUrl; self.kind = kind; self.options = options }
 }
 
 public struct AppTile: Codable, Equatable, Sendable, Identifiable {

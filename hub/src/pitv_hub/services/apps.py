@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 from typing import TYPE_CHECKING, Any
 
 from ..api import models as m
@@ -75,6 +76,37 @@ class AppService:
             assert entry.url is not None
             return [*cmd, *WEB_FULLSCREEN_FLAGS, entry.url]
         return list(cmd)
+
+    # ------------------------------------------------ links and sound (E13-S10)
+    def link_apps(self) -> list[AppEntry]:
+        """Apps that open links (``url_args``): the YouTube TV app. They can play on their own, so the hub silences them."""
+        return [a for a in self.hub.config.bundle.apps if a.kind == "command" and a.url_args and a.command]
+
+    def open_link_argv(self, entry: AppEntry, url: str) -> tuple[list[str], str]:
+        """argv and process name to hand a link to an app. A running app is not spawned again under its own name (the process backend
+        would ignore it): a short-lived second process hands the link to the first and exits."""
+        base = f"app:{entry.id}"
+        name = base if not self.hub.backends.process.is_running(base) else f"{base}:link:{secrets.token_hex(2)}"
+        return [os.path.expanduser(a) if a.startswith("~") else a for a in entry.url_argv(url)], name
+
+    async def pause_link_apps(self) -> int:
+        """Pause every playing media session of the link-opening apps (MPRIS ``Pause``: idempotent). Returns how many were paused."""
+        wanted = {os.path.basename(a.command[0])[:15] for a in self.link_apps() if a.command}
+        if not wanted:
+            return 0
+        paused = 0
+        try:
+            for player in await self.hub.backends.media.players():
+                if player.process in wanted and player.status == "Playing":
+                    await self.hub.backends.media.pause(player.bus_name)
+                    paused += 1
+        except Exception as exc:
+            log.warning("could not pause the YouTube app: %s", exc)
+        return paused
+
+    async def link_app_in_front(self) -> bool:
+        fid = await self.hub.backends.windows.focused_app_id()
+        return fid is not None and any(a.app_id == fid for a in self.link_apps())
 
     async def launch(self, ctx: CommandContext, a: m.LaunchArgs) -> dict[str, Any]:
         entry = self.entry(a.app)

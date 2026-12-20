@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -354,6 +355,27 @@ class RealPiE2ETest {
         expectHub("the shared link plays", "playback.status", "equals" to "playing", timeoutS = 60.0)
         expectHub("the hub records the share source", "playback.item.source", "contains" to "android")
         w.hubCmd("playback", JSONObject().put("op", "stop"))
+    }
+
+    /** E13-S10: "Open in YouTube" is the first choice for a YouTube link; it opens the app on the TV, and Home silences it. */
+    @Test fun t09b_youTubeLinkOpensInTheYouTubeApp() {
+        launchConnected()
+        scenario?.close()
+        w.hubCmd("playback", JSONObject().put("op", "stop"))
+        val share =
+            Intent(ctx, ShareActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "Look at this ${w.videoUrl} !").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(share)
+        waitTag("share-choice-0")
+        rule.onNodeWithTag("share-choice-0").assertTextContains("Open in YouTube")
+        rule.onNodeWithTag("share-choice-0").performClick()
+        expectHub("the YouTube app is in front", "foreground.app", "equals" to "youtube", timeoutS = 40.0)
+        assertTrue("the app plays", poll(40_000) { w.piMedia("vacuumtube") == "Playing" })
+        w.step(testName.methodName, "info", "YouTube app in front, playing", screenshot = true)
+        w.hubCmd("nav", JSONObject().put("to", "home"))
+        expectHub("Home brings the launcher back", "foreground.app", "equals" to "launcher", timeoutS = 10.0)
+        assertTrue("Home silenced the app", poll(5_000) { w.piMedia("vacuumtube") == "Paused" })
+        w.hubCmd("close_app", JSONObject().put("app", "youtube"))
     }
 
     // ---- 11 trackpad

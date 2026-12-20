@@ -81,6 +81,10 @@ enum class PlayMode {
 
     @SerialName("browser")
     Browser,
+
+    /** Open the link in an app on the Pi, e.g. the YouTube app (ADR-022). Ask [HubHttp.playOptions] before offering it: older hubs refuse it. */
+    @SerialName("app")
+    App,
 }
 
 @Serializable
@@ -90,6 +94,8 @@ data class PlayRequest(
     val sponsorblock: Boolean? = null,
     val start: Double? = null,
     val source: String? = null,
+    /** With [PlayMode.App]: an `apps.yaml` id. null = the first installed app that opens the link. */
+    val app: String? = null,
 )
 
 @Serializable
@@ -97,6 +103,19 @@ data class PlayResponse(
     val result: String,
     @SerialName("item_id") val itemId: String? = null,
     @SerialName("normalized_url") val normalizedUrl: String? = null,
+    /** The `apps.yaml` id that opened the link, with result `opened_in_app`. */
+    val app: String? = null,
+)
+
+/** One choice from `GET /api/v1/play/options`. [mode] stays a string: a newer hub may name a mode this app does not know. */
+@Serializable
+data class PlayOption(val mode: String, val app: String? = null, val title: String? = null)
+
+@Serializable
+data class PlayOptions(
+    @SerialName("normalized_url") val normalizedUrl: String,
+    val kind: String,
+    val options: List<PlayOption>,
 )
 
 @Serializable

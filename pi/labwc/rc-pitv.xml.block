@@ -10,8 +10,6 @@
     <windowRule identifier="uxplay">
       <action name="ToggleFullscreen"/>
     </windowRule>
-    <!-- VacuumTube (YouTube TV, Electron) opens as a floating window; a TV app should fill the screen (E13-S03). -->
-    <windowRule identifier="rocks.shy.VacuumTube">
-      <action name="ToggleFullscreen"/>
-    </windowRule>
+    <!-- VacuumTube (YouTube TV, Electron) has no rule here on purpose: the hub starts it with --fullscreen. A ToggleFullscreen rule
+         raced with VacuumTube's own remembered full-screen setting, so it came up windowed every other time (E13-S10, 2026-12-20). -->
   </windowRules>

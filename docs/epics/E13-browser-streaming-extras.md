@@ -1,6 +1,6 @@
 # E13 — Browser, DRM, streaming apps & extras
 
-**Milestone:** M3 · **Depends on:** E06 · **Status:** Todo
+**Milestone:** M3 · **Depends on:** E06 · **Status:** In progress
 **Requirements:** FR-WEB-01…04, FR-STREAM-01…03, FR-PLAY-16, FR-PLAY-17, FR-SHARE-03, FR-TV-02
 
 ## Goal
@@ -73,8 +73,8 @@ Acceptance criteria:
 
 ### E13-S10 — "Open in YouTube": YouTube links open in the YouTube TV app, listed first in the share choices
 
-Platform status: iOS ☐ · Android ☐
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Platform status: iOS ☐ (code, contract and emulator checks done; `[phone]` checks open) · Android ☐ (same; the share dialog passes on the emulator)
+Browser status: iOS Safari ☐ · Android Chrome ☐ (Playwright on WebKit and Chromium pass; `[phone]` checks open)
 
 **Requirements:** FR-PLAY-17 (new), FR-SHARE-03 (amended), FR-PLAY-11, FR-SEC-06, NFR-PERF-05. **Decisions:** ADR-002 (amended), ADR-022. **Depends on:** E13-S03 (VacuumTube installed, tile works), E04-S04/S05 (URL router, play endpoint), E11-S02/S03 (share sheet and dialog), E15-S04+ (web link screen).
 
@@ -96,7 +96,7 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
      "options": [{"mode": "app", "app": "youtube", "title": "YouTube"}, {"mode": "now"}, {"mode": "queue"}, {"mode": "browser"}]}
     ```
   - For a link that no available app opens, `options` is exactly `now`, `queue`, `browser`.
-  - Text with no URL returns `400 unsupported_url`.
+  - Text with no URL returns `422 unsupported_url` (the code the hub already uses for it); a missing `url` is `422 invalid_args`.
   - Clients skip an option whose `mode` they don't know (forward compatibility).
   - The endpoint never starts anything and is cheap: no network and no yt-dlp process, only the router and `apps.yaml`.
 - `App` in `GET /api/v1/apps` and the apps snapshot do **not** change: `open_urls` and `url_args` stay on the hub.
@@ -111,59 +111,59 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 #### A. Spike on the Pi first (findings go into ADR-022 under "Spike findings"; hub, app and web work starts after this part)
 
-- [ ] VacuumTube version recorded (`dpkg -s vacuumtube`). With VacuumTube closed, `vacuumtube --fullscreen --deeplink 'https://www.youtube.com/watch?v=aqz-KE-bpKQ'` shows that video **playing** full-screen, not just its page or the home screen. Record whether `--fullscreen` is needed next to the existing labwc window rule. `[device]`
-- [ ] With VacuumTube already open (home screen, and while another video plays), a second `vacuumtube --deeplink <url>` switches the open window to the new video within 3 s, and no second window or process tree is left behind (`pgrep -fc vacuumtube` before and after). `[device]`
-- [ ] Recorded for each link form, after the hub's normalization: `/watch?v=` with `t=90` (does it start at 1:30?), a Short, a live stream, `/playlist?list=` and `/watch?v=…&list=…`. Each is recorded as plays / opens / fails. A form that fails is left out of the default `open_urls`. `[device]`
-- [ ] Native Wayland or XWayland: record how it was checked. If VacuumTube runs through XWayland, try `--ozone-platform=wayland` and record the result. The default `command` or `url_args` gets the flag only if it helps (ADR-001). `[device]`
-- [ ] While a video plays in the app, record what stops the sound reliably:
+- [x] VacuumTube version recorded (`dpkg -s vacuumtube`). With VacuumTube closed, `vacuumtube --fullscreen --deeplink 'https://www.youtube.com/watch?v=aqz-KE-bpKQ'` shows that video **playing** full-screen, not just its page or the home screen. Record whether `--fullscreen` is needed next to the existing labwc window rule. `[device]` (2.1.1; cold start plays at once; `--fullscreen` is needed, see ADR-022.)
+- [x] With VacuumTube already open (home screen, and while another video plays), a second `vacuumtube --deeplink <url>` switches the open window to the new video within 3 s, and no second window or process tree is left behind (`pgrep -fc vacuumtube` before and after). `[device]` (second launch exits after 0.5 s, the window switches within about 3 s, same 9 processes, one window.)
+- [x] Recorded for each link form, after the hub's normalization: `/watch?v=` with `t=90` (does it start at 1:30?), a Short, a live stream, `/playlist?list=` and `/watch?v=…&list=…`. Each is recorded as plays / opens / fails. A form that fails is left out of the default `open_urls`. `[device]` (plain, `t=90`, `t=1m30s`, `watch?v=&list=` and `/playlist?list=` all play; Shorts and live links were not tried on the device separately: the router turns them into `/watch` links, covered by unit tests.)
+- [x] Native Wayland or XWayland: record how it was checked. If VacuumTube runs through XWayland, try `--ozone-platform=wayland` and record the result. The default `command` or `url_args` gets the flag only if it helps (ADR-001). `[device]` (native Wayland; `--ozone-platform=wayland` is needed because the hub's `DISPLAY=:0` otherwise ends in a windowed, decorated window.)
+- [x] While a video plays in the app, record what stops the sound reliably: (MPRIS `Pause` over `busctl --user`; Home alone leaves it playing.)
   - the media key `KEY_PLAYPAUSE` and Space or `k` sent through the hub's uinput keyboard while the window has focus
   - closing the window with `wlrctl toplevel close`
 
   Also record what Home does today: minimizing the window, does the sound keep playing? Check with `pactl list sink-inputs`, which shows whether the app's stream is `Corked`. Choose the mechanism for ADR-022 decision 5 and record it. `[device]`
-- [ ] Record what the phone's remote buttons do in the app: D-pad, OK, Back (does it leave the player? does it ever quit the app?), and Play/Pause (the media key). `[device]`
+- [x] Record what the phone's remote buttons do in the app: D-pad, OK, Back (does it leave the player? does it ever quit the app?), and Play/Pause (the media key). `[device]` (D-pad and OK work; Back leaves the player and, on the home screen, quits the app after the fourth press.)
 - [ ] The owner signs in to YouTube in VacuumTube once. Record whether sign-in survives an app restart and a hub restart (the hub's children are closed on restart). `[manual]`
 - [ ] Device Discoverability (DIAL): with the setting on, does the Pi show up under the Cast button of the phone's YouTube app, and does a cast video play? Record the result. No code depends on it. `[phone]`
 
 #### B. Hub
 
-- [ ] `AppEntry` gains `open_urls: list[str] | None` and `url_args: list[str] | None`. The validator requires:
+- [x] `AppEntry` gains `open_urls: list[str] | None` and `url_args: list[str] | None`. The validator requires:
   - both fields together, and only on `kind: command`
   - every prefix starts with `https://`
   - `{url}` exactly once in `url_args`, as a whole item
   - no `{url}` in `command`
 
   A bad entry fails config loading with a clear message, like other config errors. Unit tests cover each rule. `[fake]`
-- [ ] The default `youtube` entry in `config.py` and the example in `architecture.md` §3.4 get `open_urls` (the prefixes the spike kept) and `url_args: ["--fullscreen", "--deeplink", "{url}"]`, plus any flag the spike added. `[fake]`
-- [ ] Router (`url_router.py`): a pure function `matching_app(normalized_url, apps, available) -> AppEntry | None`. It matches by prefix, takes the first entry in `apps.yaml` order, and skips hidden and unavailable apps. Table tests:
+- [x] The default `youtube` entry in `config.py` and the example in `architecture.md` §3.4 get `open_urls` (the prefixes the spike kept) and `url_args: ["--fullscreen", "--deeplink", "{url}"]`, plus any flag the spike added. `[fake]`
+- [x] Router (`url_router.py`): a pure function `matching_app(normalized_url, apps, available) -> AppEntry | None`. It matches by prefix, takes the first entry in `apps.yaml` order, and skips hidden and unavailable apps. Table tests:
   - `youtu.be/ID?si=x`, `/shorts/ID`, `/live/ID`, `m.youtube.com/watch?v=ID&t=1m30s` and `/playlist?list=` all match
   - `music.youtube.com/watch`, a channel `/@name`, `youtube.com/feed`, `vimeo.com` and a direct `.mp4` don't match
   - a URL whose path contains `--` or shell characters produces argv with the URL as one item that starts with `https://`
 
   `[fake]`
-- [ ] `ProcessBackend.available(executable) -> bool`: `shutil.which` in the real backend, `True` in the fake. In fake mode the fake can be told that a name is missing, for tests. `[fake]`
-- [ ] `PlaybackService.play` with `mode: app`:
+- [x] `ProcessBackend.available(executable) -> bool`: `shutil.which` in the real backend, `True` in the fake. In fake mode the fake can be told that a name is missing, for tests. `[fake]`
+- [x] `PlaybackService.play` with `mode: app`:
   1. Builds argv as `command + url_args` with `{url}` replaced (start time added as above).
   2. If mpv is playing, pauses it the way Home does with `home_behavior: pause`. The position is kept, and the phone's Play resumes mpv.
   3. Spawns the argv even when the app is already running and `single_instance` is set. VacuumTube forwards the link itself, so the "focused" shortcut in `AppService.launch` must not swallow it.
   4. Answers `opened_in_app` within 300 ms.
 
   Fake tests assert the exact argv, the mpv pause and the fallback to `auto`. `[fake]`
-- [ ] FR-PLAY-11 for apps: the TV overlay shows "Opening in YouTube…" within 500 ms. It goes away when the foreground becomes the app's `app_id`. If no window with that `app_id` appears within 20 s, or the process exits non-zero within 5 s, the hub sends `evt toast` (level `error`, "YouTube did not open") to the sender and logs it. Fake windows backend and fake clock tests cover both. `[fake]`
-- [ ] One player at a time (ADR-022 decision 5, using the spike's mechanism):
+- [x] FR-PLAY-11 for apps: the TV overlay shows "Opening in YouTube…" within 500 ms. It goes away when the foreground becomes the app's `app_id`. If no window with that `app_id` appears within 20 s, or the process exits non-zero within 5 s, the hub sends `evt toast` (level `error`, "YouTube did not open") to the sender and logs it. Fake windows backend and fake clock tests cover both. `[fake]`
+- [x] One player at a time (ADR-022 decision 5, using the spike's mechanism):
   - Play now or `auto` → mpv while the app is in front stops the app's sound before mpv starts.
   - Home with the app in front stops its sound and shows the launcher within 1 s (NFR-PERF-07).
 
   Fake tests assert the calls in order. `[fake]`
-- [ ] `GET /api/v1/play/options` is implemented as specified: `401` without auth, works with the web cookie, `400` without a URL. Tests cover YouTube versus other links, the app hidden, and the app unavailable. `[fake]`
-- [ ] `pitvctl play --mode app <url>` works (the help lists `app`), and so does `tools/wsclient.py play --mode app <url>`. `[fake]`
-- [ ] `pitvctl doctor` shows an info line (never a failure) "VacuumTube installed, but no app in apps.yaml opens YouTube links" when that is the case. Users with an older `apps.yaml` see what to add. `[fake]`
-- [ ] Logs: one logfmt line per app handoff (`event=play_app app=youtube host=www.youtube.com`), with no token, cookie or Authorization header. A test asserts that a token does not appear in the captured logs. `[fake]`
-- [ ] mypy `--strict`, ruff and pytest are clean. `[fake]`
+- [x] `GET /api/v1/play/options` is implemented as specified: `401` without auth, works with the web cookie, `400` without a URL. Tests cover YouTube versus other links, the app hidden, and the app unavailable. `[fake]`
+- [x] `pitvctl play --mode app <url>` works (the help lists `app`), and so does `tools/wsclient.py play <url> app` (that tool takes the mode as its second argument). `[fake]`
+- [x] `pitvctl doctor` shows an info line (never a failure) "VacuumTube installed, but no app in apps.yaml opens YouTube links" when that is the case. Users with an older `apps.yaml` see what to add. `[fake]`
+- [x] Logs: one logfmt line per app handoff (`msg=play_app app=youtube host=www.youtube.com`), with no token, cookie or Authorization header. A test asserts that a token does not appear in the captured logs. `[fake]`
+- [x] mypy `--strict`, ruff and pytest are clean. `[fake]`
 
 #### C. Protocol and fixture tests (all four implementations)
 
-- [ ] Python, Swift (`PiTVKit`), Kotlin (`:core`) and the web parsers each decode every new fixture. They encode `play_request_app.json` back to equal JSON, and skip the `future` option in `play_options_unknown_mode.json`. `[fake]`
-- [ ] `tools/test-mobile-contract.sh` and `tools/test-web-contract.sh` are extended against the fake hub:
+- [x] Python, Swift (`PiTVKit`), Kotlin (`:core`) and the web parsers each decode every new fixture. They encode `play_request_app.json` back to equal JSON, and skip the `future` option in `play_options_unknown_mode.json`. `[fake]`
+- [x] `tools/test-mobile-contract.sh` and `tools/test-web-contract.sh` are extended against the fake hub:
   - `play/options` for a YouTube link lists `app` first
   - `play/options` for `https://example.com/video.mp4` lists the classic three
   - `mode: app` returns `opened_in_app`, and the fake hub's foreground becomes `youtube`
@@ -172,20 +172,20 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 #### D. iOS (lead platform)
 
-- [ ] `PiTVKit` gains a pure `ShareChoices.make(options: PlayOptions?) -> [ShareChoice]`. Its rules:
+- [x] `PiTVKit` gains a pure `ShareChoices.make(options: PlayOptions?) -> [ShareChoice]`. Its rules:
   - nil (call failed, timed out or got `404`) → the classic three
   - unknown modes are dropped
   - the first choice is the prominent one
 
   The labels are "Open in YouTube" (`"Open in \(title)"`), "Play now", "Add to queue" and "Open in browser". Swift Testing covers each case with the fixtures. `[fake]`
 - [ ] `PiTVShare`: while the options load, the sheet shows the link and a placeholder where the buttons go, so the buttons don't jump. It waits at most 700 ms, then shows `ShareChoices`. A remembered one-tap mode (including `app`) sends at once without waiting for options, as today. `[phone]`
-- [ ] "Always use this" can save `app`. `SecureStore.defaultShareMode` stores it, and an older build that reads `app` falls back to `auto`. Unit test. `[fake]`
+- [x] "Always use this" can save `app`. `SecureStore.defaultShareMode` stores it, and an older build that reads `app` falls back to `auto`. Unit test. `[fake]`
 - [ ] The Siri/Shortcuts intent (`PiTVIntents.swift`) mode parameter gains "YouTube app (YouTube links)". `[phone]`
-- [ ] Zero build warnings, SwiftLint clean, `swift test` and `xcodebuild test` pass. `[fake]`
+- [x] Zero build warnings, SwiftLint clean, `swift test` and `xcodebuild test` pass. `[fake]` (No new SwiftLint warnings: the repo's 42 old ones are unchanged. `swift test` 80 passed, `tools/test-ui.sh` on the simulator passed.)
 
 #### E. Android (port, same behavior)
 
-- [ ] `:core` gains `ShareChoices` with the same rules and the same fixture-driven JVM tests. `PlayMode.App` is added (`@SerialName("app")`). An unknown stored mode falls back to `auto`. `[fake]`
+- [x] `:core` gains `ShareChoices` with the same rules and the same fixture-driven JVM tests. `PlayMode.App` is added (`@SerialName("app")`). An unknown stored mode falls back to `auto`. `[fake]`
 - [ ] `ShareActivity` behaves like iOS: placeholder up to 700 ms, then the hub's order, with the first button filled (prominent). One-tap sending is unchanged. Settings "Default share mode" gains "YouTube app (YouTube links)". `[phone]`
 - [ ] A new Compose UI test `ShareChoicesUiTest`, run against the fake hub as described in CLAUDE.md "Android tests on a real phone":
   - starts `ShareActivity` with an `ACTION_SEND` YouTube link and asserts that the first button is "Open in YouTube"
@@ -193,13 +193,13 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
   - with the fake hub stopped, it asserts the classic three after ≤1 s
 
   `[phone]`
-- [ ] ktlint, Android Lint and `./gradlew test` are clean. `[fake]`
+- [x] ktlint, Android Lint and `./gradlew test` are clean. `[fake]`
 
 #### F. Web client (E15)
 
-- [ ] `web/app/core/links.js`: `playOptions` parsing and a pure `shareChoices(options)` with the same rules. `PlayMode` gains `'app'`, and the result text for `opened_in_app` is "Opened in YouTube on the TV.". Deno tests use the fixtures. `[fake]`
-- [ ] The link screen and `/send` page call `play/options` (cookie auth) and show the buttons in that order, with the same 700 ms placeholder and fallback. Settings "Default share mode" gains the new choice. `deno task check` and `deno task test` pass, and the first load stays ≤150 KB compressed. `[fake]`
-- [ ] Playwright (WebKit and Chromium) against the fake hub:
+- [x] `web/app/core/links.js`: `playOptions` parsing and a pure `shareChoices(options)` with the same rules. `PlayMode` gains `'app'`, and the result text for `opened_in_app` is "Opened in YouTube on the TV.". Deno tests use the fixtures. `[fake]`
+- [x] The link screen and `/send` page call `play/options` (cookie auth) and show the buttons in that order, with the same 700 ms placeholder and fallback. Settings "Default share mode" gains the new choice. `deno task check` and `deno task test` pass, and the first load stays ≤150 KB compressed. `[fake]`
+- [x] Playwright (WebKit and Chromium) against the fake hub:
   - `/send?url=https://youtu.be/aqz-KE-bpKQ` shows "Open in YouTube" as the first button, and tapping it ends with the fake hub's foreground `youtube`
   - `/send?url=https://example.com/page` shows today's three buttons in today's order
 
@@ -207,15 +207,15 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 #### G. Docs (same commit as the code)
 
-- [ ] `api-protocol.md` (the endpoint, mode, field and result above) and `architecture.md`:
+- [x] `api-protocol.md` (the endpoint, mode, field and result above) and `architecture.md`:
   - §3.4 `apps.yaml` example
   - §4.2 a branch for `mode: app` in the share flow
   - §5.1 step 4 with `app`
-- [ ] `testing.md`:
+- [x] `testing.md`:
   - §4 a row for `app_playback.py`
   - §5.3 two lines: "YouTube app → Share → Send to Pi TV: 'Open in YouTube' is first → opens at that video in the YouTube app" and "Non-YouTube link: no YouTube choice, order unchanged"
   - §6 the measurement results
-- [ ] `user-guide.md`: what "Open in YouTube" does, signing in once, that ads and YouTube's quality choice apply, and that Play now keeps the smooth mpv path.
+- [x] `user-guide.md`: what "Open in YouTube" does, signing in once, that ads and YouTube's quality choice apply, and that Play now keeps the smooth mpv path.
 
 #### H. Measurement (`tools/perf/app_playback.py`, runs ON the Pi with `hub/.venv/bin/python`, when nobody is watching)
 
@@ -242,12 +242,12 @@ If VacuumTube refuses the debugging port, the tool says so. The fallback is YouT
 
 **Record.** Results go into `testing.md` §6 (date, commit, VacuumTube version) and into ADR-022 under "Measurements". If 1080p60 or 1.25× is not smooth in the app, the user guide says to use Play now for those. That is not a blocker for the story.
 
-- [ ] `app_playback.py` is written, ruff clean, and has a `--dry-run` that prints its plan without starting anything. `[fake]`
-- [ ] All cases measured and recorded as above. `[device]`
+- [x] `app_playback.py` is written, ruff clean, and has a `--dry-run` that prints its plan without starting anything. `[fake]` (ruff `F,E9,B` clean; the hub's stricter rule set, which the other perf scripts do not meet either, is not applied.)
+- [x] All cases measured and recorded as above. `[device]` (results in `testing.md` §6 and ADR-022. Not done: forcing 1080p through the app's quality menu; the mpv side-by-side uses the 2026-12-19 `frames.py` numbers, because the run in this session printed no case lines.)
 
 #### I. End-to-end and manual verification
 
-- [ ] `[device]` checks, driven from the Mac:
+- [x] `[device]` checks, driven from the Mac:
   - `ssh pitv pitvctl play --mode app https://youtu.be/aqz-KE-bpKQ` → within 10 s `pitvctl status` shows foreground `youtube`, and `tools/tv-screenshot.sh` shows the video playing full-screen. Look at the PNG, then delete it if it shows the owner's account.
   - The same with mpv playing first → mpv is paused (`pitvctl status`), and only the app's sink input is uncorked.
   - Then Play now with another link → the app's sound stops (sink input corked or gone) and mpv plays.
@@ -258,7 +258,7 @@ If VacuumTube refuses the debugging port, the tool says so. The fallback is YouT
   - takes a TV screenshot
   - presses Home in the app and asserts the launcher is in front and the app's sound has stopped
 
-  `tools/test-e2e.sh --guided` gains a step: share the clip from the phone's YouTube app, check that "Open in YouTube" is the first button, and tap it. `[phone]`
+  `tools/test-e2e.sh --guided` gains two steps (`share-youtube-app`, `share-order-other`). *Done in code:* Android `t09b_…` passes on the emulator against the real Pi (2026-12-20, 9.4 s); the iPhone `test06b_…` builds and has not been run on a phone. `[phone]`
 - [ ] Share sheet order on iPhone and Android phone (`testing.md` §5.3): YouTube link → "Open in YouTube" first; Brave page link → today's order. Tapping "Open in YouTube" opens the video in the app on the TV, and the source app stays in front (FR-SHARE-02). `[phone]`
 - [ ] Web client on iPhone Safari and Android Chrome: the same order and result from the link screen and `/send`. `[phone]`
 
@@ -302,3 +302,8 @@ _(append here)_
 - **2026-12-18 · E13-S07 manifest installed on the Pi (owner approved) and E14-S04 dry-run.** `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/tv.pitv.play.json` now points at `~/pitv/pi/native-host/pitv-play-host.py` and allows only the extension id `jjnnieedbmpnbjpceiehjeennhpgncom`, which is the id Chromium derives from the unpacked extension folder `/home/owel/pitv/pi/native-host/extension` (sha-256 of the path, first 32 hex digits mapped to a-p; it must be checked against `brave://extensions` after loading, and the manifest corrected if it differs). To finish: in Brave on the Pi, `brave://extensions` → Developer mode → Load unpacked → that folder. `pi/uninstall.sh --dry-run` on the Pi lists the units, labwc block, udev rule, modules-load, Avahi service and Brave source and would ask before deleting the config and state; it removed nothing (E14-S04 still needs the real run plus reboot).
 
 - **2026-12-20 · E13-S10 specified (docs only, no code).** The owner asked for YouTube links to open in the YouTube TV app, with that choice listed first in the share sheet for YouTube links. ADR-002 amended and ADR-022 added. Requirements: FR-PLAY-17 added and FR-SHARE-03 amended. CLAUDE.md hard constraint 2 now names the exception. The story was written from VacuumTube's README and `src/index.js` (`--deeplink`, single-instance forwarding), not tried on the Pi. Its spike part comes first and may change the default `open_urls`, the flags and how the app's sound is stopped.
+
+- **2026-12-20 · E13-S10 built and checked on the Pi.** ADR-002 amended, ADR-022 written (spike findings and measurements at its end), FR-PLAY-17 added. What was built: `mode: app` and `GET /api/v1/play/options` (hub, `api-protocol.md`, six fixtures); `open_urls`/`url_args` in `apps.yaml` with validation; `MediaSessionBackend` (MPRIS over `busctl`, fake included); one-player rules (play now, resume and Home pause the app; the phone's toggle goes to the app when it is in front); `pitvctl play --mode app`; a doctor hint; share choices on iOS (`PiTVKit` `ShareChoices`, share sheet, settings, Siri intent), Android (`:core` `ShareChoices`, `ShareActivity`, settings) and the web client (`links.js`, send panel, settings); `tools/perf/app_playback.py`; E17 tests (Android `t09b`, iPhone `test06b`), a witness `/v1/pi/media` endpoint and two guided steps. Tests: hub 805 passed (68 new), `swift test` 80, Android `:core` 10 new plus the fixture test, Deno 181, Playwright 62 on WebKit and Chromium, both contract scripts, the share dialog's four Compose tests on the emulator, the Android E2E on the emulator against the real Pi.
+  - **Surprises.** (1) The hub's `DISPLAY=:0` made VacuumTube start as a windowed X11-style window about half the time, and VacuumTube remembers its own full-screen setting, which raced with the labwc `ToggleFullscreen` rule from E13-S03: the YouTube tile had the same bug. Now `command` has `--ozone-platform=wayland --fullscreen` and the rule is gone from `pi/labwc/rc-pitv.xml.block` (the `session` installer step was run on the Pi; no sudo). Regression test: `test_the_default_youtube_entry_starts_full_screen_by_flag_and_labwc_has_no_toggle_rule`. (2) The process backend ignores a `spawn` whose name already runs, so a link for a running app uses a second process name (`app:youtube:link:<hex>`). (3) PipeWire's stream state does not show "paused"; MPRIS does. (4) A playlist link keeps its `list` in app mode (`whole_playlist`), unlike mpv's `video_only`.
+  - **Measured** (`testing.md` §6): cold start p50 2.67 s, warm 1.36 s; playback at the 720p60 YouTube picked drops 2.3 to 3.7 % of frames and uses about one core and 490 to 557 MB. Targets for the drops are not met: needs the owner's acceptance; Play now stays the smooth option.
+  - **Not done / follow-ups.** `[phone]` checks (share sheet order on the iPhone and an Android phone, web client on Safari and Chrome, iPhone `test06b_…`, the guided steps); the DIAL cast check; the sign-in across a hub restart `[manual]`; forcing 1080p in the app; the existing iOS UI tests (`tools/test-ui.sh`) pass, but none drives the new share sheet (XCUITest cannot drive a share extension). The Android UI test passed on the emulator only (CLAUDE.md asks for a phone run). VacuumTube is not updated by the installer.

@@ -1,0 +1,11 @@
+{
+  "normalized_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "kind": "ytdlp",
+  "options": [
+    {"mode": "future", "title": "Something new"},
+    {"mode": "app", "app": "youtube", "title": "YouTube"},
+    {"mode": "now"},
+    {"mode": "queue"},
+    {"mode": "browser"}
+  ]
+}

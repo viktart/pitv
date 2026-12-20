@@ -185,6 +185,11 @@ class InputService:
                     await inp.button(b, "down")
                     await inp.button(b, "up")
 
+    async def _link_app_in_front(self) -> bool:
+        """The YouTube app is in front (it may play over a paused mpv): Play/Pause belongs to the app, so it goes out as the media key."""
+        svc = self.hub.apps_service
+        return svc is not None and await svc.link_app_in_front()
+
     # ------------------------------------------------------------------ keys
     async def key(self, ctx: CommandContext, a: m.KeyArgs) -> dict[str, Any]:
         inp = self.hub.backends.input
@@ -194,7 +199,7 @@ class InputService:
             return {}
         assert a.key is not None
         name = a.key.strip().lower()
-        if name == "playpause" and self.hub.backends.player.running and a.action == "tap":
+        if name == "playpause" and self.hub.backends.player.running and a.action == "tap" and not await self._link_app_in_front():
             await self.hub.backends.player.command("cycle", "pause")
             return {}
         if name == "menu":

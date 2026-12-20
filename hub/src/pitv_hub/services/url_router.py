@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..api.models import ApiError
+
+if TYPE_CHECKING:
+    from ..config import AppEntry
 
 UrlClass = Literal["media", "ytdlp", "browser"]
 
@@ -146,3 +149,24 @@ def route(
     original = extract_url(text)
     normalized, is_playlist, start = normalize(original, playlist_behavior)
     return RoutedUrl(original, normalized, classify(normalized, classifier), is_playlist, start)
+
+
+def matching_app(url: str, apps: Sequence[AppEntry], available: Callable[[str], bool]) -> AppEntry | None:
+    """The first app (in apps.yaml order) that opens this normalized link: visible, installed, and listing a matching prefix (ADR-022)."""
+    for app in apps:
+        if app.hidden or app.kind != "command" or not app.command or not app.opens(url):
+            continue
+        if available(app.command[0]):
+            return app
+    return None
+
+
+def with_start(url: str, start: float | None) -> str:
+    """Add ``t=<seconds>`` for a start position when the link has none (the YouTube TV app honours it, E13-S10 spike)."""
+    if start is None or start <= 0:
+        return url
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    if any(k in ("t", "start") for k, _ in query):
+        return url
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode([*query, ("t", str(int(start)))]), parts.fragment))

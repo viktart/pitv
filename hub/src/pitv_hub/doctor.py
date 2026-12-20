@@ -357,6 +357,23 @@ async def _push(hub: HubContext | None) -> CheckResult:
     return CheckResult("push", "ok", f"on, {svc.status()['iphones']} iPhone(s)")
 
 
+@always("apps.link_app")
+async def _link_app(hub: HubContext | None) -> CheckResult:
+    """E13-S10: "Open in YouTube" needs an apps.yaml entry with open_urls and url_args. An older apps.yaml has none (a hint, not a failure)."""
+    if hub is None or hub.apps_service is None:
+        return CheckResult("apps.link_app", "ok", "no hub to ask")
+    linked = hub.apps_service.link_apps()
+    if linked:
+        names = ", ".join(a.id for a in linked)
+        return CheckResult("apps.link_app", "ok", f"links open in: {names}")
+    if hub.backends.process.available("vacuumtube"):
+        return CheckResult(
+            "apps.link_app", "warn", "VacuumTube is installed, but no app in apps.yaml opens YouTube links",
+            "add open_urls and url_args to the youtube app in ~/.config/pitv/apps.yaml (docs/architecture.md section 3.4)",
+        )  # fmt: skip
+    return CheckResult("apps.link_app", "ok", "no app opens links (YouTube app not installed)")
+
+
 @hardware("timer.ytdlp")
 async def _timer(_hub: HubContext | None) -> CheckResult:
     rc, out = await _run(["systemctl", "--user", "is-active", "pitv-ytdlp-update.timer"])

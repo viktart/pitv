@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Contract smoke test (E09-S04): starts the fake hub on the Mac and runs the iOS client test against it.
-# Pairs with the code from `pitvctl pair`, connects, sends `play` and expects `evt playback`.
+# Pairs with the code from `pitvctl pair`, connects, sends `play` and expects `evt playback`; then (E13-S10) checks the
+# YouTube choices and `mode: app`.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 port=${PORT:-18765}
@@ -20,5 +21,5 @@ curl -fsS "http://127.0.0.1:${port}/api/v1/info" >/dev/null || { echo "fake hub 
 
 export PITV_CONTRACT_HOST="127.0.0.1:${port}"
 export PITV_PAIRING_CMD="cd '${root}/hub' && PITV_RUNTIME_DIR='${PITV_RUNTIME_DIR}' uv run pitvctl pair"
-(cd "${root}/ios/PiTVKit" && swift test --filter pairConnectPlayAndReceivePlaybackEvent)
+(cd "${root}/ios/PiTVKit" && swift test --no-parallel --filter 'pairConnectPlayAndReceivePlaybackEvent|youtubeLinksOfferTheAppFirstAndOpenInIt')
 echo "contract test: PASS"

@@ -159,9 +159,10 @@ Request:
 | Field | Type | Notes |
 |---|---|---|
 | `url` | string | May be free text; the first http(s) URL is extracted |
-| `mode` | `auto` \| `now` \| `queue` \| `browser` | Default from config `default_share_mode` |
+| `mode` | `auto` \| `now` \| `queue` \| `browser` \| `app` | Default from config `default_share_mode` (never `app`). `app` opens the link in an app from `apps.yaml` instead of mpv (ADR-022) |
+| `app` | string \| null | With `mode: "app"`: an `apps.yaml` id. null = the first installed app whose `open_urls` match |
 | `sponsorblock` | bool \| null | null = config default |
-| `start` | float \| null | Start position in seconds |
+| `start` | float \| null | Start position in seconds. With `mode: "app"` it is added to the link as `t=` when the link has none |
 | `source` | string | Free label for logs/toasts (e.g. "share-android", "shortcut") |
 
 Response `202`:
@@ -170,7 +171,28 @@ Response `202`:
 {"result": "starting", "item_id": "q_77…", "normalized_url": "https://www.youtube.com/watch?v=abc"}
 ```
 
-`result` is one of `starting`, `queued` or `opened_in_browser`.
+`result` is one of `starting`, `queued`, `opened_in_browser` or `opened_in_app`. With `opened_in_app` the response has `"app": "<id>"` and no `item_id`, and `normalized_url` is the link as it was handed to the app (with `t=` and, for playlists, `list=`).
+
+`mode: "app"` rules:
+
+- A link that no installed, visible app opens (`open_urls` is a list of URL prefixes in `apps.yaml`) behaves like `auto`, and `result` says what happened (`starting` or `opened_in_browser`). A remembered "always open in the YouTube app" therefore still works for other links.
+- `422 invalid_args` when `app` is given but is not an app that opens links, is hidden, does not open this link or is not installed.
+- Opening a link in the app pauses mpv (like Home does) and the app plays on its own: the hub has no title, position or seek for it. mpv and the app never play at once: Play now, the phone's Play for the paused mpv, and Home all pause the app.
+- A client that does not know `app` or `opened_in_app` must not send or expect them: ask `GET /api/v1/play/options` first.
+
+### `GET /api/v1/play/options?url=<text>`
+
+The choices to offer for a link, in the order to show them (ADR-022). Starts nothing, uses no network and no yt-dlp. Same auth as `/play`. `url` may be free text; a text with no http(s) URL gives `422 unsupported_url`, a missing `url` `422 invalid_args`.
+
+```json
+{"normalized_url": "https://www.youtube.com/watch?v=abc", "kind": "ytdlp",
+ "options": [{"mode": "app", "app": "youtube", "title": "YouTube"}, {"mode": "now"}, {"mode": "queue"}, {"mode": "browser"}]}
+```
+
+- `kind` is `media`, `ytdlp` or `browser` (what the router made of the link).
+- For a link that an installed app opens, the first option is `{"mode": "app", "app": <id>, "title": <app title>}`. Otherwise `options` is exactly `now`, `queue`, `browser`.
+- Clients show the options in the order given, label `app` as "Open in <title>" and skip a `mode` they do not know.
+- Clients must not wait for this call: after 700 ms, on an error or on `404` (an older hub) they show `now`, `queue` and `browser`. A remembered one-tap mode is sent at once without asking.
 
 ### Apps, actions, devices, system
 

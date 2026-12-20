@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import signal
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -291,7 +292,32 @@ def build_context(
     cm.on_reload = ctx._on_reload
     devices.on_revoked = ctx._on_device_revoked
     register_core_commands(ctx)
+    if fake and os.environ.get("PITV_FAKE_APP_WINDOWS"):
+        _wire_fake_app_windows(ctx)
     return ctx
+
+
+def _wire_fake_app_windows(ctx: HubContext) -> None:
+    """The fake hub (opt-in, ``PITV_FAKE_APP_WINDOWS=1``): starting an app opens its window, so the foreground follows it, and an app
+    that opens links gets a playing media session, like VacuumTube on the Pi. Client tests use it (E13-S10)."""
+    from .backends.fake import FakeMedia, FakeProcess, FakeWindows
+
+    process, windows, media = ctx.backends.process, ctx.backends.windows, ctx.backends.media
+    if not (isinstance(process, FakeProcess) and isinstance(windows, FakeWindows) and isinstance(media, FakeMedia)):
+        return
+
+    def opened(argv: Sequence[str], name: str) -> None:
+        entry = next((a for a in ctx.config.bundle.apps if a.kind == "command" and a.command and a.command[0] == argv[0]), None)
+        if entry is None or not entry.app_id:
+            return
+        windows.close_window(entry.app_id)  # a second launch of a single-instance app raises its one window again
+        windows.open(entry.app_id, entry.title)
+        if entry.url_args:
+            program = os.path.basename(argv[0])
+            media.found = {k: v for k, v in media.found.items() if v.process != program}
+            media.add(program, "Playing")
+
+    process.on_spawn = opened
 
 
 def register_core_commands(ctx: HubContext) -> None:

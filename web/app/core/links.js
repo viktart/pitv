@@ -2,7 +2,8 @@
 // Links to send to the TV: finding the link in whatever was pasted or shared, building the play request, the words for
 // the result, and the bookmarklet that sends the current page from another tab.
 
-/** @typedef {'auto' | 'now' | 'queue' | 'browser'} PlayMode */
+/** @typedef {'auto' | 'now' | 'queue' | 'browser' | 'app'} PlayMode */
+/** @typedef {{ mode: PlayMode, app: string | null, label: string }} ShareChoice */
 
 /** Characters that end a sentence rather than a link. */
 const TRAILING = '.,;:!?>]}\'"';
@@ -49,19 +50,26 @@ export function linkFromParams(params) {
 }
 
 /**
- * The request body for `POST /api/v1/play`.
+ * The request body for `POST /api/v1/play`. `app` (an apps.yaml id) goes with mode `app` only.
  * @param {string} url
  * @param {PlayMode} mode
  * @param {{ sponsorblock: 'default' | 'on' | 'off' }} prefs
+ * @param {string | null} [app]
  */
-export function playRequest(url, mode, prefs) {
+export function playRequest(url, mode, prefs, app = null) {
   const sponsorblock = prefs.sponsorblock === 'on' ? true : prefs.sponsorblock === 'off' ? false : null;
-  return { url, mode, sponsorblock, source: 'web' };
+  return app === null ? { url, mode, sponsorblock, source: 'web' } : { url, mode, sponsorblock, source: 'web', app };
 }
 
-/** What the hub did, in a sentence. @param {{ result: string } | null | undefined} response */
-export function describeSent(response) {
+/**
+ * What the hub did, in a sentence.
+ * @param {{ result: string } | null | undefined} response
+ * @param {string | null} [appTitle] the title of the app that opened the link, when the choice said it
+ */
+export function describeSent(response, appTitle = null) {
   switch (response?.result) {
+    case 'opened_in_app':
+      return `Opened in ${appTitle ?? 'the app'} on the TV.`;
     case 'starting':
       return 'Playing on the TV.';
     case 'queued':
@@ -89,14 +97,35 @@ export function describeSendError(error) {
   }
 }
 
-/** The buttons of "Send a link", the remembered default first and highlighted. */
+/** The buttons of "Send a link" before the hub has answered, when it does not, or when it is an older hub (E13-S10). */
 export const SEND_CHOICES = Object.freeze(
-  /** @type {ReadonlyArray<{ mode: PlayMode, label: string }>} */ ([
-    { mode: 'now', label: 'Play now' },
-    { mode: 'queue', label: 'Add to queue' },
-    { mode: 'browser', label: 'Open in browser' },
+  /** @type {ReadonlyArray<ShareChoice>} */ ([
+    { mode: 'now', app: null, label: 'Play now' },
+    { mode: 'queue', app: null, label: 'Add to queue' },
+    { mode: 'browser', app: null, label: 'Open in browser' },
   ]),
 );
+
+/**
+ * Which buttons "Send a link" shows, in which order: the hub's list (the same on iOS, Android and the web, ADR-022), or the classic
+ * three when there is no answer. A mode this client does not know, `auto`, and an `app` choice without an app id are skipped.
+ * @param {import('./protocol.js').PlayOptions | null | undefined} options
+ * @returns {ShareChoice[]}
+ */
+export function shareChoices(options) {
+  if (!options) return [...SEND_CHOICES];
+  /** @type {ShareChoice[]} */
+  const out = [];
+  for (const o of options.options) {
+    if (o.mode === 'app') {
+      if (o.app) out.push({ mode: 'app', app: o.app, label: `Open in ${o.title ?? o.app}` });
+    } else {
+      const known = SEND_CHOICES.find((c) => c.mode === o.mode);
+      if (known) out.push(known);
+    }
+  }
+  return out.length > 0 ? out : [...SEND_CHOICES];
+}
 
 /**
  * A bookmarklet that sends the page you are on to this hub. Meant to be saved as a bookmark, not clicked here.

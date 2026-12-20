@@ -31,6 +31,21 @@
     "play_response.json": {
       "kind": "http.play.response"
     },
+    "play_request_app.json": {
+      "kind": "http.play.request"
+    },
+    "play_response_opened_in_app.json": {
+      "kind": "http.play.response"
+    },
+    "play_options_youtube.json": {
+      "kind": "http.play_options"
+    },
+    "play_options_other.json": {
+      "kind": "http.play_options"
+    },
+    "play_options_unknown_mode.json": {
+      "kind": "http.play_options"
+    },
     "apps_response.json": {
       "kind": "http.apps.response"
     },
@@ -114,6 +129,9 @@
       "kind": "ws.client.cmd"
     },
     "cmd_play.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_play_app.json": {
       "kind": "ws.client.cmd"
     },
     "cmd_playback_seek.json": {

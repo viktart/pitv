@@ -79,11 +79,18 @@ STEPS = [
     GuidedStep("share-youtube", "both", "Share sheet from the YouTube app",
                "Open the YouTube app, pick any video, Share → Pi TV (iOS: 'Send to Pi TV'; Android: Pi TV, then Play now).",
                playing(), stop_playback),
+    GuidedStep("share-youtube-app", "both", "'Open in YouTube' comes first and opens the YouTube app (E13-S10)",
+               "Open the YouTube app on the phone, pick any video, Share → Pi TV. Check that 'Open in YouTube' is the FIRST button, "
+               "then tap it. The video should open in the YouTube app on the TV, and the YouTube app on the phone stays in front.",
+               hub_until("foreground.app", lambda v: v == "youtube", 90), stop_playback),
     GuidedStep("share-browser", "both", "Share sheet from the browser",
                "In Safari (iOS) or Chrome (Android) open a YouTube video page, Share → Pi TV → play.", playing(), stop_playback),
     GuidedStep("share-queue", "both", "Add to queue while playing",
                "While the test video plays, share another video and choose 'Add to queue'.",
                hub_until("playback.queue", lambda v: isinstance(v, list) and len(v) >= 1, 90), ensure_playing),
+    GuidedStep("share-order-other", "both", "A link that is not YouTube keeps the three buttons (E13-S10)",
+               "Share any non-YouTube video link (e.g. a vimeo.com page) and look at the buttons, then Cancel / close the sheet: "
+               "'Open in YouTube' must NOT be there, and the order is Play now, Add to queue, Open in browser.", None, None),
     GuidedStep("share-page", "both", "A non-video page opens in the browser on the TV",
                "Share an ordinary web page (e.g. a news article) to Pi TV with the default mode.",
                hub_until("foreground.app", lambda v: v == "browser", 90), stop_playback),

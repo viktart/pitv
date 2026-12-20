@@ -150,9 +150,13 @@ def status(as_json: JsonOpt = False) -> None:
 
 
 @app.command()
-def play(url: str, mode: Annotated[str | None, typer.Option(help="auto | now | queue | browser")] = None) -> None:
+def play(
+    url: str,
+    mode: Annotated[str | None, typer.Option(help="auto | now | queue | browser | app (open in the YouTube app)")] = None,
+    app: Annotated[str | None, typer.Option(help="with --mode app: the apps.yaml id (default: the first app that opens the link)")] = None,
+) -> None:
     """Play a URL on the TV."""
-    _run(lambda: _print(_cmd("play", url=url, mode=mode, source="pitvctl")))
+    _run(lambda: _print(_cmd("play", url=url, mode=mode, app=app, source="pitvctl")))
 
 
 @app.command()

@@ -16,6 +16,7 @@ import {
   parseInfo,
   parsePairConfirm,
   parsePairStart,
+  parsePlayOptions,
   parsePlayResult,
   parseServerMessage,
   parseSystemStatus,
@@ -65,7 +66,17 @@ Deno.test('every fixture decodes through the web client parsers or is a native-o
       }
       case 'http.play.response': {
         const v = parsePlayResult(raw);
-        assertEquals([v.result, v.item_id], [raw.result, raw.item_id], file);
+        assertEquals([v.result, v.item_id, v.app], [raw.result, raw.item_id ?? null, raw.app ?? null], file);
+        break;
+      }
+      case 'http.play_options': {
+        const v = parsePlayOptions(raw);
+        assertEquals([v.normalized_url, v.kind], [raw.normalized_url, raw.kind], file);
+        assertEquals(
+          v.options.map((o) => [o.mode, o.app, o.title]),
+          raw.options.map((o) => [o.mode, o.app ?? null, o.title ?? null]),
+          file,
+        );
         break;
       }
       case 'http.apps.response': {
@@ -119,6 +130,7 @@ Deno.test('every fixture decodes through the web client parsers or is a native-o
               sponsorblock: raw.sponsorblock,
               start: raw.start,
               source: raw.source,
+              app: raw.app,
             }),
           ),
           stripNull(raw),

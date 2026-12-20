@@ -47,7 +47,9 @@ struct SettingsView: View {
                 }
                 Section("When you share a link") {
                     Picker("Default", selection: Binding(get: { model.defaultShareMode }, set: { model.defaultShareMode = $0 })) {
-                        ForEach([PlayMode.auto, .now, .queue, .browser], id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                        ForEach([PlayMode.auto, .now, .queue, .browser, .app], id: \.self) { mode in
+                            Text(mode == .app ? "YouTube app (YouTube links)" : mode.rawValue.capitalized).tag(mode)
+                        }
                     }
                 }
                 Section {

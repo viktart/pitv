@@ -13,18 +13,21 @@ import json
 import logging
 import os
 import secrets
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import httpx
 
 from ..api import models as m
 from ..api.commands import CommandContext
-from ..backends.base import PlayerEnded, PlayerEvent, PlayerLog, PlayerOptions, PropertyChanged
+from ..backends.base import PlayerEnded, PlayerEvent, PlayerLog, PlayerOptions, PropertyChanged, ToastLevel
 from ..formats import build_ytdl_format
 from . import url_router
+from .input import resolve_key
 from .scrub import Scrubber
 
 if TYPE_CHECKING:
@@ -103,8 +106,13 @@ class PlaybackService:
         self._resume_from: float | None = None
         self._home_paused = False  # Home paused the video: it waits behind the launcher
         self._home_timer: asyncio.Task[None] | None = None
+        self.app_open_timeout_s = 20.0  # E13-S10: no window of the app after this long = "did not open"
+        self.app_poll_s = 0.5
+        self.app_quick_exit_s = 5.0  # an app process that fails this soon after starting did not open either
+        self._app_started: dict[str, float] = {}
         self.scrubber = Scrubber(hub, self)
         hub.backends.player.subscribe(self._on_player_event)
+        hub.backends.process.subscribe(self._on_process_exit)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -166,6 +174,13 @@ class PlaybackService:
         cfg = self.cfg
         routed = url_router.route(req.url, self._classifier, cfg.playlist_behavior)
         mode = req.mode or cfg.default_share_mode
+        if mode == "app":
+            # The app handles playlists itself, so the link keeps its list (ADR-022). No app opens it: play it as "auto" would.
+            app_url = url_router.route(req.url, self._classifier, "whole_playlist").normalized
+            entry = self._app_for(req, app_url)
+            if entry is not None:
+                return await self._open_in_app(ctx, req, entry, app_url)
+            mode = "auto"
         if mode in ("now", "queue") and not routed.playable:
             raise m.ApiError("unsupported_url", "This link cannot be played; use mode auto or browser")
         if mode == "browser" or (mode == "auto" and not routed.playable):
@@ -179,6 +194,8 @@ class PlaybackService:
         who = ctx.principal.name
         await self._wake_tv()
         running = self.hub.backends.player.running
+        if self.hub.apps_service is not None:
+            await self.hub.apps_service.pause_link_apps()  # one player at a time (ADR-022)
         if mode == "queue" and running and self._s.items:
             self._s.items.append(item)
             await self.hub.backends.player.enqueue(item.url)
@@ -204,6 +221,80 @@ class PlaybackService:
         await self._toast(f"Received from {who}")
         return m.PlayResponse(result="starting", item_id=item.id, normalized_url=item.url).model_dump(mode="json")
 
+    # ------------------------------------------------------------ apps (E13-S10, ADR-022)
+    def _link_apps(self) -> list[Any]:
+        return self.hub.apps_service.link_apps() if self.hub.apps_service is not None else []
+
+    def _app_for(self, req: m.PlayRequest, url: str) -> Any | None:
+        """The app that opens ``url``: the one named in the request (checked), else the first match in apps.yaml; None = none does."""
+        process = self.hub.backends.process
+        if req.app is None:
+            return url_router.matching_app(url, self._link_apps(), process.available)
+        entry = next((a for a in self.hub.config.bundle.apps if a.id == req.app), None)
+        if entry is None or entry.hidden or not entry.url_args:
+            raise m.ApiError("invalid_args", f"'{req.app}' is not an app that opens links")
+        if not entry.opens(url):
+            raise m.ApiError("invalid_args", f"'{req.app}' does not open this link")
+        if not (entry.command and process.available(entry.command[0])):
+            raise m.ApiError("invalid_args", f"'{req.app}' is not installed")
+        return entry
+
+    async def play_options(self, text: str) -> m.PlayOptions:
+        """The choices a phone offers for a link, in the order to show them (ADR-022): an app that opens it comes first."""
+        routed = url_router.route(text, self._classifier, "whole_playlist")
+        options: list[m.PlayOption] = []
+        entry = self._app_for(m.PlayRequest(url=text), routed.normalized)
+        if entry is not None:
+            options.append(m.PlayOption(mode="app", app=entry.id, title=entry.title))
+        options += [m.PlayOption(mode="now"), m.PlayOption(mode="queue"), m.PlayOption(mode="browser")]
+        return m.PlayOptions(normalized_url=routed.normalized, kind=routed.kind, options=options)
+
+    async def _open_in_app(self, ctx: CommandContext, req: m.PlayRequest, entry: Any, url: str) -> dict[str, Any]:
+        apps = self.hub.apps_service
+        assert apps is not None
+        url = url_router.with_start(url, req.start)
+        await self._wake_tv()
+        if self.hub.backends.player.running:
+            # Like Home with home_behavior "pause": the place is kept, and the phone's Play brings mpv back (and silences the app).
+            await self.hub.backends.player.command("set_property", "pause", True)
+            self._home_paused = True
+            self._arm_home_timer()
+        argv, name = apps.open_link_argv(entry, url)
+        await self._show_loading(f"Opening in {entry.title}…")
+        self._app_started[name] = time.monotonic()
+        await self.hub.backends.process.spawn(argv, None, name)
+        self._spawn(self._watch_app_open(entry))
+        log.info("play_app", extra={"app": entry.id, "host": urlsplit(url).netloc, "by": ctx.principal.name})
+        return m.PlayResponse(result="opened_in_app", normalized_url=url, app=entry.id).model_dump(mode="json")
+
+    async def _watch_app_open(self, entry: Any) -> None:
+        """FR-PLAY-11 for apps: the loading text goes away when the app's window is in front; if none appears, say so."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.app_open_timeout_s
+        while loop.time() < deadline:
+            try:
+                if await self.hub.backends.windows.focused_app_id() == entry.app_id:
+                    await self._hide_loading()
+                    return
+            except Exception as exc:
+                log.debug("foreground check failed: %s", exc)
+            await asyncio.sleep(self.app_poll_s)
+        await self._app_failed(entry, "did not open")
+
+    def _on_process_exit(self, ev: Any) -> None:
+        started = self._app_started.pop(ev.name, None)
+        if started is None or ev.code in (0, None) or time.monotonic() - started > self.app_quick_exit_s:
+            return
+        entry = next((a for a in self._link_apps() if ev.name == f"app:{a.id}" or ev.name.startswith(f"app:{a.id}:link:")), None)
+        if entry is not None:
+            self._spawn(self._app_failed(entry, "failed to start"))
+
+    async def _app_failed(self, entry: Any, what: str) -> None:
+        log.warning("app handoff failed", extra={"app": entry.id, "what": what})
+        await self._hide_loading()
+        await self._toast(f"{entry.title} {what}", "error")
+        self.hub.bus.publish("toast", m.Toast(level="error", message=f"{entry.title} {what}"))
+
     async def _show_loading(self, text: str) -> None:
         """The overlay has no timeout for this text, so it is taken down again when the first frame arrives."""
         self._loading_shown = True
@@ -220,10 +311,10 @@ class PlaybackService:
             except Exception:
                 log.debug("overlay unavailable to clear")
 
-    async def _toast(self, text: str) -> None:
+    async def _toast(self, text: str, level: ToastLevel = "info") -> None:
         self._loading_shown = False  # a toast replaces the text and hides itself
         try:
-            await self.hub.backends.overlay.toast(text)
+            await self.hub.backends.overlay.toast(text, level)
         except Exception:
             log.debug("overlay unavailable for toast")
 
@@ -440,6 +531,10 @@ class PlaybackService:
             if p.running:
                 await p.stop()
             return {}
+        if a.op == "toggle" and self.hub.apps_service is not None and await self.hub.apps_service.link_app_in_front():
+            # The YouTube app is in front (an mpv video, if there is one, waits paused behind it): the toggle controls what is on screen.
+            await self.hub.backends.input.key(resolve_key("playpause"), "tap")
+            return {}
         self._require_running()
         if a.op == "scrub":
             await self.scrubber.handle(_ctx.session, a.scrub())
@@ -584,6 +679,8 @@ class PlaybackService:
     async def _bring_back(self) -> None:
         """Playback continues after Home paused it: unpause if needed, and put the player window in front again."""
         self._disarm_home_timer()
+        if self.hub.apps_service is not None:
+            await self.hub.apps_service.pause_link_apps()  # one player at a time (ADR-022)
         await self.hub.backends.player.command("set_property", "pause", False)
         try:
             await self.hub.backends.windows.focus("mpv")

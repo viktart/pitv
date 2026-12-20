@@ -43,6 +43,7 @@ class FixtureTest {
                 "http.pair_confirm.response" -> roundTrip(PairConfirmResponse.serializer())
                 "http.play.request" -> roundTrip(PlayRequest.serializer())
                 "http.play.response" -> roundTrip(PlayResponse.serializer())
+                "http.play_options" -> roundTrip(PlayOptions.serializer())
                 "http.apps.response" -> roundTrip(AppsResponse.serializer())
                 "http.actions.response" -> roundTrip(ActionsResponse.serializer())
                 "http.devices.response" -> roundTrip(DevicesResponse.serializer())

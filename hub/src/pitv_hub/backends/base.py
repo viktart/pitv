@@ -177,6 +177,10 @@ class ProcessBackend(Protocol):
     def subscribe(self, listener: Callable[[ProcessExited], None]) -> None: ...
     async def spawn(self, argv: Sequence[str], env: Mapping[str, str] | None, name: str) -> int | None: ...
     def is_running(self, name: str) -> bool: ...
+    def available(self, executable: str) -> bool:
+        """The program exists on this machine (``shutil.which``); the fake says yes unless told otherwise."""
+        ...
+
     async def terminate(self, name: str, timeout: float = 3.0) -> None: ...
     async def run(
         self,
@@ -194,6 +198,27 @@ class ProcessBackend(Protocol):
 
     async def run_shell(self, command: str, *, timeout: float, max_output: int = 4096) -> RunResult:
         """Only for a user's own ``shell:`` action in actions.yaml (NFR-SEC-01)."""
+        ...
+
+
+# ------------------------------------------------------------ media session
+
+
+@dataclass(frozen=True)
+class MediaPlayer:
+    """An application that publishes a media session on the desktop bus (MPRIS), e.g. the YouTube TV app."""
+
+    bus_name: str
+    process: str  # the program's name (comm), e.g. "vacuumtube"
+    status: Literal["Playing", "Paused", "Stopped"]
+
+
+class MediaSessionBackend(Protocol):
+    """MPRIS over the session bus (E13-S10, ADR-022): lets the hub silence an app that plays on its own."""
+
+    async def players(self) -> list[MediaPlayer]: ...
+    async def pause(self, bus_name: str) -> None:
+        """Idempotent: pausing a paused player changes nothing (unlike the media key, which toggles)."""
         ...
 
 
@@ -313,5 +338,6 @@ class Backends:
     system: SystemBackend
     display: DisplayBackend
     bluetooth: BluetoothBackend
+    media: MediaSessionBackend
     fake: bool = False
     extras: dict[str, Any] = field(default_factory=dict)

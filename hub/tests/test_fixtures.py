@@ -26,6 +26,7 @@ KIND_MODELS: dict[str, type[BaseModel]] = {
     "http.pair_confirm.response": m.PairConfirmResponse,
     "http.play.request": m.PlayRequest,
     "http.play.response": m.PlayResponse,
+    "http.play_options": m.PlayOptions,
     "http.apps.response": m.AppsResponse,
     "http.actions.response": m.ActionsResponse,
     "http.devices.response": m.DevicesResponse,

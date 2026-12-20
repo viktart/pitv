@@ -122,6 +122,22 @@ final class RealPiE2ETests: RealPiE2EBase {
         expectHub("foreground.app", ["equals": "mpv"], "mpv is in front on the TV")
     }
 
+    /// E13-S10: a YouTube link sent with mode `app` (what "Open in YouTube" sends) opens the YouTube app on the TV; Home silences it.
+    /// The share sheet's button order is checked by hand (testing.md 5.3): XCUITest cannot drive a share extension.
+    func test06b_YouTubeLinkOpensInTheYouTubeApp() {
+        _ = launchConnected()
+        witness.hubCmd("playback", ["op": "stop"])
+        let t0 = Date()
+        witness.hubCmd("play", ["url": witness.videoURL, "mode": "app", "source": "e2e"])
+        expectHub("foreground.app", ["equals": "youtube"], timeout: 40, "the YouTube app is in front on the TV")
+        XCTAssertTrue(poll(40) { witness.piMedia("vacuumtube") == "Playing" }, "the app plays")
+        witness.step("youtube-app", "info", String(format: "in front after %.1f s", Date().timeIntervalSince(t0)), screenshot: true)
+        witness.hubCmd("nav", ["to": "home"])
+        expectHub("foreground.app", ["equals": "launcher"], timeout: 10, "Home brings the launcher back")
+        XCTAssertTrue(poll(5) { witness.piMedia("vacuumtube") == "Paused" }, "Home silenced the app")
+        witness.hubCmd("close_app", ["app": "youtube"])
+    }
+
     func test07_NowPlayingControlsRealMpv() throws {
         ensurePlaying()
         let app = launchConnected()

@@ -158,6 +158,7 @@ def main(argv: list[str] | None = None) -> None:
     backends = build_backends(args.fake)
     if args.fake:
         backends.overlay = ConsoleOverlay()  # the terminal is the "TV": pairing codes print here
+        os.environ.setdefault("PITV_FAKE_APP_WINDOWS", "1")  # a launched app gets a window, so the phone sees the foreground change
     try:
         hub = build_context(config_dir=args.config_dir, fake=args.fake, backends=backends)
     except ConfigError as exc:

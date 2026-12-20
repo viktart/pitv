@@ -12,9 +12,9 @@ import logging
 import secrets
 import time
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -186,6 +186,12 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
     @app.post("/api/v1/play", status_code=202)
     async def play(body: m.PlayRequest, request: Request, p: Principal = Auth) -> dict[str, Any]:
         return await hub.commands.dispatch("play", body.model_dump(), cmd_ctx(request, p))
+
+    @app.get("/api/v1/play/options")
+    async def get_play_options(url: Annotated[str, Query(min_length=1, max_length=8192)], _p: Principal = Auth) -> dict[str, Any]:
+        """The choices to offer for a link, in the order to show them (E13-S10, ADR-022). Starts nothing, needs no network."""
+        assert hub.playback is not None
+        return (await hub.playback.play_options(url)).model_dump(mode="json")
 
     @app.get("/api/v1/bluetooth")
     async def get_bluetooth(request: Request, p: Principal = Auth) -> dict[str, Any]:

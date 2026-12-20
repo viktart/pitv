@@ -15,6 +15,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.IOException
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -166,6 +167,9 @@ class HubHttp(
     suspend fun pairConfirm(r: PairConfirmRequest) = post("api/v1/pair/confirm", PairConfirmRequest.serializer(), r, PairConfirmResponse.serializer())
 
     suspend fun play(r: PlayRequest) = post("api/v1/play", PlayRequest.serializer(), r, PlayResponse.serializer())
+
+    /** The choices to offer for a link, in the order to show them (E13-S10). Callers fall back to [ShareChoices.classic] on any failure. */
+    suspend fun playOptions(text: String) = get("api/v1/play/options?url=" + URLEncoder.encode(text, "UTF-8"), PlayOptions.serializer())
 
     suspend fun apps() = get("api/v1/apps", AppsResponse.serializer()).apps
 

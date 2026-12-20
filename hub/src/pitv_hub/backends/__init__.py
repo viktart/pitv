@@ -19,6 +19,7 @@ def build_backends(fake: bool) -> Backends:
             FakeCec,
             FakeDisplay,
             FakeInput,
+            FakeMedia,
             FakeMirror,
             FakeOverlay,
             FakePlayer,
@@ -43,6 +44,7 @@ def build_backends(fake: bool) -> Backends:
             system=FakeSystem(),
             display=display,
             bluetooth=_fake_bluetooth(FakeBluetooth),
+            media=FakeMedia(),
             fake=True,
         )
     return _build_real()
@@ -90,6 +92,7 @@ def _build_real() -> Backends:
     from .cec import CecCtlBackend
     from .display import SysfsDisplay
     from .mirror import SystemdAdbMirror
+    from .mpris import BusctlMediaBackend
     from .overlay import OverlaySocketBackend
     from .system import SystemctlSystem
     from .wlrctl import WlrctlBackend
@@ -111,5 +114,6 @@ def _build_real() -> Backends:
         system=SystemctlSystem(process),
         display=SysfsDisplay(),
         bluetooth=BluezCtlBackend(process),
+        media=BusctlMediaBackend(process),
         fake=False,
     )

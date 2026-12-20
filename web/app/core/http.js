@@ -12,6 +12,7 @@ import {
   parseInfo,
   parsePairConfirm,
   parsePairStart,
+  parsePlayOptions,
   parsePlayResult,
   parseSystemStatus,
   playBody,
@@ -116,6 +117,14 @@ export class HubHttp {
   /** @param {Parameters<typeof playBody>[0]} p */
   async play(p) {
     return parsePlayResult(await this.#call('POST', '/api/v1/play', playBody(p)));
+  }
+
+  /**
+   * The choices to offer for a link, in the order to show them (E13-S10). Callers fall back to the classic three on any failure.
+   * @param {string} text
+   */
+  async playOptions(text) {
+    return parsePlayOptions(await this.#call('GET', `/api/v1/play/options?url=${encodeURIComponent(text)}`));
   }
 
   async apps() {

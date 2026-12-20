@@ -306,7 +306,7 @@ private fun MainSettings(
                 Text(shareLabel(shareMode), color = Pt.accentText)
             }
             DropdownMenu(shareOpen, { shareOpen = false }) {
-                listOf<String?>(null, "now", "queue", "browser").forEach { mode ->
+                listOf<String?>(null, "now", "queue", "browser", "app").forEach { mode ->
                     DropdownMenuItem(text = { Text(shareLabel(mode)) }, onClick = { shareOpen = false; vm.setShareMode(mode) })
                 }
             }
@@ -351,6 +351,7 @@ private fun shareLabel(mode: String?) =
         "now" -> "Play now"
         "queue" -> "Add to queue"
         "browser" -> "Open in browser"
+        "app" -> "YouTube app (YouTube links)"
         else -> "Ask every time"
     }
 

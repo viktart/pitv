@@ -18,6 +18,37 @@ private func pairingCode(from command: String) throws -> String {
     return String(text[r].suffix(6))
 }
 
+/// A new paired device on the fake hub: pairs with the code the hub prints, returns an authorized HTTP client.
+private func pairedHTTP(_ host: String, name: String) async throws -> HubHTTP {
+    let http = HubHTTP(base: URL(string: "http://\(host)")!)
+    let start = try await http.pairStart(PairStartRequest(deviceName: name, platform: "ios"))
+    let code = try pairingCode(from: try #require(ProcessInfo.processInfo.environment["PITV_PAIRING_CMD"]))
+    let paired = try await http.pairConfirm(PairConfirmRequest(pairingId: start.pairingId, code: code))
+    return HubHTTP(base: URL(string: "http://\(host)")!, token: try paired.requireToken())
+}
+
+/// E13-S10: the hub offers "Open in YouTube" first for a YouTube link, and mode `app` opens it (the fake hub opens the app's window).
+@Test(.enabled(if: host != nil)) func youtubeLinksOfferTheAppFirstAndOpenInIt() async throws {
+    let host = try #require(host)
+    let http = try await pairedHTTP(host, name: "Contract test (app)")
+
+    let youtube = try await http.playOptions(for: "Look: https://youtu.be/dQw4w9WgXcQ?si=x&t=30")
+    #expect(youtube.normalizedUrl == "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30")
+    #expect(ShareChoices.make(youtube).map(\.label) == ["Open in YouTube", "Play now", "Add to queue", "Open in browser"])
+    let other = try await http.playOptions(for: "https://example.com/video.mp4")
+    #expect(ShareChoices.make(other) == ShareChoices.classic)
+
+    let opened = try await http.play(PlayRequest(url: "https://youtu.be/dQw4w9WgXcQ", mode: .app, source: "contract"))
+    #expect(opened.result == "opened_in_app" && opened.app == "youtube")
+    var foreground = ""
+    for _ in 0..<40 {
+        foreground = try await http.state().foreground.app
+        if foreground == "youtube" { break }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(foreground == "youtube")
+}
+
 @Test(.enabled(if: host != nil)) func pairConnectPlayAndReceivePlaybackEvent() async throws {
     let host = try #require(host)
     let http = HubHTTP(base: URL(string: "http://\(host)")!)

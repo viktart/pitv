@@ -6,7 +6,7 @@
 """Phone simulator for the Pi TV hub (E03-S06).
 
   wsclient.py [--host 127.0.0.1:8765] pair [--name NAME]   # code typed in the terminal; token saved to tmp/wsclient.json
-  wsclient.py key down | play <url> | volume step 5 | nav home | cmd <name> '<json args>'
+  wsclient.py key down | play <url> [auto|now|queue|browser|app] | volume step 5 | nav home | cmd <name> '<json args>'
   wsclient.py watch                                        # print events
   wsclient.py pointer-test --hz 120 --seconds 10           # synthetic pointer stream
 """

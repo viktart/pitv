@@ -75,6 +75,7 @@ private func roundTrip<T: Codable>(_ type: T.Type, _ data: Data, lenient: Bool, 
         case "http.pair_confirm.response": try roundTrip(PairConfirmResponse.self, data, lenient: lenient, file: file)
         case "http.play.request": try roundTrip(PlayRequest.self, data, lenient: lenient, file: file)
         case "http.play.response": try roundTrip(PlayResponse.self, data, lenient: lenient, file: file)
+        case "http.play_options": try roundTrip(PlayOptions.self, data, lenient: lenient, file: file)
         case "http.apps.response": try roundTrip(AppsResponse.self, data, lenient: lenient, file: file)
         case "http.actions.response": try roundTrip(ActionsResponse.self, data, lenient: lenient, file: file)
         case "http.devices.response": try roundTrip(DevicesResponse.self, data, lenient: lenient, file: file)

@@ -37,6 +37,7 @@ ADB = os.environ.get("ADB") or str(Path.home() / "Library/Android/sdk/platform-t
 DEFAULT_URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"  # Big Buck Bunny, Blender Foundation
 DEFAULT_QUEUE_URL = "https://www.youtube.com/watch?v=eRsGyueVLvQ"  # Sintel, Blender Foundation
 PROC_ALLOW = {"uxplay", "brave", "brave-browser", "lxterminal", "vacuumtube", "mpv", "scrcpy"}
+MEDIA_ALLOW = {"vacuumtube"}  # programs whose MPRIS session (Playing / Paused) a test may read (E13-S10)
 PCTL = "PATH=$HOME/pitv/hub/.venv/bin:$PATH pitvctl"
 
 
@@ -89,6 +90,16 @@ class Pi:
         # shell running it.
         pattern = shlex.quote(f"[{name[0]}]{name[1:]}")
         return self.sh(f"(pgrep -x {pattern} || pgrep -f {pattern}) >/dev/null && echo yes", check=False).strip() == "yes"
+
+    def media_status(self, name: str) -> str:
+        """The MPRIS PlaybackStatus of a program's media session on the Pi ("Playing", "Paused", "Stopped"), or "none" when it has none."""
+        prog = shlex.quote(name)
+        out = self.sh(
+            "for n in $(busctl --user --no-legend list | awk -v p=" + prog + " '$1 ~ /^org.mpris.MediaPlayer2./ && $3 == p {print $1}'); do "
+            "busctl --user get-property $n /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player PlaybackStatus; done",
+            check=False,
+        )
+        return next((w.strip('"') for line in out.splitlines() for w in line.split()[1:2]), "none")
 
     def screenshot(self, out: Path) -> Path | None:
         cmd = (
@@ -479,6 +490,12 @@ class Witness(BaseHTTPRequestHandler):
             while time.monotonic() < deadline and want is not None and r.page_value != want:
                 time.sleep(0.1)
             self._send(200 if want is None or r.page_value == want else 408, {"value": r.page_value, "expected": want})
+        elif path == "/v1/pi/media":
+            name = q.get("name", "")
+            if name not in MEDIA_ALLOW:
+                self._send(400, {"error": "not allowed"})
+            else:
+                self._send(200, {"status": r.pi.media_status(name)})
         elif path == "/v1/pi/proc":
             name = q.get("name", "")
             if name not in PROC_ALLOW:

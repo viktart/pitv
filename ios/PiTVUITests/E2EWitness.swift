@@ -96,6 +96,9 @@ struct E2EWitness {
         return Volume(percent: b["percent"] as? Int, muted: b["muted"] as? Bool ?? false)
     }
 
+    /// The MPRIS PlaybackStatus of a program's media session on the Pi: "Playing", "Paused", "Stopped" or "none".
+    func piMedia(_ name: String) -> String { (call("GET", "/v1/pi/media", query: ["name": name]).body?["status"] as? String) ?? "none" }
+
     func piProc(_ name: String) -> Bool { (call("GET", "/v1/pi/proc", query: ["name": name]).body?["running"] as? Bool) ?? false }
 
     func pairingCode() -> String? { call("GET", "/v1/pi/pairing-code", query: ["timeout": "15"], timeout: 30).body?["code"] as? String }

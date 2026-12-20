@@ -13,6 +13,7 @@ const SHARE_LABELS = /** @type {Record<string, string>} */ ({
   now: 'Play now',
   queue: 'Add to queue',
   browser: 'Open in browser',
+  app: 'YouTube app (YouTube links)',
 });
 const SPONSORBLOCK_LABELS = /** @type {Record<string, string>} */ ({
   default: "The TV's setting",
