@@ -96,11 +96,12 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-PLAY-10 | Sponsored segments SHOULD be skipped automatically via SponsorBlock, with configurable categories and an on/off setting. | Should | E04 |
 | FR-PLAY-11 | The TV MUST show a loading indicator within 500 ms of receiving a URL and a readable error if extraction fails. The error MUST also be reported to the sender. | Must | E04 |
 | FR-PLAY-12 | yt-dlp MUST update automatically at least daily. On an extraction failure the hub SHOULD update yt-dlp once and retry. | Must | E01, E04 |
-| FR-PLAY-13 | Subtitle on/off and audio-track selection MAY be offered. | Could | E04 |
+| FR-PLAY-13 | Subtitle on/off and audio-track selection MAY be offered. *(Amended 2026-12-21, owner: when offered, as menus that list the tracks, the same as FR-PLAY-18.)* | Could | E04, E13 |
 | FR-PLAY-14 | Playback position MAY be remembered per URL and offered as resume. | Could | E04 |
 | FR-PLAY-15 | When a URL arrives while the TV is off or on another input, the hub SHOULD wake the TV and switch it to the Pi via HDMI-CEC. | Should | E04, E07 |
 | FR-PLAY-16 | A "Play on TV player" action for video links inside the Pi's browser MAY hand them to mpv. | Could | E13 |
 | FR-PLAY-17 | A YouTube video or playlist link SHOULD be able to open in the YouTube TV app on the Pi (VacuumTube) when the user picks "Open in YouTube" (play mode `app`). It opens full-screen at that video, and mpv and the app never play sound at the same time. Which links an app opens is declared in `apps.yaml`. mpv stays the player for `auto`, `now` and `queue` (ADR-002, ADR-022). *(Added 2026-12-20, owner.)* | Should | E13 |
+| FR-PLAY-18 | When a video plays in a web page in the Pi's default browser and the browser is in front, the phone's Now Playing SHOULD show and control it like an mpv video: title, position, play/pause, seek and speed, plus Subtitles, Audio (voice-over) and Quality menus when the page's player offers them, and a Fill screen switch. Only the bundled extension's fixed operations run in the page, through a bridge that is reachable only on the hub's local admin socket. No DevTools port is opened, and no code from the network runs (ADR-023, FR-SEC-06). *(Added 2026-12-21, owner.)* | Should | E13 |
 
 ### 5.3 Browser — FR-WEB
 

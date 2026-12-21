@@ -137,7 +137,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] `playback` ops `subtitles` (cycle/off) and `audio_track` (next) work. `[device]`
+- [ ] `playback` ops `subtitles` (cycle/off) and `audio_track` (next) work. `[device]` (E13-S11 part B adds track lists and `select_track` for mpv, the same menus as for page video. This box is checked together with that story's device check.)
 - [ ] Optional resume: the position per normalized URL is stored on stop (if >60 s in and >60 s from the end) and offered via a `resume_from` field in `evt playback`. `[fake]`
 
 ### E04-S13 — Pi TV's own mpv 0.42 (owner request, 2026-12-19, ADR-021)

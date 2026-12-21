@@ -571,3 +571,35 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 - **Playback:** YouTube's automatic quality picked 1280x720 at 60 fps. **2.3 to 3.7 % of frames dropped** (mpv: 0.03 % at 1080p60), the app used about one full core (machine 28 to 33 %) and 490 to 557 MB (PSS, growing about 7 MB a minute over the 10 minutes), 41 to 44 C, no throttling, no swap. This is the Chromium software-decode cost the Consequences section expected. Not tried: forcing 1080p through the app's quality menu.
 - **Hub idle** with the app open and paused: 0.98 % CPU, 69.9 MB. **Exit** is clean: nothing left after closing, debugging port closed.
 - **Decision for the owner:** the app is the right choice for "my account, subscriptions, YouTube's own interface" and the wrong one for the smoothest picture, which stays Play now. The mode is opt-in everywhere, so no change of default is proposed.
+
+## ADR-023 — Page video: a Brave extension and a local-only bridge give the phone control of a video in a web page
+
+**Status.** Proposed 2026-12-21 (owner request). The spike in E13-S11 part A completes it and sets the status to Accepted.
+
+**Context.** The owner watches films on sites whose players are not handed off to mpv: the page embeds third-party players in cross-origin iframes, plays MSE `blob:` streams with token-bound, obfuscated segment URLs, and offers its own menus for voice-over, quality and subtitles. The owner wants the phone's Now Playing to control those videos like mpv videos, with Subtitles, Audio and Quality menus when the player has them. The example film page (looked at 2026-12-21 on the Mac; details in E13-S11, and the site's name in the git-ignored `tmp/page-video/example-site.md`) showed:
+- Subtitles are often real `<track>` elements. Setting `textTracks[i].mode` switches them, with no help from the player.
+- Brave and Chromium have no `audioTracks` API, and the quality lives inside the player's dash.js or hls.js. Audio (the voice-over) and quality can only be switched through the player's own menu.
+- The player sits in a cross-origin iframe, so a script in the top page cannot reach it. Only a script running in that frame can.
+
+**Decision.**
+1. **The E13-S07 extension is extended.** A content script in every frame reports its `<video>` elements and carries out a fixed list of operations: play, pause, seek, speed, subtitles through `textTracks`, Fill, and adapter operations. The service worker picks one active page video in the visible tab.
+2. **Per-player adapters are data.** Audio, quality and "next episode" use a table of adapters, one per player family, that open the player's menu and click an item, found by stable structure or text. An adapter that does not find its menu reports that kind as unavailable rather than guessing.
+3. **A local-only bridge.** The service worker talks to a long-lived native-messaging host (`tv.pitv.page`), which relays to `/api/v1/bridge/page` on the hub's **admin Unix socket**, authenticated with the admin token as `pitvctl` is. The token stays in the host and never reaches the extension or the page. Nothing new listens on TCP.
+4. **No DevTools port and no remote script.** Chrome's `--remote-debugging-port` stays limited to measurement runs (ADR-022 decision 6). The hub and the phone send operation names and values, never code. The extension uses no `eval` or remote code (MV3). FR-SEC-06 holds.
+5. **One `state.playback`, two players.** The hub reports the page video as `player: "page"` in `state.playback` while the browser is in front, and mpv otherwise. Older clients still see the title and position and can play, pause and seek. The new optional `tracks` field (subtitles, audio, quality) and the `select_track` op serve mpv too, from its `track-list` (FR-PLAY-13).
+6. **One player at a time**, as in ADR-022 decision 5. Starting mpv pauses a playing page video, and Home pauses it as it pauses mpv.
+
+**Consequences.**
+- Play, pause, seek, speed and subtitles work on most pages with a normal `<video>`. Audio and quality work only for listed player families, and an adapter can break when a site changes its player. `pitvctl page dump` exists to make new and fixed adapters quick to write.
+- The browser still decodes on the CPU. mpv's Play now stays the smoothest picture for anything yt-dlp can play.
+- Full-screen cannot be requested without a user gesture, so the phone gets Fill (CSS) plus the existing F11 key.
+- The extension needs host access to all sites in the owner's Brave profile. It reports only video state, page URL and title to the hub. The hub logs only the host. It all stays on the LAN (NFR-PRIV-01).
+- ADR-002 is unchanged. No handed-off link is moved into the browser by this feature: it controls a video that the user opened in the browser.
+
+**Alternatives considered.**
+- *Chrome DevTools protocol (`--remote-debugging-port`):* it reaches every frame with no extension, but any local process could then drive the browser and read its cookies. It is rejected, as in ADR-022.
+- *Brave's MPRIS media session:* play, pause and position, with nothing to install. It has no subtitles, audio or quality, and it may not cover iframes. The spike records it as a fallback.
+- *Grabbing the stream and handing it to mpv:* mpv's own track menus would then apply. The streams seen are token-bound MSE with obfuscated segment URLs, so this is not general. FR-PLAY-03 already opens what mpv can't play in the browser.
+- *An extension WebSocket straight to the hub's TCP port with a device token:* simpler, but the token would sit in the extension's storage, where any page-side bug could reach it. Rejected in favour of the host.
+
+**Spike findings (E13-S11 part A):** _to be filled_.
