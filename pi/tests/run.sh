@@ -157,5 +157,11 @@ printf '#!/bin/sh\n' >"${H7}/.local/opt/mpv/bin/mpv"
 HOME="${H7}" "${PI_DIR}/uninstall.sh" </dev/null >"${SANDBOX}/un-mpv.txt" 2>&1 || { cat "${SANDBOX}/un-mpv.txt"; fail "uninstall exit (mpv)"; }
 [ ! -e "${H7}/.local/opt/mpv" ] && [ ! -e "${H7}/.cache/pitv/mpv-build" ] && ok "uninstall removes Pi TV's own mpv and its build cache" || fail "mpv build left behind"
 
+
+# ---- labwc rc.xml block must be well-formed XML (a "--" inside a comment made labwc reject the whole rc.xml and
+# ---- show the red "Config errors detected" banner over the video, 2026-12-21) ---------------------------------
+check "labwc rc block is well-formed XML (no '--' inside comments)" python3 -I -c \
+  'import sys, xml.etree.ElementTree as ET; ET.fromstring("<r>" + open(sys.argv[1]).read() + "</r>")' "${PI_DIR}/labwc/rc-pitv.xml.block"
+
 printf '\n%d passed, %d failed\n' "${PASSES}" "${FAILS}"
 [ "${FAILS}" = 0 ]
