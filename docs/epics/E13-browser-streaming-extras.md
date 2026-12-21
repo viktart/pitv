@@ -335,28 +335,41 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
   - what Brave's ad blocking does to the ad iframe
 
   Add up to two more sites the owner names. Their player families go into the adapter table of part D. `[manual]`
-- [ ] **Transport on the Pi (Brave 159):**
+
+  *Done 2026-12-21 for Player B only* (Chromium on the Mac; details in ADR-023): the `<video>` is in the embed document, no shadow root, 5 working `<track>`s, voice-over and quality are menu items that a synthetic `click()` drives with no reload, and the position is kept. **Still open, needs the owner** (the film page sits behind a Cloudflare check that blocks automated browsers, which was not bypassed): players A and C inside the real page, the ad iframe with Brave's ad blocking, a series' next-episode control, whether Player B's quality click changes the picture on the Pi, and the further sites. Steps for the owner:
+  1. On the Pi: `~/pitv/tmp/spike/launch.sh <the example page URL from tmp/page-video/example-site.md>` (the spike Brave with a throwaway profile and the measuring DevTools port, nothing from your real profile). Pass the Cloudflare check with the remote or the trackpad.
+  2. Start the video in each player tab (the three tab labels are in `tmp/page-video/example-site.md`). For Player B pick 1080p once and look at whether the picture gets sharper.
+  3. Run `ssh pitv '~/pitv/hub/.venv/bin/python ~/pitv/tmp/spike/dump_frames.py' > tmp/page-video/dump-<n>.txt` once per tab. It prints each frame's videos, text tracks and menu labels, never cookies. Keep the output in `tmp/`: it has the page's URLs.
+  4. Tell Claude when it is done. Close the spike Brave afterwards.
+- [x] **Transport on the Pi (Brave 159):**
   - does a `connectNative` port keep the MV3 service worker alive for 2 hours of playback (log the gaps)?
   - after a hub restart, does the host reconnect within 5 s, and the worker within 10 s after that?
   - when Brave quits, does the host exit, leaving no process behind?
 
   Record the results. `[device]`
-- [ ] **Installing the extension so it stays.** Check whether Brave 159 accepts `--load-extension=<path>` in `browser.browsers.brave.command`. Chrome 137 removed it from branded builds. If it is refused, record whether `--disable-features=DisableLoadExtensionCommandLineSwitch` brings it back. Otherwise the fallback is a one-time "Load unpacked" by the owner, as in E13-S07. A managed policy in `/etc/brave/policies` needs sudo and a packed `.crx`: ask the owner before going that way. Record the choice. `[device]`
-- [ ] **Browser rules for scripts without a user gesture.** Record what happens with no user gesture for each of these:
+
+  *Done 2026-12-21 (prototype extension and host, ADR-023):* host exit on Brave quit: immediate, no process left. Hub restart: host reconnected 4.0 s after losing the hub (the hub was down for that time), and the worker's port never dropped, so the second step is moot with a host that stays up. The hub cut an idle admin WebSocket after 15 s until the host sent the protocol `ping` (a bridge route must not apply that timeout). 2-hour run: **the worker stayed alive** (244 round trips in 121.5 min, longest gap 30.0 s, one worker life, one host process). The video was paused during that run, not playing.
+- [x] **Installing the extension so it stays.** Check whether Brave 159 accepts `--load-extension=<path>` in `browser.browsers.brave.command`. Chrome 137 removed it from branded builds. If it is refused, record whether `--disable-features=DisableLoadExtensionCommandLineSwitch` brings it back. Otherwise the fallback is a one-time "Load unpacked" by the owner, as in E13-S07. A managed policy in `/etc/brave/policies` needs sudo and a packed `.crx`: ask the owner before going that way. Record the choice. `[device]`
+
+  *Done 2026-12-21:* Brave 159.1.101.63 **accepts `--load-extension=<dir>`**; no workaround needed. Choice: the installer adds the flag to the Brave command. Brave also reads host manifests only from its default config directory, even with a custom `--user-data-dir` (changes part I's Playwright test; see there).
+- [x] **Browser rules for scripts without a user gesture.** Record what happens with no user gesture for each of these:
   - `video.play()` with sound from the content script, on a page the user has clicked before and on one they have not
   - `element.requestFullscreen()`
   - `textTracks[i].mode = "showing"`
   - a synthetic `click()` on a player's menu item
 
   If `play()` is refused, record whether `--autoplay-policy=no-user-gesture-required` on the Brave command fixes it, and ask the owner before adding the flag: it lets every site autoplay with sound. Full-screen is expected to be refused, which is why part D uses Fill (CSS) plus F11. `[device]`
-- [ ] **MPRIS from Brave.** Does Brave register `org.mpris.MediaPlayer2.brave…` for a page video (as VacuumTube does, ADR-022)? Do `PlaybackStatus`, `Position`, `Metadata`, `Pause` and `SetPosition` work across iframes? Record it as a possible fallback for play, pause and position without the extension. No code depends on it. `[device]`
-- [ ] **Cost.** On the example film page playing at 1080p in Brave, with and without the extension: the CPU of Brave's renderer and GPU processes over 60 s, and the hub's CPU and RSS. Record the numbers for part I. `[device]`
+- [x] **MPRIS from Brave.** Does Brave register `org.mpris.MediaPlayer2.brave…` for a page video (as VacuumTube does, ADR-022)? Do `PlaybackStatus`, `Position`, `Metadata`, `Pause` and `SetPosition` work across iframes? Record it as a possible fallback for play, pause and position without the extension. No code depends on it. `[device]`
+- [x] **Cost.** On the example film page playing at 1080p in Brave, with and without the extension: the CPU of Brave's renderer and GPU processes over 60 s, and the hub's CPU and RSS. Record the numbers for part I. `[device]`
+
+  *Done 2026-12-21 on a generated 1080p30 H.264 clip, not on the example film (the site cannot be opened by a script, see the first box):* the extension added about 0.5 percentage points of one core to Brave's renderer (49.1 % to 49.6 %), inside the noise; GPU process and hub unchanged. Memory was not measured reliably, so part I measures PSS. Numbers in ADR-023. The example film itself is measured in part I with the owner.
 
 #### B. Hub
 
 - [ ] `PageBridge` service (`services/page_bridge.py`):
   - The WS route `/api/v1/bridge/page` is accepted only on the admin Unix socket with the admin token. On TCP it answers `404`, also when the token is right (test both).
   - One connection at a time: a newer one replaces the older one, which is closed with code 4409.
+  - No 15 s silence timeout on this route (the phone WebSocket has one, close code 4408): the spike's host was cut every 16 s until it sent `ping`. WebSocket protocol-level pings keep the link checked.
   - Messages are validated with pydantic models (`api/bridge.py`).
   - It keeps the latest `PageVideo`, and drops it when the connection closes or no message arrives for 10 s while `playing`.
 
@@ -427,7 +440,7 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
   - It logs to stderr (journald through Brave) without the token or page URLs.
 
   Python tests with a fake socket hub. `[fake]`
-- [ ] Installer: a step `brave-extension` (no sudo, idempotent) renders both host manifests into `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/` with the extension id derived from the installed path, and, if part A chose it, adds the load flag to the Brave command in the generated config. `uninstall.sh` removes both manifests. Offline tests are in `pi/tests/run.sh`. `[fake]`, `[device]`
+- [ ] Installer: a step `brave-extension` (no sudo, idempotent) renders both host manifests into `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/` with the extension id derived from the installed path, and adds `--load-extension=<path>` to the Brave command in the generated config (part A: Brave 159 accepts it; the unpacked extension id is the first 32 hex digits of SHA-256 of the absolute path, mapped to `a`-`p`, which is how the manifests get their `allowed_origins`). It tells the owner to remove a hand-loaded copy of the E13-S07 extension. `uninstall.sh` removes both manifests. Offline tests are in `pi/tests/run.sh`. `[fake]`, `[device]`
 - [ ] Extension tests: `cd pi/native-host/extension && deno task check && deno task test` (check, lint, fmt and test), added to `tools/test-web.sh`. `[fake]`
 
 #### E. iOS (lead platform)
@@ -490,7 +503,7 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
   - a small fake custom player (`fake-player.js`) with a DOM menu for audio and quality, matched by the `pitv-test` adapter
   - the clip is generated by the test with `ffmpeg -f lavfi testsrc2` plus `sine` and is not committed
   - `tools/page-video/serve.sh` serves both ports on 127.0.0.1 only and stops on Ctrl-C
-- [ ] Playwright (Chromium, `hub/tests/page_video/`, skipped without `PITV_PAGE_VIDEO=1`): it loads the unpacked extension in a persistent context with its own temporary user-data dir, and puts `tv.pitv.page.json` in that dir's `NativeMessagingHosts`, never in the owner's real browser profile. If Chromium does not read it there, the test fails with a clear message. Against the fake hub it asserts:
+- [ ] Playwright (Chromium, `hub/tests/page_video/`, skipped without `PITV_PAGE_VIDEO=1`): it loads the unpacked extension in a persistent context with its own temporary user-data dir. Part A found that Brave reads native-messaging manifests only from its *default* config directory, even with a custom `--user-data-dir`. So the test puts `tv.pitv.page.json` into the default directory of a process whose `XDG_CONFIG_HOME` points at a temporary directory (on the Mac, first check where Playwright's Chromium looks), never into the owner's real browser profile. If Chromium does not read it there, the test fails with a clear message. Against the fake hub it asserts:
   - `player: page` and two subtitles plus the fake player's menus
   - `select_track` turns the chosen track on in the page
   - `fill: true` makes the iframe cover the viewport
@@ -561,3 +574,15 @@ _(append here)_
 - **2026-12-21 · E13-S10 fix: red "Config errors detected" banner over the TV.** The labwc comment added in the E13-S10 block of `rc.xml` quoted the flag `--fullscreen`. A double hyphen is not allowed inside an XML comment, so labwc rejected the whole `rc.xml` ("Double hyphen within comment", `~/.xsession-errors`) and `labnag` drew a red bar over video and apps. Fixed in `pi/labwc/rc-pitv.xml.block` (the comment now says "its fullscreen flag"); `pi/tests/run.sh` parses the block as XML and fails without the fix. Applied on the Pi with `pi/install.sh --only session` (SIGHUP reload, no restart): the bar is gone and `~/.xsession-errors` shows no parse error after the reload. The three `<snapping>`/`<windowSwitcher>` "deprecated" lines that remain come from Raspberry Pi OS's own default config, not from the Pi TV block. Lesson: never write `--` in a comment inside `pi/labwc/*.block`.
 
 - **2026-12-21 · E13-S11 specified (docs only, no code).** The owner asked for the phone to control videos in web pages' own players, with subtitle, audio-track and quality menus when the player has them. The example film page was looked at on the Mac in the built-in browser (its name and hosts are in the git-ignored `tmp/page-video/example-site.md`, because the repository is public): three third-party players in cross-origin iframes. Two of them need a token from the page and could not be opened alone. The third (player-venom on dash.js) has 5 WebVTT `<track>`s that switch through `textTracks`, while voice-over and quality exist only in its own DOM menu (Brave and Chromium have no `audioTracks`). ADR-023 is proposed, FR-PLAY-18 added and FR-PLAY-13 amended (menus, also for mpv). Nothing was tried on the Pi. Part A of the story (the spike) comes first and may change the install route, the autoplay flag and the adapters.
+
+- **2026-12-21 · E13-S11 part A (spike) run; parts B to I not started.** The story is large (hub, three client implementations, extension, host, installer, test page), and its own text says the spike comes first and may change the rest, so only part A was done. Full findings are in ADR-023.
+  - *Install route:* Brave 159 accepts `--load-extension`, so the installer will add it (part D changed). The extension id comes from the path.
+  - *Native-messaging manifests:* Brave reads them only from its default config directory, even with `--user-data-dir`. Part I's Playwright test was changed (temporary `XDG_CONFIG_HOME`).
+  - *Browser rules:* with no user gesture, audible `play()` and full-screen are refused; `textTracks` and synthetic menu clicks work. After a real click, `play()` works for the frame (or for the top page with `allow="autoplay"`), full-screen only for about 5 s. Fill plus F11 stays. The autoplay flag works but is not recommended (owner decision in `owner-todo.md`).
+  - *MPRIS:* Brave exposes a video in a cross-origin iframe with status, position, title (the top document's), length, `Pause`, `Play`, `Seek` and `SetPosition`. A fallback, not used.
+  - *Cost:* the extension adds about 0.5 percentage points of one core to Brave on a 1080p30 clip (noise level).
+  - *Transport:* the host exits at once when Brave quits; after a hub restart it reconnected 4 s after losing the hub with the worker's port untouched; the hub's 15 s silence timeout must not apply to the bridge route (part B changed).
+  - *Example site:* Player B was probed in Chromium on the Mac (adapter rules for subtitles, voice-over and quality are in ADR-023). Players A and C and the ad iframe are behind a Cloudflare check that blocks automated browsers; it was not bypassed. Owner steps are in part A. ADR-023 stays *Proposed* until they are recorded.
+  - *Surprises:* the 16 KB page size of the Pi 5 kernel made the first RSS numbers four times too small. `pkill -f` over SSH matches the SSH shell's own command line; use a bracketed pattern (`[b]rave`).
+  - *Left on the Pi:* a spike manifest `tv.pitv.spike.json` in Brave's `NativeMessagingHosts` directory, `~/pitv/tmp/spike/`, the temporary Brave profile in `/tmp/pitv-spike-brave` and two local test web servers; all removed at the end of the run (see the next line).
+  - *Cleanup done after the 2-hour run:* spike Brave closed, test servers stopped, the temporary profile and the spike manifest in Brave's `NativeMessagingHosts` removed (files created by this spike only). The scripts stay in `~/pitv/tmp/spike/` (the deploy script does not delete `tmp/`).
