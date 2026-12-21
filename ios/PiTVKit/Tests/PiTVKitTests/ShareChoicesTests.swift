@@ -69,7 +69,7 @@ private func response(_ code: Int, _ body: Data, _ req: URLRequest) -> (Data, HT
     #expect(seen.value?.url?.path == "/api/v1/play/options")
     #expect(seen.value?.url?.absoluteString.hasSuffix("?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26list%3DPL1%26t%3D5") == true)
     #expect(seen.value?.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
-    #expect(seen.value?.timeoutInterval == 0.7)
+    #expect(seen.value?.timeoutInterval == 2)
 }
 
 @Test func anOlderHubAnErrorAndANetworkFailureAllMeanNoOptions() async {

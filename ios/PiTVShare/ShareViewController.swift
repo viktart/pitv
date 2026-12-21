@@ -31,7 +31,7 @@ struct ShareView: View {
     @State private var state: ViewState = .choosing
     @AppStorage("shareOneTap") private var oneTap = false
     @State private var always = false
-    /// nil until the hub has answered or 700 ms have passed; the buttons then come from `ShareChoices` (E13-S10).
+    /// nil until the hub has answered or 2 s have passed; the buttons then come from `ShareChoices` (E13-S10).
     @State private var choices: [ShareChoice]?
 
     enum ViewState: Equatable { case choosing, sending, done, repair, error(String) }
@@ -84,7 +84,7 @@ struct ShareView: View {
         prefs.hubs.first(where: { $0.id == (hubId ?? prefs.lastHubId) }) ?? prefs.hubs.first
     }
 
-    /// Asks the hub for the choices (at most 700 ms); any failure or an older hub gives the classic three.
+    /// Asks the hub for the choices (at most 2 s); any failure or an older hub gives the classic three.
     private func loadChoices() async {
         guard let url, let hub = currentHub else { choices = ShareChoices.make(nil); return }
         choices = ShareChoices.make(await ShareService(tokens: tokens).options(for: url, hub: hub))

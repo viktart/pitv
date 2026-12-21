@@ -60,6 +60,11 @@ class ShareService(
     private val retryDelayMs: Long = 500,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    companion object {
+        /** How long the share dialog waits for the hub's list. Measured on a real phone over Wi-Fi: 750 to 950 ms, so 700 ms never made it. */
+        const val OPTIONS_WAIT_MS = 2000L
+    }
+
     /**
      * The choices for a link: the hub's list, or null when it is not there in time, errs, or is older and answers 404.
      * One try, no retries: the dialog must not wait for this (it shows [ShareChoices.classic] meanwhile).
@@ -68,15 +73,23 @@ class ShareService(
         url: String,
         token: String?,
         base: String,
-        timeoutMs: Long = 700,
+        timeoutMs: Long = OPTIONS_WAIT_MS,
+        onFailure: (String) -> Unit = {},
         fetch: suspend (base: String, token: String, url: String) -> PlayOptions = { b, t, u -> HubHttp(b, t, requestTimeoutMs = timeoutMs).playOptions(u) },
     ): PlayOptions? {
-        if (token == null) return null
+        if (token == null) {
+            onFailure("no token for this hub")
+            return null
+        }
         return try {
-            withTimeoutOrNull(timeoutMs) { fetch(base, token, url) }
+            withTimeoutOrNull(timeoutMs) { fetch(base, token, url) } ?: run {
+                onFailure("no answer within $timeoutMs ms")
+                null
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            onFailure(e::class.java.simpleName + (e as? HubClientException)?.let { ": " + it.body.code }.orEmpty())
             null
         }
     }

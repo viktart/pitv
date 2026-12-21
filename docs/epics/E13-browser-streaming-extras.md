@@ -178,7 +178,7 @@ Browser status: iOS Safari ☐ · Android Chrome ☐ (Playwright on WebKit and C
   - the first choice is the prominent one
 
   The labels are "Open in YouTube" (`"Open in \(title)"`), "Play now", "Add to queue" and "Open in browser". Swift Testing covers each case with the fixtures. `[fake]`
-- [ ] `PiTVShare`: while the options load, the sheet shows the link and a placeholder where the buttons go, so the buttons don't jump. It waits at most 700 ms, then shows `ShareChoices`. A remembered one-tap mode (including `app`) sends at once without waiting for options, as today. `[phone]`
+- [ ] `PiTVShare`: while the options load, the sheet shows the link and a placeholder where the buttons go, so the buttons don't jump. It waits at most 2 s, then shows `ShareChoices`. A remembered one-tap mode (including `app`) sends at once without waiting for options, as today. `[phone]`
 - [x] "Always use this" can save `app`. `SecureStore.defaultShareMode` stores it, and an older build that reads `app` falls back to `auto`. Unit test. `[fake]`
 - [ ] The Siri/Shortcuts intent (`PiTVIntents.swift`) mode parameter gains "YouTube app (YouTube links)". `[phone]`
 - [x] Zero build warnings, SwiftLint clean, `swift test` and `xcodebuild test` pass. `[fake]` (No new SwiftLint warnings: the repo's 42 old ones are unchanged. `swift test` 80 passed, `tools/test-ui.sh` on the simulator passed.)
@@ -186,7 +186,7 @@ Browser status: iOS Safari ☐ · Android Chrome ☐ (Playwright on WebKit and C
 #### E. Android (port, same behavior)
 
 - [x] `:core` gains `ShareChoices` with the same rules and the same fixture-driven JVM tests. `PlayMode.App` is added (`@SerialName("app")`). An unknown stored mode falls back to `auto`. `[fake]`
-- [ ] `ShareActivity` behaves like iOS: placeholder up to 700 ms, then the hub's order, with the first button filled (prominent). One-tap sending is unchanged. Settings "Default share mode" gains "YouTube app (YouTube links)". `[phone]`
+- [ ] `ShareActivity` behaves like iOS: placeholder up to 2 s, then the hub's order, with the first button filled (prominent). One-tap sending is unchanged. Settings "Default share mode" gains "YouTube app (YouTube links)". `[phone]`
 - [ ] A new Compose UI test `ShareChoicesUiTest`, run against the fake hub as described in CLAUDE.md "Android tests on a real phone":
   - starts `ShareActivity` with an `ACTION_SEND` YouTube link and asserts that the first button is "Open in YouTube"
   - with `https://example.com/page` it asserts "Play now" first and no YouTube button
@@ -198,7 +198,7 @@ Browser status: iOS Safari ☐ · Android Chrome ☐ (Playwright on WebKit and C
 #### F. Web client (E15)
 
 - [x] `web/app/core/links.js`: `playOptions` parsing and a pure `shareChoices(options)` with the same rules. `PlayMode` gains `'app'`, and the result text for `opened_in_app` is "Opened in YouTube on the TV.". Deno tests use the fixtures. `[fake]`
-- [x] The link screen and `/send` page call `play/options` (cookie auth) and show the buttons in that order, with the same 700 ms placeholder and fallback. Settings "Default share mode" gains the new choice. `deno task check` and `deno task test` pass, and the first load stays ≤150 KB compressed. `[fake]`
+- [x] The link screen and `/send` page call `play/options` (cookie auth) and show the buttons in that order, with the same 2 s placeholder and fallback. Settings "Default share mode" gains the new choice. `deno task check` and `deno task test` pass, and the first load stays ≤150 KB compressed. `[fake]`
 - [x] Playwright (WebKit and Chromium) against the fake hub:
   - `/send?url=https://youtu.be/aqz-KE-bpKQ` shows "Open in YouTube" as the first button, and tapping it ends with the fake hub's foreground `youtube`
   - `/send?url=https://example.com/page` shows today's three buttons in today's order
@@ -307,3 +307,5 @@ _(append here)_
   - **Surprises.** (1) The hub's `DISPLAY=:0` made VacuumTube start as a windowed X11-style window about half the time, and VacuumTube remembers its own full-screen setting, which raced with the labwc `ToggleFullscreen` rule from E13-S03: the YouTube tile had the same bug. Now `command` has `--ozone-platform=wayland --fullscreen` and the rule is gone from `pi/labwc/rc-pitv.xml.block` (the `session` installer step was run on the Pi; no sudo). Regression test: `test_the_default_youtube_entry_starts_full_screen_by_flag_and_labwc_has_no_toggle_rule`. (2) The process backend ignores a `spawn` whose name already runs, so a link for a running app uses a second process name (`app:youtube:link:<hex>`). (3) PipeWire's stream state does not show "paused"; MPRIS does. (4) A playlist link keeps its `list` in app mode (`whole_playlist`), unlike mpv's `video_only`.
   - **Measured** (`testing.md` §6): cold start p50 2.67 s, warm 1.36 s; playback at the 720p60 YouTube picked drops 2.3 to 3.7 % of frames and uses about one core and 490 to 557 MB. Targets for the drops are not met: needs the owner's acceptance; Play now stays the smooth option.
   - **Not done / follow-ups.** `[phone]` checks (share sheet order on the iPhone and an Android phone, web client on Safari and Chrome, iPhone `test06b_…`, the guided steps); the DIAL cast check; the sign-in across a hub restart `[manual]`; forcing 1080p in the app; the existing iOS UI tests (`tools/test-ui.sh`) pass, but none drives the new share sheet (XCUITest cannot drive a share extension). The Android UI test passed on the emulator only (CLAUDE.md asks for a phone run). VacuumTube is not updated by the installer.
+
+- **2026-12-21 · E13-S10 fix: the share dialog waited too short for the hub's list.** The owner's Android phone showed only the classic three buttons. Two causes: the installed build was the one from 2026-12-19 (the new build had never been put on the phone), and, after installing it, the call to `play/options` took **750 to 950 ms** over Wi-Fi from the phone, just over the 700 ms budget, so it always fell back (iOS answers faster and worked). The wait is now **2 s** on iOS, Android and the web client (placeholder kept; the fallback still applies after that). `ShareService.options` has an `onFailure` callback and `ShareActivity` logs the reason under `pitv-share` (no token or link). Verified on the phone: "Open in YouTube" first for `youtu.be/…`. Not yet known: why the call takes that long (name lookup of the hub's address, or Wi-Fi power saving); worth a look if 2 s is ever too short.

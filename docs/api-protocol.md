@@ -192,7 +192,7 @@ The choices to offer for a link, in the order to show them (ADR-022). Starts not
 - `kind` is `media`, `ytdlp` or `browser` (what the router made of the link).
 - For a link that an installed app opens, the first option is `{"mode": "app", "app": <id>, "title": <app title>}`. Otherwise `options` is exactly `now`, `queue`, `browser`.
 - Clients show the options in the order given, label `app` as "Open in <title>" and skip a `mode` they do not know.
-- Clients must not wait for this call: after 700 ms, on an error or on `404` (an older hub) they show `now`, `queue` and `browser`. A remembered one-tap mode is sent at once without asking.
+- Clients must not wait for this call: after 2 s, on an error or on `404` (an older hub) they show `now`, `queue` and `browser`. A remembered one-tap mode is sent at once without asking.
 
 ### Apps, actions, devices, system
 

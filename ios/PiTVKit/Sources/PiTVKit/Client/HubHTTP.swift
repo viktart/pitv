@@ -67,7 +67,7 @@ public struct HubHTTP: Sendable {
     public func play(_ r: PlayRequest) async throws -> PlayResponse { try await request("POST", "api/v1/play", body: r, as: PlayResponse.self) }
 
     /// The choices to offer for a link, in the order to show them (E13-S10). A short timeout: callers fall back to the classic three.
-    public func playOptions(for text: String, timeout: TimeInterval = 0.7) async throws -> PlayOptions {
+    public func playOptions(for text: String, timeout: TimeInterval = 2) async throws -> PlayOptions {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")  // everything else, `&` and `?` included, must be escaped inside the query value
         let query = text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""

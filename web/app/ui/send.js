@@ -6,7 +6,7 @@ import { describeSendError, describeSent, extractUrl, playRequest, shareChoices 
 import { h } from './dom.js';
 
 /** How long the buttons wait for the hub's list before the classic three are shown (E13-S10). */
-const OPTIONS_WAIT_MS = 700;
+const OPTIONS_WAIT_MS = 2000;
 
 /**
  * @param {object} options
@@ -112,7 +112,7 @@ export function createSendPanel({ http, prefs, notify, link = null, onSent = () 
     refresh();
   }
 
-  /** Asks the hub for the choices for this link. Until it answers the buttons' place is kept; after 700 ms, or on any error, the classic three. */
+  /** Asks the hub for the choices for this link. Until it answers the buttons' place is kept; after 2 s, or on any error, the classic three. */
   async function loadChoices() {
     const url = currentLink();
     if (url === askedFor) return;

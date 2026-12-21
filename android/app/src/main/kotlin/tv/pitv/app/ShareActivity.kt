@@ -59,7 +59,7 @@ class ShareActivity : ComponentActivity() {
                 var always by remember { mutableStateOf(false) }
                 var chosenId by remember { mutableStateOf(hubs.firstOrNull()?.id) }
                 val hub = hubs.firstOrNull { it.id == chosenId }
-                /** null until the hub answered or 700 ms passed; then [ShareChoices.make] (the classic three when it did not answer). */
+                /** null until the hub answered or [ShareService.OPTIONS_WAIT_MS] passed; then [ShareChoices.make] (the classic three when it did not answer). */
                 var choices by remember { mutableStateOf<List<ShareChoice>?>(null) }
                 fun send(mode: PlayMode, app: String? = null) {
                     if (always) store.shareMode = mode.name.lowercase()
@@ -88,7 +88,7 @@ class ShareActivity : ComponentActivity() {
                         } else {
                             val pinned = Pinning.pinnedClient(defaultOkHttp(), hub.tlsFingerprint)
                             ShareChoices.make(
-                                ShareService().options(url, store.token(hub.id), hub.httpBase) { b, t, u -> HubHttp(b, t, pinned, requestTimeoutMs = 700).playOptions(u) },
+                                ShareService().options(url, store.token(hub.id), hub.httpBase, onFailure = { why -> android.util.Log.w("pitv-share", "no hub options: $why") }) { b, t, u -> HubHttp(b, t, pinned, requestTimeoutMs = ShareService.OPTIONS_WAIT_MS).playOptions(u) },
                             )
                         }
                 }

@@ -34,7 +34,7 @@ public struct ShareService: Sendable {
 
     /// The choices for a link (E13-S10): the hub's list, or nil when it is not there in time, errs, or is older and answers 404.
     /// One try, no retries: the sheet must not wait for this (callers show `ShareChoices.make(nil)` meanwhile).
-    public func options(for url: URL, hub: HubRecord, timeout: Duration = .milliseconds(700)) async -> PlayOptions? {
+    public func options(for url: URL, hub: HubRecord, timeout: Duration = .seconds(2)) async -> PlayOptions? {
         guard let token = tokens.token(hubId: hub.id) else { return nil }
         let http = HubHTTP(base: hub.httpBase, token: token, fetch: hub.tlsFingerprint == nil ? fetch : HubHTTP.pinned(hub.tlsFingerprint))
         return await withTaskGroup(of: PlayOptions?.self) { group in
