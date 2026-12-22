@@ -4,7 +4,7 @@ import pytest
 
 from pitv_hub.api.models import ApiError
 from pitv_hub.formats import build_ytdl_format
-from pitv_hub.services.url_router import RoutedUrl, parse_time, route
+from pitv_hub.services.url_router import RoutedUrl, normalize, parse_time, route
 
 YT = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
@@ -145,3 +145,17 @@ def test_height_is_capped_by_tv_output_and_config() -> None:
     assert "height<=1080" in build_ytdl_format(2160, ["avc1"], tv_height=1080)
     assert "height<=2160" in build_ytdl_format(2160, ["avc1"], tv_height=2160)
     assert "height<=1080" in build_ytdl_format(1080, ["avc1"], tv_height=2160)
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("https://example.com/p?autoplay", "https://example.com/p?autoplay"),
+        ("https://example.com/p?q=a%20b&sig=x%2Fy%3D%3D", "https://example.com/p?q=a%20b&sig=x%2Fy%3D%3D"),
+        ("https://example.com/p?b&utm_source=share&c=1&si=abc", "https://example.com/p?b&c=1"),
+        ("https://www.youtube.com/results?search_query=a%20b&si=abc", "https://www.youtube.com/results?search_query=a%20b"),
+    ],
+)
+def test_only_tracking_parameters_leave_an_address(url: str, kept: str) -> None:
+    """Found on the Pi (E13-S11): `?autoplay` reached the browser as `?autoplay=`, and the page no longer recognised it."""
+    assert normalize(url)[0] == kept

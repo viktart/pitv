@@ -633,12 +633,21 @@ def open_page_video(run: Run) -> bool:
     return False
 
 
+def test_tab_in_front(run: Run) -> bool:
+    """Whether the tab in front is the test page, by what its frames hold: it counts also when its video never played."""
+    try:
+        frames = json.loads(run.pi.pctl("page dump")).get("frames") or []
+    except (RuntimeError, ValueError):  # Brave or the extension is gone
+        return False
+    return any(f.get("adapter") == "pitv-test" for f in frames)
+
+
 def close_page_video(run: Run) -> None:
     """Close the test tab and the browser the test opened, and stop the server it started."""
     if run.page_video_pid is None:
         return
     assert run.hub
-    if (page_video_status(run).get("video") or {}).get("adapter") == "pitv-test":
+    if test_tab_in_front(run):
         run.hub.cmd("key", {"combo": "ctrl+w"})  # or Brave would restore the tab next time
         time.sleep(1)
     if not run.snapshot.get("brave") and run.pi.proc("brave"):

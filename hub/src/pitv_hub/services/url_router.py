@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit, urlunsplit
 
 from ..api.models import ApiError
 
@@ -99,12 +99,18 @@ def ytdlp_classifier() -> Classifier:
     return classify
 
 
+def _tracking(name: str) -> bool:
+    return name in _STRIP_PARAMS or name.startswith("utm_")
+
+
 def normalize(url: str, playlist_behavior: Literal["video_only", "whole_playlist"] = "video_only") -> tuple[str, bool, float | None]:
     """Returns (normalized url, is_playlist, start seconds)."""
     parts = urlsplit(url)
     host = _host(parts.netloc)
     path = parts.path
-    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in _STRIP_PARAMS and not k.startswith("utm_")]
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _tracking(k)]
+    # What stays of the query stays as it was written: re-encoding turned `?autoplay` into `?autoplay=`, and `%20` into `+`.
+    kept = "&".join(p for p in parts.query.split("&") if p and not _tracking(unquote_plus(p.partition("=")[0])))
     start: float | None = None
     is_playlist = False
 
@@ -132,8 +138,8 @@ def normalize(url: str, playlist_behavior: Literal["video_only", "whole_playlist
             return urlunsplit(("https", new_host, "/watch", urlencode(out), "")), is_playlist, start
         if path == "/playlist" and q.get("list"):
             return urlunsplit(("https", new_host, "/playlist", urlencode([("list", q["list"])]), "")), True, None
-        return urlunsplit(("https", new_host, path, urlencode(query), "")), False, start
-    return urlunsplit((parts.scheme.lower(), parts.netloc, path, urlencode(query), "")), False, None
+        return urlunsplit(("https", new_host, path, kept, "")), False, start
+    return urlunsplit((parts.scheme.lower(), parts.netloc, path, kept, "")), False, None
 
 
 def classify(url: str, classifier: Classifier) -> UrlClass:
