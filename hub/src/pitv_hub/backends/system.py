@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from .. import paths
 from .base import ProcessBackend
 
 TIMEOUT_S = 3.0
@@ -93,7 +94,7 @@ class SystemctlSystem:
             self._out("nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL", "dev", "wifi"),
             self._out("vcgencmd", "get_throttled"),
             self._out("wlr-randr"),
-            self._out("mpv", "--version"),
+            self._out(paths.mpv_binary(), "--version"),  # the hub's own mpv when installed, not the system's
             self._out("yt-dlp", "--version"),
             self._out("deno", "--version"),
         )

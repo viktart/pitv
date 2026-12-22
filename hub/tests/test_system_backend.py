@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from pitv_hub.backends.system import (
     SystemctlSystem,
     parse_active_ssid,
@@ -71,3 +75,12 @@ async def test_power_commands_use_systemctl_argv_without_a_shell() -> None:
     assert proc.calls[0] == ["systemctl", "reboot"]
     assert proc.calls[1] == ["systemctl", "poweroff"]
     assert proc.calls[2][:3] == ["systemd-run", "--user", "--on-active=1"] and proc.calls[2][-1] == "pitv-hub.service"
+
+
+async def test_the_mpv_version_is_the_one_the_hub_plays_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Found on the Pi: the status said 0.40.0 (the system mpv) while the hub played with its own 0.42 (ADR-021)."""
+    own = str(tmp_path / "bin" / "mpv")
+    monkeypatch.setenv("PITV_MPV", own)
+    proc = _Run({"mpv": "mpv v0.40.0", own: "mpv v0.42.0"})
+    status = await SystemctlSystem(proc).status()  # type: ignore[arg-type]
+    assert status["versions"] == {"mpv": "0.42.0"}
