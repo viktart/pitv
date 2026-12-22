@@ -141,6 +141,9 @@ class AudioBackend(Protocol):
 CecPower = Literal["on", "standby", "transition", "unknown"]
 
 
+CecKey = Literal["volume_up", "volume_down", "mute", "mute_on", "mute_off"]
+
+
 class CecBackend(Protocol):
     @property
     def available(self) -> bool: ...
@@ -149,6 +152,10 @@ class CecBackend(Protocol):
     async def standby(self) -> None: ...
     async def make_active_source(self) -> None: ...
     async def active_source(self) -> bool: ...
+    async def send_button(self, key: CecKey) -> bool:
+        """One button of the TV remote, to the amplifier when there is one, else to the TV. False when neither acknowledged it."""
+        ...
+
     def subscribe(self, listener: Callable[[str], None]) -> None:
         """Listener receives remote key names (``up``, ``select``, ...)."""
         ...

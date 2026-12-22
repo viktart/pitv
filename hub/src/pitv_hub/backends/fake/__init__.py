@@ -17,6 +17,7 @@ from ..base import (
     BluetoothError,
     BtDevice,
     ButtonName,
+    CecKey,
     CecPower,
     KeyAction,
     MediaPlayer,
@@ -439,6 +440,7 @@ class FakeCec(Recorder):
         self._available = available
         self.power: CecPower = power
         self.active = True
+        self.answers = True  # False: nobody on the bus acknowledges a button press
         self._listeners: list[Callable[[str], None]] = []
 
     @property
@@ -463,6 +465,10 @@ class FakeCec(Recorder):
 
     async def active_source(self) -> bool:
         return self.active
+
+    async def send_button(self, key: CecKey) -> bool:
+        self._rec("send_button", key)
+        return self.answers
 
     def subscribe(self, listener: Callable[[str], None]) -> None:
         self._listeners.append(listener)

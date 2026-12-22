@@ -10,13 +10,16 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from .base import CecPower, ProcessBackend
+from .base import CecKey, CecPower, ProcessBackend
 
 log = logging.getLogger("pitv.cec")
 
 TIMEOUT_S = 3.0
 _PWR = re.compile(r"pwr-state:\s*(\S+)")
 _PHYS = re.compile(r"Physical Address\s*:\s*([0-9.]+)")
+_NACK = re.compile(r"not acknowledged|max retries", re.I)  # cec-ctl exits 0 when nobody takes the message
+# CEC "user control" codes (HDMI 1.4, CEC table 27), as numbers: cec-ctl takes them and they cannot be misspelt
+UI_CMD: dict[CecKey, str] = {"volume_up": "0x41", "volume_down": "0x42", "mute": "0x43", "mute_on": "0x65", "mute_off": "0x66"}
 
 
 def parse_power(output: str) -> CecPower:
@@ -77,6 +80,14 @@ class CecCtlBackend:
         phys = await self._phys()
         if phys:
             await self._ctl("--to", "0", "--active-source", f"phys-addr={phys}")
+
+    async def send_button(self, key: CecKey) -> bool:
+        for target in ("5", "0"):  # the audio system (soundbar, receiver), else the TV
+            ok, out = await self._ctl("--to", target, "--user-control-pressed", f"ui-cmd={UI_CMD[key]}")
+            if ok and not _NACK.search(out):
+                await self._ctl("--to", target, "--user-control-released")
+                return True
+        return False
 
     async def active_source(self) -> bool:
         ok, out = await self._ctl("--to", "0", "--give-device-power-status")

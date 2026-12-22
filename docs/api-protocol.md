@@ -342,7 +342,7 @@ Rate limits per connection:
 | `play` | Same as `POST /api/v1/play` body | Same as its response |
 | `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "subtitles" \| "audio_track" \| "select_track" \| "fill", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0. `select_track` and `fill`: see below | `{}` |
 | `queue` | `{"op": "list" \| "remove" \| "clear" \| "move", "item_id": "…", "index": 2}` | `{"queue": [Item]}` |
-| `volume` | `{"op": "set" \| "step" \| "mute" \| "unmute" \| "toggle_mute", "value": 50}`. `step` value ± percent, default 5 | `{"level", "muted"}` |
+| `volume` | `{"op": "set" \| "step" \| "mute" \| "unmute" \| "toggle_mute", "value": 50}`. `step` value ± percent, default 5. With `tv.volume_target: cec` in the hub's config, `step` (one press, whatever its size) and the mute ops press the TV's buttons over HDMI-CEC, `level` and `muted` stay the Pi's, `set` still sets the Pi, and a TV that does not answer gives `unavailable` | `{"level", "muted"}` |
 | `audio_output` | `{"op": "list" \| "set", "sink_id": "…"}` | `{"sinks": [{"id", "name", "default"}]}` |
 | `launch` | `{"app": "netflix"}` | `{"result": "launched" \| "focused"}` |
 | `close_app` | `{"app": "netflix"}` | `{}` |

@@ -212,7 +212,7 @@ tv:
   cec_device: auto                  # auto | /dev/cec0 | /dev/cec1
   osd_name: "Pi TV"
   wake_on_play: true
-  volume_target: pi                 # pi | cec (Could, E07-S08)
+  volume_target: pi                 # pi | cec (E07-S08): cec sends step and mute as TV remote buttons (amplifier first, else TV)
   remote_passthrough: false         # TV remote → launcher/mpv (Could, E07-S04)
 mirroring:
   airplay_enabled: true

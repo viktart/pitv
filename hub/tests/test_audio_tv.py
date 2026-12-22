@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -143,3 +144,63 @@ async def test_volume_state_is_read_at_startup_before_any_client_connects(hub: H
         assert hub.state.snapshot().volume.level == 73
     finally:
         await hub.audio_service.stop()
+
+
+async def test_with_volume_target_cec_step_and_mute_are_the_tvs_own_buttons(hub: HubContext) -> None:
+    """E07-S08: the Pi's level stays where it is and the TV (or amplifier) gets the presses; a level can only be set on the Pi."""
+    cec, audio = hub.backends.cec, hub.backends.audio
+    assert isinstance(cec, FakeCec) and isinstance(audio, FakeAudio) and isinstance(hub.backends.overlay, FakeOverlay)
+    hub.config.bundle.config.tv.volume_target = "cec"
+    before = (await audio.volume()).level
+    for args in ({"op": "step", "value": 5}, {"op": "step", "value": -10}, {"op": "step"}):
+        assert (await cmd(hub, "volume", **args))["level"] == before
+    for op in ("toggle_mute", "mute", "unmute"):
+        assert (await cmd(hub, "volume", op=op))["muted"] is False
+    assert [a[0] for a in cec.called("send_button")] == ["volume_up", "volume_down", "volume_up", "mute", "mute_on", "mute_off"]
+    assert hub.backends.overlay.toasts[:2] == [("TV volume up", "info"), ("TV volume down", "info")]
+    assert (await cmd(hub, "volume", op="step", value=0))["level"] == before and len(cec.called("send_button")) == 6
+    assert (await cmd(hub, "volume", op="set", value=30))["level"] == 30
+
+
+async def test_volume_target_cec_says_so_when_the_tv_does_not_answer(hub: HubContext) -> None:
+    cec = hub.backends.cec
+    assert isinstance(cec, FakeCec)
+    hub.config.bundle.config.tv.volume_target = "cec"
+    cec.answers = False
+    with pytest.raises(m.ApiError) as err:
+        await cmd(hub, "volume", op="step", value=5)
+    assert err.value.code == "unavailable"
+
+
+async def test_volume_target_pi_never_touches_cec(hub: HubContext) -> None:
+    cec = hub.backends.cec
+    assert isinstance(cec, FakeCec)
+    await cmd(hub, "volume", op="step", value=5)
+    assert not cec.called("send_button")
+
+
+@pytest.mark.parametrize(
+    ("replies", "targets", "sent"),
+    [
+        ({}, ["5", "5"], True),  # an amplifier answers: it gets the press and the release
+        ({"5": "\tTx, Not Acknowledged (4), Max Retries"}, ["5", "0", "0"], True),  # no amplifier: the TV
+        ({"5": "Tx, Not Acknowledged (4)", "0": "Tx, Not Acknowledged (4)"}, ["5", "0"], False),
+    ],
+)
+async def test_a_cec_button_goes_to_the_amplifier_else_the_tv(
+    tmp_path: Path, replies: dict[str, str], targets: list[str], sent: bool
+) -> None:
+    class Cec(FakeProcess):
+        async def run(self, argv: Any, **kw: Any) -> RunResult:
+            await super().run(argv, **kw)
+            return RunResult(0, replies.get(argv[argv.index("--to") + 1], ""))
+
+    process = Cec()
+    device = tmp_path / "cec0"
+    device.touch()
+    assert await CecCtlBackend(process, str(device)).send_button("volume_up") is sent
+    ran = [list(c[1][0]) for c in process.calls if c[0] == "run"]
+    assert [a[a.index("--to") + 1] for a in ran] == targets
+    assert ran[0] == ["cec-ctl", "-d", str(device), "--to", "5", "--user-control-pressed", "ui-cmd=0x41"]
+    if sent:
+        assert ran[-1][-1] == "--user-control-released"

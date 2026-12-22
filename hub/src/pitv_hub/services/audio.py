@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..api import models as m
 from ..api.commands import CommandContext
-from ..backends.base import SinkInfo, VolumeInfo
+from ..backends.base import CecKey, SinkInfo, VolumeInfo
 from ..edid import parse_edid
 
 if TYPE_CHECKING:
@@ -151,6 +151,8 @@ class AudioService:
     async def volume(self, _ctx: CommandContext, a: m.VolumeArgs) -> dict[str, Any]:
         b = self.hub.backends.audio
         ceiling = self._settings.max_volume
+        if a.op != "set" and self.hub.config.bundle.config.tv.volume_target == "cec":
+            return await self._tv_volume(a)
         if a.op == "set":
             if a.value is None or not 0 <= a.value <= 150:
                 raise m.ApiError("invalid_args", "set needs value 0-100")
@@ -168,6 +170,33 @@ class AudioService:
         if a.op in ("set", "step"):
             self._remember(v)
         return await self._publish(v, overlay=True)
+
+    async def _tv_volume(self, a: m.VolumeArgs) -> dict[str, Any]:
+        """``tv.volume_target: cec`` (E07-S08): step and mute press the TV remote's buttons, and the Pi's own level stays as it is.
+
+        CEC can only step, so ``set`` (an exact level) still sets the Pi's level. One ``step`` is one press, whatever its size.
+        """
+        key: CecKey
+        v = await self.hub.backends.audio.volume()
+        if a.op == "step":
+            step = a.value if a.value is not None else DEFAULT_STEP
+            if step == 0:
+                return {"level": v.level, "muted": v.muted}
+            key, label = ("volume_up", "TV volume up") if step > 0 else ("volume_down", "TV volume down")
+        elif a.op == "mute":
+            key, label = "mute_on", "TV muted"
+        elif a.op == "unmute":
+            key, label = "mute_off", "TV sound on"
+        else:
+            key, label = "mute", "TV mute"
+        cec = self.hub.backends.cec
+        if not (cec.available and await cec.send_button(key)):
+            raise m.ApiError("unavailable", "The TV does not answer over HDMI-CEC. Set tv.volume_target to pi in config.yaml.")
+        try:
+            await self.hub.backends.overlay.toast(label, "info", 1500)
+        except Exception:
+            log.debug("overlay unavailable for toast")
+        return {"level": v.level, "muted": v.muted}
 
     async def audio_output(self, _ctx: CommandContext, a: m.AudioOutputArgs) -> dict[str, Any]:
         b = self.hub.backends.audio
