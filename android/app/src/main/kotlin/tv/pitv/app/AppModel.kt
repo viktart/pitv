@@ -33,6 +33,7 @@ import tv.pitv.core.ActionFinished
 import tv.pitv.core.AudioSettings
 import tv.pitv.core.BluetoothState
 import tv.pitv.core.ButtonAction
+import tv.pitv.core.Compatibility
 import tv.pitv.core.ConnectionState
 import tv.pitv.core.HubClient
 import tv.pitv.core.HubClientException
@@ -85,6 +86,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val hubs = MutableStateFlow(store.hubs())
     val addingHub = MutableStateFlow(false)
     val revokedNotice = MutableStateFlow(false)
+
+    /** Set when this app and the hub do not speak the same protocol: the app then shows what to update instead of the remote. */
+    val incompatible = MutableStateFlow<Compatibility?>(null)
     val status = MutableStateFlow("")
     val error = MutableStateFlow<String?>(null)
 
@@ -522,6 +526,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     http = HubHttp("https://$host:$port", client = Pinning.pinnedClient(defaultOkHttp(), presented))
                     probed
                 }
+            Compatibility.check(info).takeIf { it != Compatibility.Ok }?.let {
+                incompatible.value = it
+                pairingBusy.value = false
+                return@launch
+            }
             pendingHub = SavedHub(info.id, info.name, host, port, fingerprint)
             _pairingId.value = http.pairStart(PairStartRequest(Build.MODEL ?: "Android", "android")).pairingId
         }.onFailure { error.value = describe(it) }
@@ -550,6 +559,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             pairingBusy.value = false
         }
 
+    /** The hub may have been updated since pairing, so it is asked again on every connection. */
+    private fun checkCompatibility(h: SavedHub) =
+        viewModelScope.launch {
+            val info =
+                runCatching { HubHttp(h.httpBase, client = Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)).info() }.getOrNull()
+                    ?: return@launch // unreachable: the connection state already says so
+            val verdict = Compatibility.check(info)
+            if (verdict == Compatibility.Ok || hub.value?.id != h.id) return@launch
+            client?.stop()
+            client = null
+            MediaControlService.stop(getApplication())
+            linkChanged(Link.Offline)
+            incompatible.value = verdict
+        }
+
+    /** "Try again" on the update screen. */
+    fun retryCompatibility() {
+        incompatible.value = null
+        reconnect()
+    }
+
     /** "Retry now": drop the connection attempt in progress and start over. */
     fun reconnect() {
         val h = hub.value ?: return
@@ -561,6 +591,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun select(h: SavedHub) {
         if (h.id == hub.value?.id) return
         val token = store.token(h.id) ?: return
+        incompatible.value = null
         MediaControlService.stop(getApplication())
         store.saveHub(h)
         hub.value = h
@@ -643,6 +674,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     ) {
         client?.stop()
         linkChanged(Link.Connecting)
+        checkCompatibility(h)
         client =
             HubClient(viewModelScope, OkHttpTransport(Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)), h.wsUrl, token).also { c ->
                 c.start()
@@ -650,6 +682,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     c.state.collect {
                         if (it is ConnectionState.Connected) {
+                            checkCompatibility(h)
                             playbackStampMs = System.currentTimeMillis()
                             hubState.value = it.hello.state
                             syncIrCache(it.hello.state)
@@ -707,6 +740,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun forget() {
+        incompatible.value = null
         MediaControlService.stop(getApplication())
         client?.stop()
         store.forget()

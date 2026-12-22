@@ -82,7 +82,7 @@ Acceptance criteria:
   - provides HTTP helpers with Bearer auth
   - `[fake]`
 - [ ] While in the foreground it reconnects with backoff from 250 ms up to 2 s. Pending commands fail with "disconnected" and are never replayed (NFR-REL-02). `[fake]`
-- [ ] Compatibility check against `/info` (`api`, `min_client_api`) shows an "Update the app" or "Update the hub" screen when they're incompatible. `[fake]`
+- [x] Compatibility check against `/info` (`api`, `min_client_api`) shows an "Update the app" or "Update the hub" screen when they're incompatible. `[fake]`
 - [ ] Contract smoke test: `tools/test-mobile-contract.sh` starts the fake hub, then runs a client test that pairs (code taken from `pitvctl pair` on the fake hub), connects, sends `play` and receives `evt playback`. `[fake]`
 
 ### E09-S05 — Discovery
@@ -175,3 +175,6 @@ Acceptance criteria:
 - **2026-12-08 · ktlint.** Added the ktlint Gradle plugin (`.editorconfig`: 160 columns, function/property naming rules off for Compose); sources were auto-formatted and `./gradlew ktlintCheck test :app:assembleDebug` is clean. Lint (`:app:lintDebug`) was clean earlier.
 
 - **2026-12-08 · Android app unit tests.** `SavedHub.encode/parse` extracted and covered by 3 JVM tests in `:app` (`./gradlew :app:testDebugUnitTest`). UI/Keystore code is untested until a device or emulator is available.
+
+- **2026-12-22 · E09-S04 "Update the app / Update the hub" screen (iOS and Android).** The rule is `Compatibility` (`PiTVKit`, `:core`): `min_client_api` above the app's 1 means update the app, `api` below 1 means update the hub. It is checked before pairing and on every connection, because the hub only refuses an old client at pairing and may be updated later. The screen offers *Try again* and, when paired, *Forget this TV*. Tests: `CompatibilityTest` (Kotlin), `UpdateScreenUiTest` (emulator) and `UpdateScreenUITests` (simulator), each with a few lines of stand-in hub inside the test. The share extension and `ShareActivity` show the hub's own error instead.
+

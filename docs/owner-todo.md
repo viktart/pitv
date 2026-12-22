@@ -4,15 +4,16 @@
 
 Checked on the Pi with the test page, not on a real film page or a phone. In order:
 
+0. **SSH to the Pi stopped working for Claude** (2026-12-22, after the restart): your key has a passphrase and the Mac's agent no longer holds it. Run `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` (or `! ssh-add ...` inside Claude Code). Then Claude can run the end-to-end test of item 6 on the emulator and deploy.
 1. **Put the new apps on your phones** (the Pi already has the new hub): Android `./gradlew :app:installDebug`; iPhone from Xcode (`cd ios && xcodegen generate`).
 2. **Close Brave on the Pi once** and remove any hand-loaded "Pi TV" extension in `brave://extensions`. Start Brave from the Pi TV tile: a Brave opened from the desktop menu has no extension.
 3. **Film page** (`testing.md` 5.2): start a video, then from iPhone, Android and the web remote try play/pause, seek, speed, Subtitles, Audio, Quality, Fill screen plus F11. Also the lock-screen card, the Android playback notification, and "Play page on TV" in Brave's right-click menu.
 4. **The three players of the example site** (E13-S11 part A, first box): needs you to pass the site's check.
 5. **Decision: autoplay flag.** Recommended: do not add it (click the page's play button once).
-6. **Real-phone end-to-end tests** (never run yet for this story): `tools/test-e2e.sh --only test11b_PageVideoTrackMenus` / `t14b_pageVideoTrackMenus`, and guided step `page-video-menus`.
+6. **End-to-end tests against the Pi** (never run yet for this story, on phone or emulator): `tools/test-e2e.sh --ios --only test11b_PageVideoTrackMenus`, `tools/test-e2e.sh --android --only t14b_pageVideoTrackMenus`, and `tools/test-e2e.sh --guided --only page-video-menus`. Close Brave on the Pi first.
 7. **Known bugs KB-1 to KB-3** stay parked as you decided (`known-bugs.md`); say if you want them fixed.
 
-Not started: the Android "update the app / update the hub" screen (E09-S04), and `tv.volume_target: cec` (E07-S08, Could; your TV has no CEC).
+Also built on 2026-12-22, nothing for you to do unless you want to: the "Update the app / Update the hub" screen in both apps (E09-S04), and `tv.volume_target: cec` (E07-S08), which is untested on a device because your TV has no CEC and is not yet deployed to the Pi.
 
 ## Earlier: everything that needs you, from the autonomous run of 2026-12-18
 

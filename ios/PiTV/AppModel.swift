@@ -44,6 +44,8 @@ final class AppModel {
     /// True once the hub has been unreachable long enough that the UI should say so (a normal connect at launch doesn't count).
     private(set) var offlineNoticeVisible = false
     var revokedNotice = false
+    /// Set when this app and the hub do not speak the same protocol: the app then shows what to update instead of the remote.
+    private(set) var incompatible: Compatibility?
     /// The target of a scrub from the touch surface (E10-S11): the Now Playing scrubber follows it.
     private(set) var scrubTarget: Double?
     /// The last Bluetooth list and sound settings the hub sent (E16); nil until this phone has asked.
@@ -108,7 +110,8 @@ final class AppModel {
                 pairingFingerprint = probe.presentedFingerprint
                 http = HubHTTP(base: URL(string: "https://\(hub.host):\(hub.port)")!, fetch: HubHTTP.pinned(probe.presentedFingerprint))
             }
-            guard Compatibility.check(info) == .ok else { pairing = .failed("Incompatible hub. Update the app or the hub."); return }
+            let verdict = Compatibility.check(info)
+            guard verdict == .ok else { incompatible = verdict; pairing = .idle; return }
             let r = try await http.pairStart(PairStartRequest(deviceName: deviceName, platform: "ios"))
             pairing = .entering(pairingId: r.pairingId, expiresIn: r.expiresIn)
         } catch { pairing = .failed(Self.describe(error)) }
@@ -145,10 +148,12 @@ final class AppModel {
         guard let hub = current, let token = tokens.token(hubId: hub.id) else { return }
         let c = HubClient(url: hub.wsURL, token: token, transport: URLSessionTransport(pinnedFingerprint: hub.tlsFingerprint))
         client = c
+        checkCompatibility(hub)
         tasks.append(Task { [weak self] in
             for await s in await c.states() {
                 self?.connectionChanged(s)
                 if s == .connected {
+                    self?.checkCompatibility(hub)
                     let hello = await c.hello
                     self?.hubState = hello?.state
                     self?.hubPushEnabled = hello?.push?.enabled ?? false
@@ -179,6 +184,24 @@ final class AppModel {
                 self?.offlineNoticeTask = nil
             }
         }
+    }
+
+    /// The hub may have been updated since pairing, so it is asked again on every connection (E09-S04).
+    private func checkCompatibility(_ hub: HubRecord) {
+        let http = HubHTTP(base: hub.httpBase, fetch: HubHTTP.pinned(hub.tlsFingerprint))
+        tasks.append(Task { [weak self] in
+            guard let info = try? await http.info() else { return }  // unreachable: the connection state already says so
+            let verdict = Compatibility.check(info)
+            guard let self, verdict != .ok, self.current?.id == hub.id else { return }
+            self.disconnect()
+            self.incompatible = verdict
+        })
+    }
+
+    /// "Try again" on the update screen.
+    func retryCompatibility() {
+        incompatible = nil
+        connect()
     }
 
     func disconnect() {
@@ -231,6 +254,7 @@ final class AppModel {
     func select(hub: HubRecord) {
         guard hub.id != current?.id else { return }
         prefs.lastHubId = hub.id
+        incompatible = nil
         current = hub; hubState = nil; apps = []; actions = []
         connect()
     }
@@ -238,7 +262,7 @@ final class AppModel {
     func forgetCurrentHub() {
         guard let hub = current else { return }
         tokens.deleteToken(hubId: hub.id); prefs.remove(hubId: hub.id)
-        hubs = prefs.hubs; current = nil; hubState = nil
+        hubs = prefs.hubs; current = nil; hubState = nil; incompatible = nil
         disconnect()
     }
 

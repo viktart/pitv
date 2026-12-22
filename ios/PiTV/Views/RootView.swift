@@ -9,7 +9,13 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if model.isPaired { shell } else { OnboardingView() }
+            if let verdict = model.incompatible {
+                UpdateView(verdict: verdict)
+            } else if model.isPaired {
+                shell
+            } else {
+                OnboardingView()
+            }
         }
         .environment(router)
         .sheet(isPresented: $router.showSettings) { SettingsView() }
