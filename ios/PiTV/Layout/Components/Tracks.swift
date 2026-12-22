@@ -22,7 +22,9 @@ struct PlayerExtras: View {
         if !menus.isEmpty || playback.page != nil {
             VStack(spacing: 10) {
                 if !menus.isEmpty {
-                    HStack(spacing: 8) { ForEach(menus) { menu($0) } }
+                    HStack(spacing: 8) {
+                        ForEach(menus) { menu in TrackMenuButton(menu: menu) { model.selectTrack(menu.kind, $0) }.equatable() }
+                    }
                 }
                 if let page = playback.page {
                     Toggle("Fill screen", isOn: Binding(get: { page.fill }, set: { model.setFill($0) }))
@@ -33,17 +35,23 @@ struct PlayerExtras: View {
             }
         }
     }
+}
 
-    private func menu(_ menu: TrackMenu) -> some View {
+/// One menu. It is equal while its entries are, so the position updates (one a second while playing) do not rebuild a menu
+/// that is open: a tap on an entry during a rebuild was lost.
+private struct TrackMenuButton: View, Equatable {
+    let menu: TrackMenu
+    let select: (String?) -> Void
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.menu == b.menu }
+
+    var body: some View {
         Menu {
-            Picker(menu.title, selection: Binding<String?>(
-                get: { menu.entries.first(where: \.selected)?.id },
-                set: { model.selectTrack(menu.kind, $0) }
-            )) {
+            Picker(menu.title, selection: Binding<String?>(get: { menu.entries.first(where: \.selected)?.id }, set: { select($0) })) {
                 ForEach(menu.entries, id: \.id) { Text($0.label).tag($0.id) }
             }
         } label: {
-            Label(menu.title, systemImage: icon(menu.kind)).font(.subheadline.weight(.medium)).lineLimit(1)
+            Label(menu.title, systemImage: icon).font(.subheadline.weight(.medium)).lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: Theme.tapTarget)
                 .background(Theme.surface, in: Capsule()).foregroundStyle(Color.primary)
         }
@@ -51,8 +59,8 @@ struct PlayerExtras: View {
         .accessibilityIdentifier("track-menu-\(menu.kind.rawValue)")
     }
 
-    private func icon(_ kind: TrackMenu.Kind) -> String {
-        switch kind {
+    private var icon: String {
+        switch menu.kind {
         case .subtitles: "captions.bubble"
         case .audio: "waveform"
         case .quality: "sparkles.tv"
