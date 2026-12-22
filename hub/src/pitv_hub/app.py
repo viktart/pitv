@@ -11,7 +11,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from . import __version__, paths
 from .activity import Activity
@@ -32,6 +32,7 @@ from .services.events import EventBus, SessionQueue, StateStore
 from .services.input import InputService
 from .services.launcher import LauncherSupervisor
 from .services.mirror import MirrorService, MirrorSessionWatcher
+from .services.page_bridge import PageBridge
 from .services.pairing import AdminToken, DeviceStore, PairingService
 from .services.playback import PlaybackService
 from .services.push import PushService
@@ -74,6 +75,12 @@ class SessionRegistry:
     def __len__(self) -> int:
         return len(self._sessions)
 
+    def tell(self, session_id: str, evt: str, data: dict[str, Any]) -> None:
+        """An event for one connection only (the phone whose command it is about)."""
+        s = self._sessions.get(session_id)
+        if s is not None:
+            s.queue.put({"t": "evt", "evt": evt, "data": data})
+
     def close_device(self, device_id: str, code: int = 4401) -> int:
         n = 0
         for s in list(self._sessions.values()):
@@ -112,6 +119,7 @@ class HubContext:
     hooks: Hooks
     fake: bool
     playback: PlaybackService | None = None
+    page_bridge: PageBridge | None = None
     input: InputService | None = None
     apps_service: AppService | None = None
     audio_service: AudioService | None = None
@@ -238,6 +246,8 @@ class HubContext:
             await self.push_service.stop()
         if self.actions_service is not None:
             await self.actions_service.stop()
+        if self.page_bridge is not None:
+            self.page_bridge.close()
 
     def install_sighup(self, loop: asyncio.AbstractEventLoop) -> None:
         def _reload() -> None:
@@ -289,6 +299,7 @@ def build_context(
         hooks=Hooks(),
         fake=fake,
     )
+    ctx.page_bridge = PageBridge(ctx)  # before the playback service, which listens to it
     cm.on_reload = ctx._on_reload
     devices.on_revoked = ctx._on_device_revoked
     register_core_commands(ctx)
@@ -307,6 +318,11 @@ def _wire_fake_app_windows(ctx: HubContext) -> None:
         return
 
     def opened(argv: Sequence[str], name: str) -> None:
+        browser = next((b for b in ctx.config.bundle.config.browser.browsers.values() if b.command[0] == argv[0]), None)
+        if browser is not None and browser.app_id:  # the browser comes to the front, like a launched app
+            windows.close_window(browser.app_id)
+            windows.open(browser.app_id, "Browser")
+            return
         entry = next((a for a in ctx.config.bundle.apps if a.kind == "command" and a.command and a.command[0] == argv[0]), None)
         if entry is None or not entry.app_id:
             return

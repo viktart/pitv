@@ -23,7 +23,13 @@ export const CLOSE_SLOW_CLIENT = 4429;
  * @property {boolean} live
  * @property {QueueItem[]} queue
  * @property {{ code: string, message: string } | null} error
+ * @property {string} player mpv | page (a video in a web page, E13-S11); an older hub does not say: mpv
+ * @property {Tracks | null} tracks
+ * @property {PageInfo | null} page
  */
+/** @typedef {{ id: string, label: string, lang: string | null, selected: boolean }} Track `id` is opaque: it goes back in select_track */
+/** @typedef {{ subtitles: Track[] | null, audio: Track[] | null, quality: Track[] | null }} Tracks null: the player cannot switch that kind */
+/** @typedef {{ origin: string, top_host: string, fill: boolean, adapter: string | null }} PageInfo */
 /** @typedef {{ address: string, name: string, audio: boolean, paired: boolean, connected: boolean, trusted: boolean }} BluetoothDevice */
 /** @typedef {{ available: boolean, scanning: boolean, pairing: string | null, devices: BluetoothDevice[] }} BluetoothState */
 /** @typedef {{ start_volume: number | null, max_volume: number, delay_ms: Record<string, number>, volumes: Record<string, number> }} AudioSettings */
@@ -102,6 +108,29 @@ export function parseQueueItem(v) {
   };
 }
 
+/** @param {unknown} v @returns {Track[] | null} */
+function parseTrackList(v) {
+  if (!Array.isArray(v)) return null;
+  return v.filter(isObject).map((t) => ({
+    id: str(t.id),
+    label: str(t.label),
+    lang: strOrNull(t.lang),
+    selected: bool(t.selected),
+  }));
+}
+
+/** @param {unknown} v @returns {Tracks | null} */
+function parseTracks(v) {
+  if (!isObject(v)) return null;
+  return { subtitles: parseTrackList(v.subtitles), audio: parseTrackList(v.audio), quality: parseTrackList(v.quality) };
+}
+
+/** @param {unknown} v @returns {PageInfo | null} */
+function parsePage(v) {
+  if (!isObject(v)) return null;
+  return { origin: str(v.origin), top_host: str(v.top_host), fill: bool(v.fill), adapter: strOrNull(v.adapter) };
+}
+
 /** @param {unknown} v @returns {Playback} */
 export function parsePlayback(v) {
   const o = obj(v);
@@ -116,6 +145,9 @@ export function parsePlayback(v) {
     live: bool(o.live),
     queue: arr(o.queue).map(parseQueueItem),
     error: isObject(e) ? { code: str(e.code), message: str(e.message) } : null,
+    player: str(o.player, 'mpv'),
+    tracks: parseTracks(o.tracks),
+    page: parsePage(o.page),
   };
 }
 

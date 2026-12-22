@@ -1,0 +1,32 @@
+{
+  "t": "evt",
+  "evt": "playback",
+  "data": {
+    "status": "paused",
+    "item": {
+      "id": "page",
+      "url": "https://films.example.com/clip",
+      "title": "Clip",
+      "thumbnail": null,
+      "source": "browser"
+    },
+    "position": 3.0,
+    "duration": 60.0,
+    "paused": true,
+    "speed": 1.0,
+    "live": false,
+    "queue": [],
+    "player": "page",
+    "tracks": {
+      "subtitles": null,
+      "audio": null,
+      "quality": null
+    },
+    "page": {
+      "origin": "films.example.com",
+      "top_host": "films.example.com",
+      "fill": true,
+      "adapter": null
+    }
+  }
+}

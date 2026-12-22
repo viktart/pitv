@@ -78,6 +78,7 @@ class FakePlayer(Recorder):
         self._pos = 0.0
         self._loaded = False
         self.audio_only = False  # what `track-list` reports: music has no video track
+        self.tracks: list[dict[str, Any]] | None = None  # a fuller `track-list`, for the subtitle and audio menus
         self.last_options: PlayerOptions | None = None
 
     # -- protocol
@@ -132,6 +133,12 @@ class FakePlayer(Recorder):
         elif name == "set_property" and args[0] == "speed":
             self._speed = float(args[1])
             self._prop("speed", self._speed)
+        elif name == "set_property" and args[0] in ("sid", "aid"):
+            kind = "sub" if args[0] == "sid" else "audio"
+            for t in self.tracks or []:
+                if t["type"] == kind:
+                    t["selected"] = t["id"] == args[1]
+            self._prop(str(args[0]), args[1])
         elif name == "seek":
             target = float(args[0]) if len(args) > 1 and str(args[1]).startswith("absolute") else self._pos + float(args[0])
             self._pos = min(max(0.0, target), self._item_duration() or target)
@@ -181,10 +188,14 @@ class FakePlayer(Recorder):
             "playlist": self._playlist_value(),
             "playlist-pos": self._index,
             "idle-active": not self.running,
-            "track-list": [{"type": "audio", "selected": True}]
-            if self.audio_only
-            else [{"type": "video", "selected": True, "albumart": False}, {"type": "audio", "selected": True}],
+            "track-list": self._track_list(),
         }.get(prop)
+
+    def _track_list(self) -> list[dict[str, Any]]:
+        if self.tracks is not None:
+            return [dict(t) for t in self.tracks]
+        audio = {"type": "audio", "id": 1, "selected": True}
+        return [audio] if self.audio_only else [{"type": "video", "id": 1, "selected": True, "albumart": False}, audio]
 
     async def stop(self) -> None:
         self._rec("stop")
@@ -238,6 +249,7 @@ class FakePlayer(Recorder):
                 self._prop("speed", self._speed)
                 self._prop("playlist", self._playlist_value())
                 self._prop("playlist-pos", self._index)
+                self._prop("track-list", self._track_list())
                 self._prop("time-pos", self._pos)
                 idx = self._index
                 while self._index == idx:

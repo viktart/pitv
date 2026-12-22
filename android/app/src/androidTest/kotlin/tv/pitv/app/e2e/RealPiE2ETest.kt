@@ -527,6 +527,25 @@ class RealPiE2ETest {
         assertTrue("Close closes Brave on the Pi", poll(15_000) { !w.piProc("brave") })
     }
 
+    // E13-S11: a video in a web page. The test page on the Pi plays by itself (muted); a subtitle picked here is on in the page.
+    @Test fun t14b_pageVideoTrackMenus() {
+        assumeTrue("Brave is already open on the TV; not adding a tab to the owner's browser", !w.piProc("brave"))
+        launchConnected()
+        try {
+            assertTrue("the test page plays in Brave on the TV", w.openPageVideo())
+            expectHub("the page video is what plays", "playback.player", "equals" to "page", timeoutS = 10.0)
+            tap("mini-player")
+            waitTag("track-menu-subtitles")
+            rule.onNodeWithTag("track-menu-subtitles").performScrollTo().performClick()
+            waitText("Polski")
+            rule.onNodeWithText("Polski").performClick()
+            assertTrue("the page switched its subtitles", poll(15_000) { w.pageSubtitle() == "Polski" })
+            pass(testName.methodName, "Polish subtitles on in the page", screenshot = true)
+        } finally {
+            w.closePageVideo()
+        }
+    }
+
     @Test fun t15_confirmActionAsksFirstAndRunsOnThePi() {
         assumeFalse("Brave is open on the TV; 'Restart browser' would close it", w.piProc("brave"))
         launchConnected()

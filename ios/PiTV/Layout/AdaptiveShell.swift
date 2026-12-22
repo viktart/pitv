@@ -9,6 +9,7 @@ struct AdaptiveShell: View {
     @State private var alternate = false
     @State private var showKeyboard = false
     @State private var showApps = false
+    @State private var showPlayer = false
     @FocusState private var typing: Bool
 
     private var auto: TVContext { TVContext.resolve(foreground: model.hubState?.foreground, apps: model.apps) }
@@ -42,6 +43,7 @@ struct AdaptiveShell: View {
         .onChange(of: context) { _, _ in alternate = false }
         .sheet(isPresented: $showKeyboard) { KeyboardSheet() }
         .sheet(isPresented: $showApps) { ControlSheet(initial: .apps) }
+        .sheet(isPresented: $showPlayer) { PlayerSheet() }
     }
 
     // MARK: header
@@ -128,6 +130,8 @@ struct AdaptiveShell: View {
 
     private var browse: some View {
         VStack(spacing: 12) {
+            // A video in the page is playing: its controls are one tap away, and the trackpad stays.
+            if model.playback?.isPage == true && model.hasMedia { MiniPlayer(onOpen: { showPlayer = true }) }
             if alternate { dpad(captions: nil) } else {
                 TrackpadSurface()
                 PointerButtons()

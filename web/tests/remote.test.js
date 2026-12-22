@@ -127,3 +127,19 @@ Deno.test('apps, actions, TV, audio, AirPlay and system buttons send their comma
     ['system', { op: 'reboot', confirm: true }],
   ]);
 });
+
+Deno.test('choosing a track and filling the screen send what the fixtures say', async () => {
+  const sent = [];
+  const client = { send: (cmd, args) => (sent.push([cmd, args]), Promise.resolve({})) };
+  const remote = createRemote({ client, playback: () => null });
+  await remote.selectTrack('subtitles', '2:Polski pełne');
+  await remote.selectTrack('subtitles', null);
+  await remote.fill(true);
+  const fixture = (file) =>
+    JSON.parse(Deno.readTextFileSync(new URL(`../../protocol/fixtures/${file}`, import.meta.url)));
+  const off = fixture('cmd_playback_select_track_off.json');
+  const fill = fixture('cmd_playback_fill.json');
+  assertEquals(sent[0][1], { op: 'select_track', value: { kind: 'subtitles', id: '2:Polski pełne' } });
+  assertEquals(sent[1], [off.cmd, off.args]);
+  assertEquals(sent[2], [fill.cmd, fill.args]);
+});

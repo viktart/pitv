@@ -248,6 +248,36 @@ public struct PlaybackError: Codable, Equatable, Sendable {
     public var message: String
 }
 
+/// One entry of a Subtitles, Audio or Quality menu (E13-S11, ADR-023). `id` is opaque: it goes back in `select_track`.
+public struct Track: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var label: String
+    public var lang: String?
+    public var selected: Bool
+    public init(id: String, label: String, lang: String? = nil, selected: Bool = false) {
+        self.id = id; self.label = label; self.lang = lang; self.selected = selected
+    }
+}
+
+/// `nil` for a kind: the player cannot tell or cannot switch it, and the menu is hidden.
+public struct Tracks: Codable, Equatable, Sendable {
+    public var subtitles: [Track]?
+    public var audio: [Track]?
+    public var quality: [Track]?
+    public init(subtitles: [Track]? = nil, audio: [Track]? = nil, quality: [Track]? = nil) {
+        self.subtitles = subtitles; self.audio = audio; self.quality = quality
+    }
+}
+
+/// Where a page video lives (`player == "page"` only).
+public struct PageInfo: Codable, Equatable, Sendable {
+    public var origin: String
+    public var topHost: String
+    public var fill: Bool
+    public var adapter: String?
+    enum CodingKeys: String, CodingKey { case origin, topHost = "top_host", fill, adapter }
+}
+
 public struct PlaybackState: Codable, Equatable, Sendable {
     public var status: String
     public var item: PlaybackItem?
@@ -259,7 +289,14 @@ public struct PlaybackState: Codable, Equatable, Sendable {
     public var queue: [PlaybackItem]
     public var error: PlaybackError?
     public var resumeFrom: Double?
-    enum CodingKeys: String, CodingKey { case status, item, position, duration, paused, speed, live, queue, error, resumeFrom = "resume_from" }
+    /// "mpv" or "page" (a video in a web page, controlled through the browser extension); absent from an older hub means mpv.
+    public var player: String?
+    public var tracks: Tracks?
+    public var page: PageInfo?
+    public var isPage: Bool { player == "page" }
+    enum CodingKeys: String, CodingKey {
+        case status, item, position, duration, paused, speed, live, queue, error, resumeFrom = "resume_from", player, tracks, page
+    }
 }
 
 public struct SinkRef: Codable, Equatable, Sendable {

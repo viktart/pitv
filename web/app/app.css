@@ -561,6 +561,61 @@ label {
   font-size: 0.75rem;
 }
 
+.badge {
+  padding: 0 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
+/* subtitles, audio and quality of what is playing (E13-S11) */
+.track-menus {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.track-menu {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.track-menu select {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 1rem; /* smaller and iOS zooms the page */
+}
+
+.fill-screen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--tap);
+}
+
+.fill-screen input {
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--accent);
+}
+
+/* the display rules above must not undo `hidden` */
+.badge[hidden],
+.track-menus[hidden],
+.fill-screen[hidden] {
+  display: none;
+}
+
 .scrubber {
   width: 100%;
   min-height: var(--tap);

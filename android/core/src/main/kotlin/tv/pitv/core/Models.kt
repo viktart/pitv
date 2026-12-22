@@ -240,6 +240,32 @@ data class PlaybackItem(
 @Serializable
 data class PlaybackError(val code: String, val message: String)
 
+/** One entry of a Subtitles, Audio or Quality menu (E13-S11, ADR-023). [id] is opaque: it goes back in `select_track`. */
+@Serializable
+data class Track(
+    val id: String,
+    val label: String,
+    val lang: String? = null,
+    val selected: Boolean = false,
+)
+
+/** Null for a kind: the player cannot tell or cannot switch it, and the menu is hidden. */
+@Serializable
+data class Tracks(
+    val subtitles: List<Track>? = null,
+    val audio: List<Track>? = null,
+    val quality: List<Track>? = null,
+)
+
+/** Where a page video lives (`player == "page"` only). */
+@Serializable
+data class PageInfo(
+    val origin: String,
+    @SerialName("top_host") val topHost: String,
+    val fill: Boolean = false,
+    val adapter: String? = null,
+)
+
 @Serializable
 data class PlaybackState(
     val status: String,
@@ -252,7 +278,13 @@ data class PlaybackState(
     val queue: List<PlaybackItem> = emptyList(),
     val error: PlaybackError? = null,
     @SerialName("resume_from") val resumeFrom: Double? = null,
-)
+    /** "mpv" or "page" (a video in a web page, controlled through the browser extension); absent from an older hub means mpv. */
+    val player: String? = null,
+    val tracks: Tracks? = null,
+    val page: PageInfo? = null,
+) {
+    val isPage get() = player == "page"
+}
 
 @Serializable
 data class SinkRef(val id: String, val name: String)

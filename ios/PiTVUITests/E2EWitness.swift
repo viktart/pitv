@@ -101,6 +101,18 @@ struct E2EWitness {
 
     func piProc(_ name: String) -> Bool { (call("GET", "/v1/pi/proc", query: ["name": name]).body?["running"] as? Bool) ?? false }
 
+    /// Plays the page-video test page (E13-S11) in Brave on the TV; true once the hub sees its video.
+    func openPageVideo() -> Bool { call("POST", "/v1/pi/page-video/open", timeout: 150).body?["ready"] as? Bool == true }
+
+    func closePageVideo() { _ = call("POST", "/v1/pi/page-video/close", timeout: 60) }
+
+    /// The subtitle track the page itself has switched on, as the extension reports it to the hub.
+    func pageSubtitle() -> String? {
+        let video = call("GET", "/v1/pi/page-video", timeout: 30).body?["video"] as? [String: Any]
+        let subtitles = (video?["tracks"] as? [String: Any])?["subtitles"] as? [[String: Any]]
+        return subtitles?.first { $0["selected"] as? Bool == true }?["label"] as? String
+    }
+
     func pairingCode() -> String? { call("GET", "/v1/pi/pairing-code", query: ["timeout": "15"], timeout: 30).body?["code"] as? String }
 
     func restartHub() -> (up: Bool, seconds: Double) {

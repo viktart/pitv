@@ -69,6 +69,7 @@ fun AdaptiveShell(vm: AppModel) {
     var alternate by remember { mutableStateOf(false) }
     var keyboard by remember { mutableStateOf(false) }
     var allApps by remember { mutableStateOf(false) }
+    var player by remember { mutableStateOf(false) }
     val context = override ?: TvContext.resolve(state?.foreground, apps)
     LaunchedEffect(context) { alternate = false }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -106,6 +107,8 @@ fun AdaptiveShell(vm: AppModel) {
                             DpadArea(vm, Modifier.weight(1f), captions = DPadCaptions.video, swipeCapable = true)
                         }
                     TvContext.Browse -> {
+                        // A video in the page is playing: its controls are one tap away, and the trackpad stays.
+                        if (pb?.isPage == true && pb.hasMedia) MiniPlayer(vm, { player = true })
                         if (alternate) {
                             DpadArea(vm, Modifier.weight(1f), swipeCapable = true)
                         } else {
@@ -125,6 +128,7 @@ fun AdaptiveShell(vm: AppModel) {
     }
     if (keyboard) KeyboardSheet(vm) { keyboard = false }
     if (allApps) ControlSheet(vm, ControlSection.Apps) { allApps = false }
+    if (player) PlayerSheet(vm) { player = false }
 }
 
 @Composable

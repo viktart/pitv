@@ -79,6 +79,7 @@ Record results in the table in §6 with the date and commit.
 - [ ] Trackpad: move, tap, two-finger tap (right-click), two-finger scroll, drag a window.
 - [ ] Keyboard: Polish diacritics and emoji typed into Brave's address bar.
 - [ ] Airplane mode on/off → reconnects within 2 s after the network returns.
+- [ ] A video in a web page (E13-S11): start it in Brave on the TV → the phone shows it as playing with "In browser"; pause, seek and speed work; Subtitles, Audio and Quality show when the player has them and switch what the TV shows; Fill screen plus F11 gives a full-screen picture; Home pauses it.
 
 ### 5.3 Share flows (each on iOS and Android)
 
@@ -141,6 +142,9 @@ Needs a Bluetooth speaker or headphones that can be put in pairing mode, and a T
 | 2026-12-19 | a9be5ff + `hwdec-codecs=hevc` | `share_to_frame.py` with mpv 0.42 (E04-S13) and HLS first (ADR-020/021) | **pass**: p50 2.93 s, p90 3.13 s | NFR-PERF-03: 10 of 10, min 2.74, max 3.51, no retry; the p90 miss of the direct streams (9.5 s) is gone, the p50 is 0.5 s above theirs |
 | 2026-12-19 | a9be5ff + `hwdec-codecs=hevc` | `frames.py` with mpv 0.42 (E04-S13; vo `gpu-next` on `waylandvk`) | pass | NFR-PERF-04: 1080p60 at 1.0×: 1 dropped of 3603 (0.03 %), CPU 19 % (0.40: 23 %); 1080p60 at 1.25×: 0 decoder drops, 23 % (output limited by the 60 Hz screen, as before); 1080p30 at 1.0×: 0, 13 %; 1080p30 at 1.25×: 0, 15 %; `throttled=0x0` |
 | 2026-12-20 | E13-S10 build (hub 0.1.0), VacuumTube 2.1.1 | `app_playback.py --start-runs 5 --long 600` (the YouTube TV app, clip `aqz-KE-bpKQ`) | start times pass; **playback has frame drops** | E13-S10, ADR-022. Cold start (app closed → `--deeplink` → `currentTime` > 0): 5 of 5, p50 2.67 s, p90 2.78 s. Warm handoff (app open on another video): 5 of 5, p50 1.36 s, p90 1.54 s. Playback: YouTube's auto quality chose **1280x720 at 60 fps** (not 1080p), 3604 frames per minute, **2.3 to 3.7 % dropped** over 10 minutes (6.1 % in the first minute), app CPU about 100 % of one core (machine 28 to 33 %), PSS 490 → 557 MB, 41 to 44 C, `throttled=0x0`, swap 0. Quality was not forced to 1080p. mpv on the same Pi for comparison (2026-12-19, mpv 0.42): 1080p60 0.03 % dropped, CPU 19 %; `share_to_frame.py` in the same session: p50 3.02 s (5 runs). Hub idle with the app open and paused, 10 min: 0.98 % CPU, peak 69.9 MB (NFR-PERF-05 met). Exit: no process left, debugging port closed. The 1 % drop target is not met by the app at the quality YouTube picks: the user guide tells to use Play now for the smoothest picture. Needs the owner's acceptance |
+| 2026-12-22 | E13-S11 build | `idle.py --clients 1 --admin`, 10 min, Brave open with a page video paused | pass | NFR-PERF-05: hub 0.80 % of one core, peak 68 MB. The extension's cost while the example film plays is not measured yet |
+
+The browser extension (E13-S11) is tested on the Mac without a Pi: `cd pi/native-host/extension && deno task check && deno task test`, and `cd hub && PITV_PAGE_VIDEO=1 .venv/bin/python -m pytest tests/page_video` (the real extension and native host in Playwright's Chromium, with a fake hub and the test page `tools/page-video/`; needs `uv sync --group web-e2e`, `.venv/bin/playwright install chromium` and ffmpeg). `tools/page-video/serve.sh` serves the same test page by hand, and `tools/fake-page-video.py` stands in for the extension against a fake hub.
 
 ## 7. Real-device end-to-end suite (E17)
 

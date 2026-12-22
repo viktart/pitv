@@ -1,0 +1,3 @@
+#!/bin/sh
+# Written by pi/install.sh (step brave-extension): the page-video host runs with the hub's Python environment.
+exec "@PITV_ROOT@/hub/.venv/bin/python" "@PITV_ROOT@/pi/native-host/pitv-page-host.py" "$@"

@@ -55,6 +55,8 @@ flowchart LR
 | `pitv-overlay` | Python + GTK4 + gtk4-layer-shell, persistent helper | Toasts, volume bar, loading, pairing code above all windows (ADR-012) |
 | Video | mpv + yt-dlp (`yt-dlp[default]`, includes yt-dlp-ejs) + Deno | Playback, spawned per session with a JSON IPC socket (ADR-002) |
 | Browser | Brave (default), Chromium/Chrome for DRM tiles | Web tiles and general browsing (ADR-009) |
+| Browser extension "Pi TV" | Manifest V3 in `pi/native-host/extension/`, loaded into Brave by the hub | "Play on TV" (FR-PLAY-16) and reporting and controlling a video in a web page (FR-PLAY-18, ADR-023) |
+| Page host | `pitv-page-host.py`, started by Brave (native messaging) with the hub's Python | Relays the extension to the hub's admin socket. Runs only while Brave does |
 | Input | `/dev/uinput` via python-evdev, plus `wtype` for Unicode text | Virtual keyboard + pointer (ADR-005) |
 | Windows | `wlrctl` (wlr-foreign-toplevel-management), labwc keybinds as fallback | Focus, minimize and close windows for Home/Desktop (ADR-010) |
 | Audio | PipeWire/WirePlumber via `wpctl` | Volume, mute, sink selection |
@@ -134,6 +136,8 @@ hub/src/pitv_hub/
 | `MirrorBackend` | `airplay_set(enabled)`, `airplay_status()`, `android_pair(host, port, code)`, `android_connect(host, port)`, `android_start(serial)`, `android_stop()` |
 | `SystemBackend` | `reboot()`, `shutdown()`, `status()` |
 
+`PageBridge` (`services/page_bridge.py`, E13-S11) sits next to them: the browser extension's end of a page video, with `tools/fake-page-video.py` as its fake (§5.6).
+
 The fakes record calls and simulate behavior: fake playback advances position once a second and ends at the duration; fake windows track focus; fake audio stores volume.
 
 ### 3.2 Session and process model
@@ -169,6 +173,9 @@ The fakes record calls and simulate behavior: fake playback advances position on
 | `~/.config/flex-launcher/config.ini` | **Generated**, do not edit | `pitvctl launcher render` |
 | `~/.config/mpv/{mpv.conf,input.conf,scripts/}` | Player config from `pi/mpv/` | installer |
 | `~/.config/systemd/user/pitv-*.{service,target,timer}` | Units from `pi/systemd/` | installer |
+| `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/tv.pitv.{play,page}.json` | Which programs the extension may start, and only that extension | installer (`brave-extension`) |
+| `~/.local/share/pitv/pitv-page-host` | Wrapper that runs the page host with the hub's Python | installer (`brave-extension`) |
+| `~/.config/pitv/browser-extension` | The extension's folder; when present the hub starts Brave with `--load-extension` | installer (`brave-extension`) |
 | `/etc/udev/rules.d/99-pitv-uinput.rules` | uinput access for group `input` | installer (sudo) |
 | `/etc/modules-load.d/pitv.conf` | Load `uinput` at boot | installer (sudo) |
 | `/etc/avahi/services/pitv.service` | mDNS advertisement | installer (sudo) |
@@ -357,6 +364,20 @@ Generated from `codec_preference` and `prefer_hls` and passed as `--ytdl-format`
 - Detect extraction errors from mpv `log-message` events (ytdl_hook) and the exit status.
 - On the first failure for a URL, run `ytdlp-update` (at most once per 6 h) and retry. On the second failure, show an error overlay and emit an error to the sender.
 
+### 5.6 Page video (E13-S11, ADR-023)
+
+A video in a web page stays in the browser; the phone controls it there.
+
+```
+<video> in any frame ── content.js ──port── background.js ──native messaging── pitv-page-host ──admin socket── hub
+                        (+ adapters.js)     (one video: the visible tab)        /api/v1/bridge/page
+```
+
+- `content.js` follows the frame's media events (no polling, no DOM observer) and carries out a fixed list of operations. `adapters.js` reads and clicks a player's own Voice, Quality and Subtitles menus; a player without an adapter gets play, pause, seek, speed, Fill and `<track>` subtitles.
+- `background.js` picks the playing (else last played) video of the focused window's visible tab (`select.js`) and keeps one native port.
+- In the hub, `page_bridge` holds the report and sends operations; `page_player` turns it into `state.playback` (`player: "page"`) while the browser is in front. `PlaybackService` sends each `playback` op to whichever player that is, and pauses the page video before mpv starts or resumes and on Home.
+- "Fill" is CSS only: the video's frame chain is stretched over the window (a script cannot ask for full-screen without a click). F11 does the rest.
+
 ## 6. Input design
 
 - Two uinput devices: **"Pi TV Keyboard"** (full keyboard key set) and **"Pi TV Pointer"** (REL_X/Y, BTN_LEFT/RIGHT/MIDDLE, REL_WHEEL/HWHEEL + hi-res).
@@ -384,6 +405,7 @@ labwc has no IPC socket and no D-Bus control. It speaks only Wayland and wlr pro
 - Pairing code shown on the TV only. Tokens are 32 random bytes, base64url. The hub stores the SHA-256 hash.
 - Every request after pairing carries `Authorization: Bearer <token>`.
 - The local CLI uses `admin.token` over the Unix socket `hub.sock`, which is never exposed on the network.
+- The page bridge (ADR-023) exists only on the admin socket. The admin token stays in the page host; the extension never sees it, acts only on messages from itself, and runs a fixed list of operations (no code is sent to it). The hub logs a page video's host, never its address or title.
 - No generic exec endpoint. Actions run from argv lists in `actions.yaml`. `shell:` strings are allowed only when the user writes them in config.
 - Log redaction: tokens, pairing codes and Authorization headers are never logged.
 - v1 transport is plain HTTP/WS (documented risk). E14 adds TLS with the certificate fingerprint pinned at pairing.

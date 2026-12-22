@@ -64,6 +64,8 @@ class WindowService:
         if key != self._last:
             self._last = key
             self.hub.state.set_foreground(fg)
+            if self.hub.playback is not None:
+                self.hub.playback.on_foreground_changed()  # a video in a web page is "now playing" only while the browser is in front
             self.hub.activity.touch()  # something is happening on the TV: keep looking closely for a while
         await self._no_dead_ends(app_id)
 

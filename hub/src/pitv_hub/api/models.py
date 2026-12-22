@@ -220,6 +220,35 @@ class PlaybackError(Msg):
 
 
 PlaybackStatus = Literal["idle", "loading", "playing", "paused", "error"]
+TrackKind = Literal["subtitles", "audio", "quality"]
+TRACKS_MAX = 50  # per kind
+TRACK_LABEL_MAX = 80
+
+
+class Track(Msg):
+    """One entry of a Subtitles, Audio or Quality menu (E13-S11, ADR-023). ``id`` is opaque to clients."""
+
+    id: str
+    label: str
+    lang: str | None = None
+    selected: bool = False
+
+
+class Tracks(Msg):
+    """``None`` for a kind: the player cannot tell or cannot switch it, and clients hide that menu."""
+
+    subtitles: list[Track] | None = None
+    audio: list[Track] | None = None
+    quality: list[Track] | None = None
+
+
+class PageInfo(Msg):
+    """Where a page video lives (``player: "page"`` only)."""
+
+    origin: str  # the host of the frame that holds the <video>
+    top_host: str  # the host of the page
+    fill: bool = False  # the video covers the browser window
+    adapter: str | None = None
 
 
 class PlaybackState(Msg):
@@ -233,6 +262,9 @@ class PlaybackState(Msg):
     queue: list[PlaybackItem] = Field(default_factory=list)
     error: PlaybackError | None = None
     resume_from: float | None = None
+    player: Literal["mpv", "page"] | None = None  # None = "mpv" (older hubs do not send it)
+    tracks: Tracks | None = None
+    page: PageInfo | None = None
 
 
 class SinkRef(Msg):
@@ -505,7 +537,9 @@ class NavArgs(Msg):
     to: Literal["home", "desktop", "tv"]
 
 
-PlaybackOp = Literal["toggle", "play", "pause", "stop", "seek", "seek_to", "scrub", "speed", "next", "subtitles", "audio_track"]
+PlaybackOp = Literal[
+    "toggle", "play", "pause", "stop", "seek", "seek_to", "scrub", "speed", "next", "subtitles", "audio_track", "select_track", "fill"
+]
 ScrubPhase = Literal["begin", "move", "end", "cancel"]
 
 
@@ -516,9 +550,27 @@ class ScrubValue(Msg):
     position: float | None = None
 
 
+class SelectTrackValue(Msg):
+    """``playback`` op ``select_track``. ``id: null`` turns subtitles off and is allowed only for them."""
+
+    kind: TrackKind
+    id: str | None
+
+
 class PlaybackArgs(Msg):
     op: PlaybackOp
-    value: float | str | dict[str, Any] | None = None
+    value: bool | float | str | dict[str, Any] | None = None
+
+    def number(self) -> float | None:
+        """The value as a number, or None when it is absent or something else (a bool is not a number here)."""
+        v = self.value
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    def track(self) -> SelectTrackValue:
+        try:
+            return SelectTrackValue.model_validate(self.value)
+        except ValueError as exc:
+            raise ApiError("invalid_args", "select_track needs {kind: subtitles|audio|quality, id: string | null}") from exc
 
     def scrub(self) -> ScrubValue:
         """The ``scrub`` value, validated; ``invalid_args`` when it is not an object with a known phase."""

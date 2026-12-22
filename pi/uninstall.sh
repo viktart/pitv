@@ -51,6 +51,13 @@ for f in "${HOME}/.config/labwc/autostart" "${HOME}/.config/labwc/rc.xml" "${HOM
   remove_block "${f}"
 done
 
+echo "==> browser extension hosts"
+for f in "${HOME}/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/tv.pitv.page.json" \
+  "${HOME}/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/tv.pitv.play.json" \
+  "${HOME}/.local/share/pitv/pitv-page-host" "${HOME}/.config/pitv/browser-extension"; do
+  remove_file "${f}"
+done
+
 echo "==> system files (sudo)"
 for f in /etc/udev/rules.d/99-pitv-uinput.rules /etc/modules-load.d/pitv.conf /etc/avahi/services/pitv.service \
   /etc/apt/sources.list.d/brave-browser-release.sources; do

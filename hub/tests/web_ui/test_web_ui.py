@@ -5,11 +5,16 @@ TV received."""
 from __future__ import annotations
 
 import asyncio
+import json
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from .conftest import Web
+
+FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "fixtures"
 
 
 def keys(web: Web) -> list[str]:
@@ -551,3 +556,66 @@ async def test_each_test_runs_in_the_engine_it_names(web: Web, device: object) -
     assert chromium == (web.page.engine == "chromium"), ua
     assert ("iPhone" in ua) == (web.page.engine == "webkit"), ua
     assert await web.page.eval("matchMedia('(pointer: coarse)').matches"), "a touch device"
+
+
+# ---------------------------------------------------------------------------------------------------- page video (E13-S11)
+
+
+async def start_page_video(web: Web) -> tuple[list[dict[str, Any]], Callable[[], None]]:
+    """Stand in for the browser extension: report the fixture's video, answer each operation, and keep what was asked.
+    Returns what was asked and how to disconnect."""
+    bridge, hub = web.live.hub.page_bridge, web.live.hub
+    assert bridge is not None
+    state = json.loads((FIXTURES / "bridge" / "bridge_page_state.json").read_text())["state"]
+    asked: list[dict[str, Any]] = []
+    tasks: set[asyncio.Task[None]] = set()
+
+    async def answer(msg: dict[str, Any]) -> None:
+        if msg["op"] == "select_track":
+            for t in state["tracks"][msg["value"]["kind"]]:
+                t["selected"] = t["id"] == msg["value"]["id"]
+        elif msg["op"] == "fill":
+            state["fill"] = msg["value"]
+        await bridge.handle(link, json.dumps({"t": "page_ack", "id": msg["id"], "ok": True}))
+        await bridge.handle(link, json.dumps({"t": "page_state", "state": state}))
+
+    async def send(text: str) -> None:
+        msg = json.loads(text)
+        asked.append(msg)
+        task = asyncio.create_task(answer(msg))
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+    async def close(code: int) -> None:
+        pass
+
+    link = bridge.attach(send, close)
+    hub.backends.windows.open("brave-browser")  # type: ignore[attr-defined]
+    await bridge.handle(link, json.dumps({"t": "page_state", "state": state}))
+    return asked, lambda: bridge.detach(link)
+
+
+MENUS = "[...document.querySelectorAll('.track-menu select')].map(s => [s.getAttribute('aria-label'), s.options[s.selectedIndex]?.text])"
+
+
+async def test_a_page_video_has_subtitle_audio_and_quality_menus(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    asked, disconnect = await start_page_video(web)
+    await page.wait_for_control("Now playing")
+    await page.tap("Now playing")
+    await page.wait_text("In browser")
+    await page.wait_for(f"JSON.stringify({MENUS}).includes('720p')", what="the menus")
+    assert await page.eval(MENUS) == [["Subtitles", "English full"], ["Audio", "Studio One"], ["Quality", "720p"]]
+    await page.eval(
+        "(() => { const s = document.querySelector('.track-menu select[data-menu=subtitles]');"
+        " s.selectedIndex = [...s.options].findIndex(o => o.text === 'Polski pełne'); s.dispatchEvent(new Event('change')); })()"
+    )
+    await page.wait_for(f"{MENUS}[0][1] === 'Polski pełne'", what="the chosen subtitle")
+    assert asked[-1]["op"] == "select_track" and asked[-1]["value"] == {"kind": "subtitles", "id": "2:Polski pełne"}
+    await page.eval("document.querySelector('.fill-screen input').click()")
+    await page.wait_for("document.querySelector('.fill-screen input').checked", what="fill on")
+    assert asked[-1]["op"] == "fill" and asked[-1]["value"] is True
+
+    disconnect()  # the browser closed
+    await page.wait_for("!document.querySelector('.track-menu') || document.querySelector('.player').hidden", timeout=2, what="menus gone")

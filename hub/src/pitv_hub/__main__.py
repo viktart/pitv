@@ -107,8 +107,9 @@ async def serve(hub: HubContext, host: str, port: int, admin_socket: Path | None
             admin_sock.bind(str(admin_socket))
         finally:
             os.umask(old_umask)
+        # WebSocket pings on: the page bridge has no application-level timeout, so this is what notices a dead link (E13-S11)
         admin = uvicorn.Server(
-            uvicorn.Config(create_app(hub, "admin"), uds=str(admin_socket), log_config=None, ws_ping_interval=None, ws_ping_timeout=None)
+            uvicorn.Config(create_app(hub, "admin"), uds=str(admin_socket), log_config=None, ws_ping_interval=20, ws_ping_timeout=20)
         )
         servers.append(admin)
 

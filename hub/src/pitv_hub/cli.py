@@ -32,6 +32,8 @@ app.add_typer(web_app, name="web")
 app.add_typer(bluetooth_app, name="bluetooth")
 app.add_typer(push_app, name="push")
 app.add_typer(launcher_app, name="launcher")
+page_app = typer.Typer(no_args_is_help=True, help="Videos in web pages (the Brave extension, E13-S11).")
+app.add_typer(page_app, name="page")
 
 JsonOpt = Annotated[bool, typer.Option("--json", help="machine-readable output")]
 EXIT_NOT_IMPLEMENTED = 2
@@ -140,7 +142,8 @@ def status(as_json: JsonOpt = False) -> None:
         typer.echo(f"{info['name']} (id {info['id'][:8]}…) hub {info['version']} api {info['api']}")
         typer.echo(f"foreground: {state['foreground']['app']}")
         title = (pb.get("item") or {}).get("title") or (pb.get("item") or {}).get("url") or "-"
-        typer.echo(f"playback:   {pb['status']} {title} pos={pb.get('position')} dur={pb.get('duration')} speed={pb['speed']}")
+        where = " (in the browser)" if pb.get("player") == "page" else ""
+        typer.echo(f"playback:   {pb['status']}{where} {title} pos={pb.get('position')} dur={pb.get('duration')} speed={pb['speed']}")
         v = state["volume"]
         typer.echo(f"volume:     {v['level']}%{' (muted)' if v['muted'] else ''}")
         typer.echo(f"tv:         power={state['tv']['power']} cec={state['tv']['cec_available']}")
@@ -161,11 +164,21 @@ def play(
 
 @app.command()
 def playback(op: str, value: Annotated[str | None, typer.Argument()] = None) -> None:
-    """Playback control: toggle|play|pause|stop|seek|seek_to|speed|next|subtitles|audio_track [value]."""
+    """Playback control: toggle|play|pause|stop|seek|seek_to|speed|next|subtitles|audio_track [value].
+
+    fill true|false (a video in a web page). select_track '{"kind": "subtitles", "id": null}' (ids: pitvctl page status).
+    """
 
     def go() -> None:
-        parsed: float | str | None = value
-        if value is not None:
+        parsed: bool | float | str | dict[str, Any] | None = value
+        if value in ("true", "false"):
+            parsed = value == "true"
+        elif value is not None and value.startswith("{"):
+            try:
+                parsed = json.loads(value)
+            except ValueError as exc:
+                raise CliError(f"not valid JSON: {exc}") from exc
+        elif value is not None:
             try:
                 parsed = float(value)
             except ValueError:
@@ -472,6 +485,39 @@ def doctor(as_json: JsonOpt = False) -> None:
 
     code = go()
     raise typer.Exit(code)
+
+
+@page_app.command("status")
+def page_status(as_json: JsonOpt = False) -> None:
+    """Whether the extension is connected, and the page video it picked."""
+
+    def go() -> None:
+        st = _api("GET", "/api/v1/admin/page")
+        if as_json:
+            _print(st)
+            return
+        if not st["connected"]:
+            typer.echo("extension: not connected")
+            return
+        typer.echo(f"extension: {st.get('ext_version') or '?'} ({st.get('browser') or 'browser'})")
+        v = st.get("video")
+        if not v:
+            typer.echo("video:     none in the visible tab")
+            return
+        typer.echo(f"video:     {v['status']} {v.get('media_title') or v.get('top_title') or '-'} ({v['origin']})")
+        typer.echo(f"position:  {v.get('position')} of {v.get('duration')}, speed {v['speed']}, adapter {v.get('adapter') or '-'}")
+        for kind, items in (v.get("tracks") or {}).items():
+            if items is not None:
+                names = ", ".join(("* " if t["selected"] else "") + t["label"] for t in items) or "none"
+                typer.echo(f"{kind + ':':<11}{names}")
+
+    _run(go)
+
+
+@page_app.command("dump")
+def page_dump() -> None:
+    """What every frame of the visible tab holds (videos, tracks, menu labels), to write new player adapters. Not stored."""
+    _run(lambda: _print(_api("POST", "/api/v1/admin/page/dump")))
 
 
 @app.command("ytdlp-update")

@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .. import API_VERSION, MIN_CLIENT_API
 from ..logsetup import request_id
 from ..services import system as system_service
+from . import bridge
 from . import models as m
 from .auth import (
     ADMIN_PRINCIPAL,
@@ -253,8 +254,10 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
     app.add_api_websocket_route("/api/v1/ws", ws_endpoint)
 
     if channel == "lan":
+        app.add_api_websocket_route(bridge.PATH, bridge.not_on_lan)
         add_web_routes(app, hub)  # the browser client (E15-S02); never on the admin socket
     if channel == "admin":
+        app.add_api_websocket_route(bridge.PATH, bridge.bridge_endpoint)
         _add_admin_routes(app, hub, Auth)
     return app
 
@@ -288,6 +291,17 @@ def _add_admin_routes(app: FastAPI, hub: HubContext, auth: Any) -> None:
         except ConfigError as exc:
             raise m.ApiError("invalid_args", str(exc), details={"problems": exc.problems, "file": exc.file}) from exc
         return {"config": result.config_changed, "apps": result.apps_changed, "actions": result.actions_changed}
+
+    @app.get("/api/v1/admin/page")
+    async def page_status(_p: Principal = auth) -> dict[str, Any]:
+        assert hub.page_bridge is not None
+        return hub.page_bridge.status()
+
+    @app.post("/api/v1/admin/page/dump")
+    async def page_dump(_p: Principal = auth) -> dict[str, Any]:
+        """What every frame of the visible tab holds, to write player adapters. Returned, never stored or logged."""
+        assert hub.page_bridge is not None
+        return await hub.page_bridge.command("dump", timeout=8.0)
 
     @app.get("/api/v1/admin/doctor")
     async def doctor(_p: Principal = auth) -> dict[str, Any]:

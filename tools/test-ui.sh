@@ -8,7 +8,11 @@ port=${PORT:-18766}
 work="$(mktemp -d /tmp/pitv-ui.XXXXXX)"
 export PITV_CONFIG_DIR="${work}/config" PITV_STATE_DIR="${work}/state" PITV_RUNTIME_DIR="${work}/run"
 mkdir -p "${PITV_CONFIG_DIR}" "${PITV_STATE_DIR}" "${PITV_RUNTIME_DIR}"
-cleanup() { [ -n "${hub_pid:-}" ] && kill "${hub_pid}" 2>/dev/null || true; rm -rf "${work}"; }
+cleanup() {
+  [ -n "${page_pid:-}" ] && kill "${page_pid}" 2>/dev/null || true
+  [ -n "${hub_pid:-}" ] && kill "${hub_pid}" 2>/dev/null || true
+  rm -rf "${work}"
+}
 trap cleanup EXIT
 
 (cd "${root}/hub" && exec uv run pitv-hub --fake --port "${port}" --no-advertise >"${work}/hub.log" 2>&1) &
@@ -22,5 +26,13 @@ token=$(curl -fsS -X POST "http://127.0.0.1:${port}/api/v1/pair/confirm" -H 'con
 
 cd "${root}/ios" && xcodegen generate >/dev/null
 export TEST_RUNNER_PITV_UI_HOST="127.0.0.1:${port}" TEST_RUNNER_PITV_UI_TOKEN="${token}"
-xcodebuild -project PiTV.xcodeproj -scheme PiTV -destination "platform=iOS Simulator,name=${sim}" \
-  -derivedDataPath "${root}/tmp/ios-dd" CODE_SIGNING_ALLOWED=NO -only-testing:PiTVUITests test 2>&1 | grep -E "error:|Test Case|\*\* TEST"
+run_ui() {
+  xcodebuild -project PiTV.xcodeproj -scheme PiTV -destination "platform=iOS Simulator,name=${sim}" \
+    -derivedDataPath "${root}/tmp/ios-dd" CODE_SIGNING_ALLOWED=NO "-only-testing:$1" test 2>&1 | grep -E "error:|Test Case|\*\* TEST"
+}
+run_ui PiTVUITests
+
+# E13-S11: a video in a web page, with the fake browser extension (it would get in the way of the tests above)
+"${root}/hub/.venv/bin/python" "${root}/tools/fake-page-video.py" >"${work}/page.log" 2>&1 &
+page_pid=$!
+TEST_RUNNER_PITV_UI_PAGE=1 run_ui PiTVUITests/PageVideoUITests

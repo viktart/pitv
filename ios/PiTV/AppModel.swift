@@ -269,6 +269,18 @@ final class AppModel {
         if let value { args["value"] = .number(value) }
         Task { _ = await send("playback", .object(args)) }
     }
+    /// Choose a subtitle, audio or quality entry (`id` nil turns subtitles off), or stretch a page video over the browser
+    /// window. Both can be refused by the player, so the hub's answer is shown.
+    func selectTrack(_ kind: TrackMenu.Kind, _ id: String?) {
+        report("playback", .object(["op": "select_track", "value": .object(["kind": .string(kind.rawValue), "id": id.map(JSONValue.string) ?? .null])]))
+    }
+
+    func setFill(_ on: Bool) { report("playback", .object(["op": "fill", "value": .bool(on)])) }
+
+    private func report(_ cmd: String, _ args: JSONValue) {
+        Task { if case .failure(let e) = await send(cmd, args) { lastToast = Self.describe(e) } }
+    }
+
     /// How this phone reaches the TV (FR-CTRL-10). iPhones have no infrared, so it is HDMI-CEC or nothing.
     var tvControl: TvControl.Method {
         TvControl.method(cecAvailable: hubState?.tv.cecAvailable, hasEmitter: false, hasIrSet: false)

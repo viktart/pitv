@@ -5,7 +5,7 @@
 import { browserTimers } from '../core/client.js';
 import { displayPosition, formatClock } from '../core/position.js';
 import { hasMedia } from '../core/remote.js';
-import { hostOf, queueLabel, speedLabel, SPEEDS } from '../core/view-model.js';
+import { hostOf, queueLabel, speedLabel, SPEEDS, trackMenus } from '../core/view-model.js';
 import { h } from './dom.js';
 import { bindPress } from './press.js';
 import { icon } from './svg.js';
@@ -34,6 +34,12 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
         const title = h('h3', { class: 'media-title' });
         const host = h('span', {});
         const live = h('span', { class: 'live', hidden: true }, 'LIVE');
+        const badge = h('span', { class: 'badge', hidden: true }, 'In browser');
+        const menus = h('div', { class: 'track-menus', hidden: true });
+        const fillBox = h('input', { type: 'checkbox' });
+        const fill = h('label', { class: 'fill-screen', hidden: true }, h('span', {}, 'Fill screen'), fillBox);
+        fillBox.addEventListener('change', () => void remote.fill(fillBox.checked));
+        let drawnMenus = '';
         const range = h('input', {
           class: 'scrubber',
           type: 'range',
@@ -72,11 +78,13 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           { class: 'stack player' },
           artwork,
           title,
-          h('p', { class: 'dim media-meta' }, host, live),
+          h('p', { class: 'dim media-meta' }, host, live, badge),
           range,
           times,
           transport.element,
           h('div', { class: 'chips', role: 'group', 'aria-label': 'Speed' }, ...chips),
+          menus,
+          fill,
           h('div', { class: 'row' }, queueButton, stop),
         );
         body.append(idle, content);
@@ -100,6 +108,34 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           remaining.textContent = pb.duration === null ? '' : `−${formatClock(Math.max(0, pb.duration - shown))}`;
         }
 
+        /**
+         * One native <select> per menu: the phone draws its own list with a checkmark. Redrawn only when the entries or the
+         * choice change, so that an open list is not replaced under the finger once a second.
+         * @param {import('../core/protocol.js').Playback} pb
+         */
+        function drawMenus(pb) {
+          const wanted = trackMenus(pb);
+          const key = JSON.stringify(wanted);
+          if (key === drawnMenus) return;
+          drawnMenus = key;
+          menus.hidden = wanted.length === 0;
+          menus.replaceChildren(...wanted.map((menu) => {
+            const select = h(
+              'select',
+              { 'aria-label': menu.title, 'data-menu': menu.kind },
+              ...menu.entries.map((entry, i) => h('option', { value: i }, entry.label)),
+            );
+            const chosen = menu.entries.findIndex((entry) => entry.selected);
+            select.selectedIndex = chosen;
+            select.addEventListener('change', () => {
+              const entry = menu.entries[select.selectedIndex];
+              drawnMenus = ''; // the hub has the last word: redraw from its next event
+              void remote.selectTrack(menu.kind, entry.id);
+            });
+            return h('label', { class: 'track-menu' }, h('span', { class: 'dim' }, menu.title), select);
+          }));
+        }
+
         /** @param {import('../core/store.js').AppState} state */
         function update(state) {
           const pb = state.playback;
@@ -108,7 +144,12 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           idle.hidden = media;
           if (!media || pb === null) return;
           title.textContent = pb.item?.title || pb.item?.url || 'Loading…';
-          host.textContent = hostOf(pb.item?.url ?? '');
+          host.textContent = pb.page?.top_host ?? hostOf(pb.item?.url ?? '');
+          badge.hidden = pb.player !== 'page';
+          drawMenus(pb);
+          fill.hidden = pb.page === null;
+          fillBox.checked = pb.page?.fill ?? false;
+          queueButton.hidden = pb.player === 'page'; // the queue is the TV player's
           live.hidden = !pb.live;
           const thumb = pb.item?.thumbnail ?? '';
           if (artwork.dataset.src !== thumb) {

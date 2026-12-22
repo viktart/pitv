@@ -283,3 +283,39 @@ async def test_start_replaces_a_running_session_without_reporting_the_old_one_en
     await asyncio.sleep(0.1)
     await mock2.close()
     await mock.close()
+
+
+async def test_the_end_is_reported_when_the_socket_is_reset_as_mpv_quits(rig: Any) -> None:
+    """Found on the Pi (E13-S11): a command still unread when mpv quits resets the socket (Linux). The reader's error stopped the
+    exit watcher, so the hub said "playing" for ever with no mpv process."""
+    backend, _mock, proc, events, _ = rig
+    readers: list[asyncio.StreamReader] = []
+    connect = backend._connect
+
+    async def keeping() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        reader, writer = await connect()
+        readers.append(reader)
+        return reader, writer
+
+    backend._connect = keeping
+    await backend.start("u", PlayerOptions())
+    await asyncio.sleep(0.1)
+    readers[0].set_exception(ConnectionResetError(104, "Connection reset by peer"))
+    await asyncio.sleep(0.05)
+    proc.exit(0)
+    await asyncio.sleep(0.1)
+    assert [e for e in events if isinstance(e, PlayerEnded)] == [PlayerEnded("eof")]
+    assert not backend.running
+
+
+async def test_a_long_track_list_does_not_stop_the_events(rig: Any) -> None:
+    """Every subtitle of a YouTube video is a track with a long URL: the line passes asyncio's default 64 KiB limit."""
+    backend, mock, _proc, events, _ = rig
+    await backend.start("u", PlayerOptions())
+    await asyncio.sleep(0.1)
+    tracks = [{"type": "sub", "id": i, "external-filename": "https://example.com/" + "x" * 2000} for i in range(100)]
+    mock.push({"event": "property-change", "id": 1, "name": "track-list", "data": tracks})
+    mock.push({"event": "property-change", "id": 2, "name": "time-pos", "data": 4.0})
+    await asyncio.sleep(0.2)
+    assert PropertyChanged("track-list", tracks) in events
+    assert PropertyChanged("time-pos", 4.0) in events

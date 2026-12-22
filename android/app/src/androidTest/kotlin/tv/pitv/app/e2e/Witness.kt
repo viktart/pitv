@@ -117,6 +117,20 @@ class Witness {
 
     fun piProc(name: String) = get("/v1/pi/proc", mapOf("name" to name)).second?.optBoolean("running") == true
 
+    /** Plays the page-video test page (E13-S11) in Brave on the TV; true once the hub sees its video. */
+    fun openPageVideo() = post("/v1/pi/page-video/open").second?.optBoolean("ready") == true
+
+    fun closePageVideo() {
+        post("/v1/pi/page-video/close")
+    }
+
+    /** The subtitle track the page itself has switched on, as the extension reports it to the hub. */
+    fun pageSubtitle(): String? {
+        val video = get("/v1/pi/page-video").second?.optJSONObject("video")
+        val subtitles = video?.optJSONObject("tracks")?.optJSONArray("subtitles") ?: return null
+        return (0 until subtitles.length()).map { subtitles.getJSONObject(it) }.firstOrNull { it.optBoolean("selected") }?.optString("label")
+    }
+
     fun pairingCode() = get("/v1/pi/pairing-code", mapOf("timeout" to "15")).second?.optString("code")?.takeIf { it.length == 6 }
 
     /** Shows a page with one focused text input in Brave on the TV; true once the page has reported in. */

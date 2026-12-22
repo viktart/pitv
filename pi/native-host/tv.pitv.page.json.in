@@ -1,0 +1,7 @@
+{
+  "name": "tv.pitv.page",
+  "description": "Pi TV: control a video that plays in a web page from the phone",
+  "path": "@HOST_PATH@",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://@EXTENSION_ID@/"]
+}

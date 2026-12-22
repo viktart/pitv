@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pi TV test page - Films</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 24px; background: #101418; color: #e8eaed; }
+  iframe { width: 720px; height: 460px; border: 0; background: #000; }
+  .side { float: right; width: 240px; transform: translateZ(0); }
+</style>
+<div class="side">A sidebar, with a transform on it like many film pages have.</div>
+<h1>A test film</h1>
+<p>The player below comes from another origin, as on film pages.</p>
+<div style="filter: none; transform: translateZ(0)">
+  <iframe id="player" allow="autoplay; fullscreen"></iframe>
+  <script>document.getElementById('player').src = 'http://localhost:8782/player.html' + location.search; // ?autoplay reaches it</script>
+</div>
+</html>

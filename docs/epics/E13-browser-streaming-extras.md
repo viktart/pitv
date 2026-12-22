@@ -266,8 +266,8 @@ If VacuumTube refuses the debugging port, the tool says so. The fallback is YouT
 
 ### E13-S11 — Page video: control a video that plays in a web page from the phone (play, seek, speed, subtitles, audio, quality)
 
-Platform status: iOS ☐ · Android ☐
-Browser status: iOS Safari ☐ · Android Chrome ☐
+Platform status: iOS ☐ · Android ☐ (built; `[phone]` checks open)
+Browser status: iOS Safari ☐ · Android Chrome ☐ (built; not tried on a phone)
 
 **Requirements:** FR-PLAY-18 (new), FR-PLAY-13 (amended), FR-PLAY-07, FR-PLAY-08, FR-SEC-06, NFR-PRIV-01, NFR-PERF-05. **Decisions:** ADR-023 (proposed; part A completes it), ADR-022 decision 6 (no DevTools port), ADR-012 (overlay). **Depends on:** E13-S01 (Brave with the persistent profile), E13-S07 (the extension and native-messaging host this story extends), E10 (Now Playing on both apps), E15-S04+ (web Now Playing), E06-S07 (overlay).
 
@@ -366,7 +366,7 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 #### B. Hub
 
-- [ ] `PageBridge` service (`services/page_bridge.py`):
+- [x] `PageBridge` service (`services/page_bridge.py`):
   - The WS route `/api/v1/bridge/page` is accepted only on the admin Unix socket with the admin token. On TCP it answers `404`, also when the token is right (test both).
   - One connection at a time: a newer one replaces the older one, which is closed with code 4409.
   - No 15 s silence timeout on this route (the phone WebSocket has one, close code 4408): the spike's host was cut every 16 s until it sent `ping`. WebSocket protocol-level pings keep the link checked.
@@ -374,40 +374,40 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
   - It keeps the latest `PageVideo`, and drops it when the connection closes or no message arrives for 10 s while `playing`.
 
   `[fake]`
-- [ ] Choosing the player (`PlaybackService`, a pure function `active_player(mpv_state, page_video, foreground) -> "mpv" | "page"`, with table tests):
+- [x] Choosing the player (`PlaybackService`, a pure function `active_player(mpv_state, page_video, foreground) -> "mpv" | "page"`, with table tests):
   - `page` when the foreground app is the default browser (`browser.default`'s app_id) and a page video exists
   - otherwise `mpv`
   - a paused mpv item behind the browser is kept and comes back when mpv is in front again
 
   `state.playback` and `evt playback` carry the chosen player, with the fields above. Events go out on change, and at 1 Hz while playing. `[fake]`
-- [ ] Ops with `player: "page"`:
+- [x] Ops with `player: "page"`:
   - are sent as `page_cmd`, with a 1.5 s ack timeout (`timeout` 504)
   - map `blocked` to `unavailable` with `details.reason = "blocked_by_browser"` and a toast to the sender: "The browser needs a tap on the video first"
   - map `gone` to `unavailable`
 
   Fake bridge tests cover each op, a timeout and a reconnect. `[fake]`
-- [ ] One player at a time (as ADR-022 decision 5):
+- [x] One player at a time (as ADR-022 decision 5):
   - Starting mpv playback (Play now, `auto`, and resuming mpv) sends `pause` to a playing page video first, best effort, waiting 300 ms at most.
   - Home with a page video playing pauses it when `home_behavior` is `pause` or `stop`, and leaves it with `background`.
 
   Fake tests assert the order. `[fake]`
-- [ ] mpv gets the same menus (FR-PLAY-13):
+- [x] mpv gets the same menus (FR-PLAY-13):
   - `tracks.subtitles` and `tracks.audio` come from the observed `track-list` (`sub` and `audio` entries; the label is `title`, else `lang`, else `#id`; `selected`), with `quality: null`
   - `select_track` sets `sid` or `aid`, and `sid=no` for Off
   - the cycle ops stay as they are
   - this closes E04-S12's first box once it is checked on the device
 
   `[fake]`
-- [ ] TV feedback (Should): when a phone changes subtitles, audio, quality or Fill, the overlay helper shows a short label for 2 s, for example "Subtitles: Eng. full - 3". With mpv, the mpv OSD shows it, as for seek today. `[fake]` (the label call), `[device]` (seen on the TV)
-- [ ] `pitvctl page status [--json]` prints the bridge state (connected, extension version, the active page video). `pitvctl page dump` asks the extension for a raw report of every frame of the visible tab: its videos, text tracks, detected adapter and visible menu labels, to help write new adapters. The dump is printed and not stored, and it contains no cookies or storage. `pitvctl doctor` has an info line: "Page video: extension not connected" when Brave runs but no bridge is connected. `[fake]`
-- [ ] Logs: one line per bridge connect and disconnect, and one per active page video change (`msg=page_video origin=player.example.com adapter=venom`). They carry only the host, never the full page URL, the title or the token. A test asserts that the token and the URL path do not appear in the captured logs. `[fake]`
-- [ ] Fake mode: `tools/fake-page-video.py` connects to a hub's admin socket as the extension, plays a fixture-driven video (it advances position, obeys ops, and has subtitles, audio and quality lists), and can simulate `blocked` and a disconnect. The fake hub needs no Brave. `[fake]`
-- [ ] mypy `--strict`, ruff and pytest are clean. `[fake]`
+- [x] TV feedback (Should): when a phone changes subtitles, audio, quality or Fill, the overlay helper shows a short label for 2 s, for example "Subtitles: Eng. full - 3". With mpv, the mpv OSD shows it, as for seek today. `[fake]` (the label call), `[device]` (seen on the TV)
+- [x] `pitvctl page status [--json]` prints the bridge state (connected, extension version, the active page video). `pitvctl page dump` asks the extension for a raw report of every frame of the visible tab: its videos, text tracks, detected adapter and visible menu labels, to help write new adapters. The dump is printed and not stored, and it contains no cookies or storage. `pitvctl doctor` has an info line: "Page video: extension not connected" when Brave runs but no bridge is connected. `[fake]`
+- [x] Logs: one line per bridge connect and disconnect, and one per active page video change (`msg=page_video origin=player.example.com adapter=venom`). They carry only the host, never the full page URL, the title or the token. A test asserts that the token and the URL path do not appear in the captured logs. `[fake]`
+- [x] Fake mode: `tools/fake-page-video.py` connects to a hub's admin socket as the extension, plays a fixture-driven video (it advances position, obeys ops, and has subtitles, audio and quality lists), and can simulate `blocked` and a disconnect. The fake hub needs no Brave. `[fake]`
+- [x] mypy `--strict`, ruff and pytest are clean. `[fake]`
 
 #### C. Protocol and fixture tests (all four implementations)
 
-- [ ] Python, Swift (`PiTVKit`), Kotlin (`:core`) and the web parsers decode every new fixture and re-encode the `cmd_*` ones to equal JSON. An older fixture without `player` decodes as `mpv`, and unknown fields are ignored. `[fake]`
-- [ ] `tools/test-mobile-contract.sh` and `tools/test-web-contract.sh`, against the fake hub with `tools/fake-page-video.py` running:
+- [x] Python, Swift (`PiTVKit`), Kotlin (`:core`) and the web parsers decode every new fixture and re-encode the `cmd_*` ones to equal JSON. An older fixture without `player` decodes as `mpv`, and unknown fields are ignored. `[fake]`
+- [x] `tools/test-mobile-contract.sh` and `tools/test-web-contract.sh`, against the fake hub with `tools/fake-page-video.py` running:
   - `hello.state.playback.player` is `page` with the fixture's tracks
   - `select_track` for subtitles shows up as `selected` in the next `evt playback`
   - `select_track` with an unknown id gives `invalid_args`
@@ -417,8 +417,8 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 #### D. Browser extension (`pi/native-host/extension/`, version 0.2.0)
 
-- [ ] Manifest V3. Permissions: `nativeMessaging`, `contextMenus`, `activeTab`, `scripting` and `tabs`, with host permission `<all_urls>` for the content script. The existing "Play on TV" menu keeps working. No remote code, and no `eval` (MV3 forbids both).
-- [ ] Content script (`content.js`, isolated world):
+- [x] Manifest V3. Permissions: `nativeMessaging`, `contextMenus`, `activeTab`, `scripting` and `tabs`, with host permission `<all_urls>` for the content script. The existing "Play on TV" menu keeps working. No remote code, and no `eval` (MV3 forbids both).
+- [x] Content script (`content.js`, isolated world):
   - It finds videos through capture-phase listeners on `document` (`play`, `pause`, `timeupdate`, `ratechange`, `durationchange`, `loadedmetadata`, `emptied`) and through `textTracks` `addtrack`/`change`. It uses no `MutationObserver` over the whole document and no polling.
   - It reports a video only if it has been visible and at least 320×180 CSS px while playing.
   - It ignores muted videos with no controls that are smaller than 40 % of the viewport (ad and preview heuristic, tunable in one constant).
@@ -426,26 +426,26 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
   - Labels it reports are trimmed to 80 characters.
 
   `[fake]`
-- [ ] Service worker (`background.js`): it keeps one report per frame of each tab and picks the active page video as the most recently playing reported video in the active tab of the focused window, preferring the larger one when two play at once. It sends `page_state` on change, at most 1 Hz for the position. It reconnects to the host with backoff (1, 2, 5, 10 s). The choice is a pure function in `select.js`, with Deno tests on the frame-report fixtures. `[fake]`
-- [ ] Generic operations on any `<video>`: play, pause, seek, seek_to, speed (`playbackRate`, `preservesPitch`), subtitles from `textTracks` (`showing` for the chosen one and `disabled` for the rest; the track id is the track's index plus its label), and `stop`. `[fake]`
-- [ ] Fill: in the top frame, the extension marks the iframe chain that holds the active video and adds one stylesheet that makes that iframe, or the `<video>` itself, `position: fixed; inset: 0; z-index: 2147483647; width: 100vw; height: 100vh`, with a black backdrop. `fill: false` removes it. For a whole-screen picture, the phone sends F11 as today (the hub sends no keys by itself). `[fake]`, `[device]`
-- [ ] Adapters (`adapters.js`): a data table, one entry per player family, each with:
+- [x] Service worker (`background.js`): it keeps one report per frame of each tab and picks the active page video as the most recently playing reported video in the active tab of the focused window, preferring the larger one when two play at once. It sends `page_state` on change, at most 1 Hz for the position. It reconnects to the host with backoff (1, 2, 5, 10 s). The choice is a pure function in `select.js`, with Deno tests on the frame-report fixtures. `[fake]`
+- [x] Generic operations on any `<video>`: play, pause, seek, seek_to, speed (`playbackRate`, `preservesPitch`), subtitles from `textTracks` (`showing` for the chosen one and `disabled` for the rest; the track id is the track's index plus its label), and `stop`. `[fake]`
+- [x] Fill: in the top frame, the extension marks the iframe chain that holds the active video and adds one stylesheet that makes that iframe, or the `<video>` itself, `position: fixed; inset: 0; z-index: 2147483647; width: 100vw; height: 100vh`, with a black backdrop. `fill: false` removes it. For a whole-screen picture, the phone sends F11 as today (the hub sends no keys by itself). `[fake]`, `[device]`
+- [x] Adapters (`adapters.js`): a data table, one entry per player family, each with:
   - `match` (frame host pattern and/or a DOM probe)
   - optional `subtitles`, `audio`, `quality` and `next` entries, each describing how to open the menu, find its items by stable structure or text (never by hashed class names alone), read the selected one and click one
 
   The first entries are `venom` (from part A) and the example site's players that part A found switchable, plus `pitv-test` for the test page. A broken adapter (no menu found within 2 s) answers `unsupported` and reports that kind as null, rather than guessing. Deno tests run each adapter against saved DOM snapshots (`test/snapshots/*.html`, with no media and no tokens or other secrets). `[fake]`
-- [ ] Native host (`pi/native-host/pitv-page-host.py`, manifest `tv.pitv.page.json.in`; the one-shot `tv.pitv.play` stays):
+- [x] Native host (`pi/native-host/pitv-page-host.py`, manifest `tv.pitv.page.json.in`; the one-shot `tv.pitv.play` stays):
   - It reads native-messaging frames from stdin and relays them as text frames to `/api/v1/bridge/page` over `$XDG_RUNTIME_DIR/pitv/hub.sock`, and the other way round.
   - It caps a message at 64 KB, reconnects to the hub with backoff, and exits when stdin closes.
   - It logs to stderr (journald through Brave) without the token or page URLs.
 
   Python tests with a fake socket hub. `[fake]`
-- [ ] Installer: a step `brave-extension` (no sudo, idempotent) renders both host manifests into `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/` with the extension id derived from the installed path, and adds `--load-extension=<path>` to the Brave command in the generated config (part A: Brave 159 accepts it; the unpacked extension id is the first 32 hex digits of SHA-256 of the absolute path, mapped to `a`-`p`, which is how the manifests get their `allowed_origins`). It tells the owner to remove a hand-loaded copy of the E13-S07 extension. `uninstall.sh` removes both manifests. Offline tests are in `pi/tests/run.sh`. `[fake]`, `[device]`
-- [ ] Extension tests: `cd pi/native-host/extension && deno task check && deno task test` (check, lint, fmt and test), added to `tools/test-web.sh`. `[fake]`
+- [x] Installer: a step `brave-extension` (no sudo, idempotent) renders both host manifests into `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/` with the extension id derived from the installed path, and adds `--load-extension=<path>` to the Brave command in the generated config (part A: Brave 159 accepts it; the unpacked extension id is the first 32 hex digits of SHA-256 of the absolute path, mapped to `a`-`p`, which is how the manifests get their `allowed_origins`). It tells the owner to remove a hand-loaded copy of the E13-S07 extension. `uninstall.sh` removes both manifests. Offline tests are in `pi/tests/run.sh`. `[fake]`, `[device]`
+- [x] Extension tests: `cd pi/native-host/extension && deno task check && deno task test` (check, lint, fmt and test), added to `tools/test-web.sh`. `[fake]`
 
 #### E. iOS (lead platform)
 
-- [ ] `PiTVKit`: `Playback` decodes `player`, `tracks` and `page`. A pure `TrackMenus.make(playback) -> [TrackMenu]` decides which menus show:
+- [x] `PiTVKit`: `Playback` decodes `player`, `tracks` and `page`. A pure `TrackMenus.make(playback) -> [TrackMenu]` decides which menus show:
   - Subtitles needs 1 or more tracks, and gets an "Off" entry
   - Audio and Quality need 2 or more tracks
   - the checkmark goes on `selected`
@@ -460,36 +460,36 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
   With mpv the same Subtitles and Audio buttons show when mpv has tracks. `[phone]`
 - [ ] The lock-screen card (E10-S13) shows a page video's title and position and pauses or plays it, with no extra code path if the card already follows `state.playback`. Check it and record the result. `[phone]`
-- [ ] An XCUITest against the fake hub with `tools/fake-page-video.py`: the Subtitles menu lists Off plus 5, picking "Eng. full - 3" sets the checkmark after the next event, and the Quality menu shows 3 entries. Run with `tools/test-ui.sh`. `[fake]`
-- [ ] Zero build warnings, SwiftLint clean (no new warnings), and `swift test` and `xcodebuild test` pass. `[fake]`
+- [x] An XCUITest against the fake hub with `tools/fake-page-video.py`: the Subtitles menu lists Off plus 5, picking "Eng. full - 3" sets the checkmark after the next event, and the Quality menu shows 3 entries. Run with `tools/test-ui.sh`. `[fake]`
+- [x] Zero build warnings, SwiftLint clean (no new warnings), and `swift test` and `xcodebuild test` pass. `[fake]`
 
 #### F. Android (port, same behavior)
 
-- [ ] `:core`: the same model fields and `TrackMenus` with the same fixture-driven JVM tests. `[fake]`
+- [x] `:core`: the same model fields and `TrackMenus` with the same fixture-driven JVM tests. `[fake]`
 - [ ] Now Playing (`Media.kt`, `media/NowPlaying.kt`): the same badge, menus (Material 3 `DropdownMenu`, with TalkBack names) and Fill switch. The playback notification (ADR-014) shows a page video's title and position and its play/pause works. `[phone]`
 - [ ] A Compose UI test `TrackMenusUiTest` against the fake hub with `tools/fake-page-video.py`, run as described in CLAUDE.md "Android tests on a real phone", with the same steps as the iOS test. `[phone]`
-- [ ] ktlint, Android Lint and `./gradlew test` are clean. `[fake]`
+- [x] ktlint, Android Lint and `./gradlew test` are clean. `[fake]`
 
 #### G. Web client (E15)
 
-- [ ] `web/app/core/`: the parser fields and a pure `trackMenus(playback)` with the same rules, with Deno tests on the fixtures. `[fake]`
-- [ ] The Now Playing panel shows the same badge, menus (a `<dialog>` or a popover list with radio semantics) and Fill switch. `deno task check` and `deno task test` pass, and the first load stays at or under 150 KB compressed. `[fake]`
-- [ ] Playwright (WebKit and Chromium) against the fake hub with `tools/fake-page-video.py`: the menus show, picking a subtitle updates the checkmark, and with the fake stopped the menus go away within 2 s. `[fake]`
+- [x] `web/app/core/`: the parser fields and a pure `trackMenus(playback)` with the same rules, with Deno tests on the fixtures. `[fake]`
+- [x] The Now Playing panel shows the same badge, menus (a `<dialog>` or a popover list with radio semantics) and Fill switch. `deno task check` and `deno task test` pass, and the first load stays at or under 150 KB compressed. `[fake]`
+- [x] Playwright (WebKit and Chromium) against the fake hub with `tools/fake-page-video.py`: the menus show, picking a subtitle updates the checkmark, and with the fake stopped the menus go away within 2 s. `[fake]`
 
 #### H. Docs (same commit as the code)
 
-- [ ] `api-protocol.md`: the playback fields, ops and errors above, plus §6 "Page bridge (local only)".
-- [ ] `architecture.md`:
+- [x] `api-protocol.md`: the playback fields, ops and errors above, plus §6 "Page bridge (local only)".
+- [x] `architecture.md`:
   - §2.1 the extension and the page host
   - §3.1 `PageBridge` next to the backends
   - §3.3 the manifests' paths
   - a new §5.6 "Page video"
   - §8 why the bridge is local-only and what a page can and cannot do
 - [ ] `decisions.md`: ADR-023 completed from part A, with its status set to Accepted.
-- [ ] `testing.md`:
+- [x] `testing.md`:
   - §5.2 the page-video checks
   - §6 the part I numbers
-- [ ] `user-guide.md`:
+- [x] `user-guide.md`:
   - which pages work (any page with a normal video for play, pause, seek, speed and subtitles; the listed players for audio and quality)
   - Fill screen and F11
   - that Play now in mpv is still the smoothest picture
@@ -497,20 +497,20 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 #### I. End-to-end, device and manual checks
 
-- [ ] Test page `tools/page-video/`:
+- [x] Test page `tools/page-video/`:
   - a top page on `127.0.0.1:8781` with an iframe from `localhost:8782` (a different origin)
   - a `<video>` with two committed WebVTT files
   - a small fake custom player (`fake-player.js`) with a DOM menu for audio and quality, matched by the `pitv-test` adapter
   - the clip is generated by the test with `ffmpeg -f lavfi testsrc2` plus `sine` and is not committed
   - `tools/page-video/serve.sh` serves both ports on 127.0.0.1 only and stops on Ctrl-C
-- [ ] Playwright (Chromium, `hub/tests/page_video/`, skipped without `PITV_PAGE_VIDEO=1`): it loads the unpacked extension in a persistent context with its own temporary user-data dir. Part A found that Brave reads native-messaging manifests only from its *default* config directory, even with a custom `--user-data-dir`. So the test puts `tv.pitv.page.json` into the default directory of a process whose `XDG_CONFIG_HOME` points at a temporary directory (on the Mac, first check where Playwright's Chromium looks), never into the owner's real browser profile. If Chromium does not read it there, the test fails with a clear message. Against the fake hub it asserts:
+- [x] Playwright (Chromium, `hub/tests/page_video/`, skipped without `PITV_PAGE_VIDEO=1`): it loads the unpacked extension in a persistent context with its own temporary user-data dir. Part A found that Brave reads native-messaging manifests only from its *default* config directory, even with a custom `--user-data-dir`. So the test puts `tv.pitv.page.json` into the default directory of a process whose `XDG_CONFIG_HOME` points at a temporary directory (on the Mac, first check where Playwright's Chromium looks), never into the owner's real browser profile. If Chromium does not read it there, the test fails with a clear message. Against the fake hub it asserts:
   - `player: page` and two subtitles plus the fake player's menus
   - `select_track` turns the chosen track on in the page
   - `fill: true` makes the iframe cover the viewport
   - a video in a second, hidden tab is not picked
 
   `[fake]`
-- [ ] On the Pi, `[device]`, driven from the Mac:
+- [x] On the Pi, `[device]`, driven from the Mac:
   - serve the test page, then `pitvctl play --mode browser http://127.0.0.1:8781/` and start the video with `pitvctl key enter` (or a trackpad click)
   - `pitvctl status --json` shows `player: page`
   - `tools/wsclient.py` `select_track` and `fill` change what `tools/tv-screenshot.sh` shows (look at the PNG)
@@ -586,3 +586,11 @@ _(append here)_
   - *Surprises:* the 16 KB page size of the Pi 5 kernel made the first RSS numbers four times too small. `pkill -f` over SSH matches the SSH shell's own command line; use a bracketed pattern (`[b]rave`).
   - *Left on the Pi:* a spike manifest `tv.pitv.spike.json` in Brave's `NativeMessagingHosts` directory, `~/pitv/tmp/spike/`, the temporary Brave profile in `/tmp/pitv-spike-brave` and two local test web servers; all removed at the end of the run (see the next line).
   - *Cleanup done after the 2-hour run:* spike Brave closed, test servers stopped, the temporary profile and the spike manifest in Brave's `NativeMessagingHosts` removed (files created by this spike only). The scripts stay in `~/pitv/tmp/spike/` (the deploy script does not delete `tmp/`).
+
+- **2026-12-22 · E13-S11 parts B to I built (hub, extension, installer, iOS, Android, web).** Awaiting the owner's checks.
+  - **What changed.** Hub: `services/page_bridge.py`, `api/bridge.py`, `services/page_player.py`, one `state.playback` for two players, `playback` ops `select_track` and `fill`, the same menus for mpv, `pitvctl page status|dump`. Extension 0.2.0 with `adapters.js` (`venom`, `pitv-test`) and the host `pitv-page-host.py`; installer step `brave-extension`. All three clients: "In browser" badge, Subtitles/Audio/Quality menus, Fill screen. Test page `tools/page-video/`, `tools/fake-page-video.py`, tests (`hub/tests/page_video/`, both contract scripts, XCUITest, `TrackMenusUiTest`, E17 `test11b_PageVideoTrackMenus` / `t14b_pageVideoTrackMenus`, guided step `page-video-menus`).
+  - **Different from the story.** (1) The Pi has no generated Brave command: the installer writes `~/.config/pitv/browser-extension` and the hub adds `--load-extension` when it starts Brave, so a Brave opened from the desktop menu has no extension. (2) The adapters are tested against a saved page structure in a real Chromium (`test_adapters.py`), not in Deno, which has no DOM. (3) The device check used `pitvctl playback …` (the same WebSocket commands as `wsclient.py`) and a `wlrctl` click to start the video.
+  - **Checked on the Pi** (test page, sound muted): the installer step; the extension connects; `player: page` with the menus; subtitles, audio and quality switch; Fill plus F11 is full-screen with the Polish subtitles on the picture; the overlay says "Subtitles off"; Home pauses the page video; *Play now* with a YouTube link pauses it and plays in mpv; stop returns to it. Screenshots looked at, kept in `tmp/`.
+  - **Bugs found and fixed, each with a test that failed first.** (1) Found on the Pi: after `stop`, the hub said "playing" for ever with no mpv process. mpv quit with the new track-list request unread, Linux reset the socket, the reader's error stopped the exit watcher. (2) The same change could have frozen every update: a track list with many subtitle URLs is longer than asyncio's 64 KiB line limit. (3) Seen on the Pi: the adapter's second click reopened a menu that the player had closed itself, leaving it over the video. (4) A binary frame on the bridge raised `KeyError`.
+  - **Open (owner).** The three real players inside the example page (part A, first box), the `[phone]` boxes, the film-page `[manual]` checks and the extension's cost while that film plays. "Play on TV" from the context menu has a unit test but was not clicked in Brave with extension 0.2.0. Brave on the Pi keeps a hand-loaded copy of the old extension if one was loaded: remove it in `brave://extensions`.
+  - **Follow-up.** `pitvctl status --json` reports mpv 0.40.0 under `versions` while doctor shows the 0.42.0 the hub uses: check which binary the status reads.

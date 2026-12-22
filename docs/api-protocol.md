@@ -276,7 +276,7 @@ Events:
 
 | Event | `data` |
 |---|---|
-| `playback` | Same shape as `state.playback`. `item` = `{"id","url","title","thumbnail","source"}`. `status` ∈ `idle`, `loading`, `playing`, `paused`, `error`. When `error`: `error` = `{"code","message"}` |
+| `playback` | Same shape as `state.playback`. `item` = `{"id","url","title","thumbnail","source"}`. `status` ∈ `idle`, `loading`, `playing`, `paused`, `error`. When `error`: `error` = `{"code","message"}`. `player`, `tracks` and `page`: see "Which player" below |
 | `volume` | Same shape as `state.volume` |
 | `foreground` | `{"app": "<apps id>" \| "launcher" \| "mpv" \| "desktop" \| "mirroring" \| "unknown", "app_id": "…"}` |
 | `tv` | Same shape as `state.tv` |
@@ -290,6 +290,14 @@ Events:
 | `device_revoked` | `{"device_id"}`. If it is the connection's own device, the hub closes with code 4401 right after |
 
 Position updates arrive as `playback` events at 1 Hz while playing.
+
+**Which player, and its menus** (E13-S11, ADR-023). `state.playback` and `evt playback` gain three optional fields:
+
+- `player`: `"mpv"` or `"page"`; absent means `mpv`. `"page"` is a video in a web page, reported by the hub's browser extension. It is what "now playing" means only while the browser is in the foreground; otherwise the state describes mpv as before. A page video has `item.id` `"page"`, `item.source` `"browser"`, `item.url` the page's address, `queue` `[]`, and `status` `loading`, `playing` or `paused`.
+- `tracks`: `{"subtitles": [Track] | null, "audio": [Track] | null, "quality": [Track] | null}` or `null`. `Track` = `{"id", "label", "lang", "selected"}`. `id` is opaque: a client only sends it back. `null` for a kind means that the player cannot tell or cannot switch it. At most 50 entries per kind, labels at most 80 characters. mpv fills `subtitles` and `audio`; `quality` is always `null` for it.
+- `page` (only with `player: "page"`): `{"origin": "<host of the frame with the video>", "top_host": "<host of the page>", "fill": false, "adapter": "<name>" | null}`.
+
+Clients show a Subtitles menu when there is at least one subtitle track (with an "Off" entry), and Audio or Quality when there are at least two.
 
 ### 3.3 Client → hub
 
@@ -332,7 +340,7 @@ Rate limits per connection:
 | `text` | `{"text": "zażółć gęślą jaźń"}` (≤4096 bytes) | `{}` |
 | `nav` | `{"to": "home" \| "desktop" \| "tv"}` | `{"foreground": "…"}` |
 | `play` | Same as `POST /api/v1/play` body | Same as its response |
-| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "subtitles" \| "audio_track", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0 | `{}` |
+| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "subtitles" \| "audio_track" \| "select_track" \| "fill", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0. `select_track` and `fill`: see below | `{}` |
 | `queue` | `{"op": "list" \| "remove" \| "clear" \| "move", "item_id": "…", "index": 2}` | `{"queue": [Item]}` |
 | `volume` | `{"op": "set" \| "step" \| "mute" \| "unmute" \| "toggle_mute", "value": 50}`. `step` value ± percent, default 5 | `{"level", "muted"}` |
 | `audio_output` | `{"op": "list" \| "set", "sink_id": "…"}` | `{"sinks": [{"id", "name", "default"}]}` |
@@ -349,6 +357,14 @@ Rate limits per connection:
 | `mirror` | `{"op": "android_start", "host": "192.168.1.23", "port": 40111}` / `{"op": "android_stop"}` | `state.mirroring` |
 | `system` | `{"op": "status"}` | `SystemStatus` |
 | `system` | `{"op": "reboot" \| "shutdown" \| "restart_hub", "confirm": true}` | `{}` |
+
+**`playback` ops `select_track` and `fill`, and a page video** (E13-S11, optional: `api` is not bumped).
+
+- `select_track`: `{"kind": "subtitles" | "audio" | "quality", "id": "<Track.id>" | null}`. `null` is allowed only for subtitles and turns them off. Errors: `invalid_args` with `details.reason` `no_tracks` (that kind is `null` or empty) or `unknown_track`.
+- `fill`: `true` or `false`. Stretches the page video over the browser window, or puts it back. `invalid_args` when mpv is the player.
+- With `player: "page"`, `toggle`, `play`, `pause`, `stop` (pause and fill off), `seek`, `seek_to`, `scrub` and `speed` act on the page video. `next` presses the player's own "next episode" and answers `not_implemented` when the page has none. `subtitles` and `audio_track` still cycle.
+- Errors from the page: `unavailable` with `details.reason` `gone` (the video or the extension went away), `blocked_by_browser` (the browser wants a tap first; the hub also sends that connection a `toast`) or `unsupported`; `timeout` when the browser does not answer within 1.5 s.
+- **One player at a time:** `play` (and anything else that starts or resumes mpv) pauses a playing page video first, and Home pauses it (unless `playback.home_behavior` is `background`).
 
 **`playback` op `scrub`** (E10-S11, optional: `api` is not bumped). `value` is `{"phase": "begin" | "move" | "end" | "cancel", "position": <absolute seconds>}`. It lets the touch surface move through a video like the Apple TV remote:
 
@@ -391,3 +407,19 @@ Rate limits per connection:
 - Python tests validate each fixture against the pydantic models.
 - Swift (`PiTVKit`) and Kotlin (`:core`) tests decode and re-encode each fixture.
 - A fixture change that breaks any of the three fails the tests.
+- `protocol/fixtures/bridge/` (section 6) is checked by the Python tests only; the phones never see those messages.
+
+## 6. Page bridge (local only)
+
+`GET /api/v1/bridge/page` is a WebSocket between the hub and the browser extension's native host (E13-S11). It is served **only on the admin Unix socket** and takes only the admin token. The LAN port answers `404` with any token. It is not part of the phone protocol and has no version negotiation: the host and the hub are installed together. One connection at a time: a newer one closes the older with code `4409`. Messages are JSON, at most 64 KB; anything else is dropped. Fixtures: `protocol/fixtures/bridge/`.
+
+| Direction | Message |
+|---|---|
+| extension → hub | `{"t": "hello", "ext_version": "0.2.0", "browser": "Brave/1.87"}` |
+| extension → hub | `{"t": "page_state", "state": PageVideo | null}`: on every change, the position at most once a second |
+| hub → extension | `{"t": "page_cmd", "id": 5, "op": "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "speed" \| "next" \| "select_track" \| "fill" \| "dump", "value": …}` |
+| extension → hub | `{"t": "page_ack", "id": 5, "ok": true}` or `{"ok": false, "error": "unsupported" \| "blocked" \| "gone" \| "timeout"}`; `dump` adds `data` |
+
+`PageVideo` = `{"tab", "frame", "top_url", "top_title", "origin", "media_title", "artwork", "status": "loading" | "playing" | "paused" | "ended", "position", "duration", "live", "speed", "muted", "tracks", "adapter", "fill"}`. The hub cuts titles to 300 characters, takes artwork only from `http(s)` and bounds the track lists. A playing video that reports nothing for 10 s is dropped.
+
+The admin API has `GET /api/v1/admin/page` (connection and video, for `pitvctl page status`) and `POST /api/v1/admin/page/dump`.

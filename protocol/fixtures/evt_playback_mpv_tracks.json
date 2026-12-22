@@ -1,0 +1,45 @@
+{
+  "t": "evt",
+  "evt": "playback",
+  "data": {
+    "status": "playing",
+    "item": {
+      "id": "q_77aa01",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "title": "Never Gonna Give You Up",
+      "source": "share-ios"
+    },
+    "position": 12.0,
+    "duration": 213.0,
+    "paused": false,
+    "speed": 1.0,
+    "live": false,
+    "queue": [],
+    "player": "mpv",
+    "tracks": {
+      "subtitles": [
+        {
+          "id": "1",
+          "label": "English",
+          "lang": "en",
+          "selected": true
+        }
+      ],
+      "audio": [
+        {
+          "id": "1",
+          "label": "en",
+          "lang": "en",
+          "selected": true
+        },
+        {
+          "id": "2",
+          "label": "Commentary",
+          "lang": "en",
+          "selected": false
+        }
+      ],
+      "quality": null
+    }
+  }
+}

@@ -163,5 +163,22 @@ HOME="${H7}" "${PI_DIR}/uninstall.sh" </dev/null >"${SANDBOX}/un-mpv.txt" 2>&1 |
 check "labwc rc block is well-formed XML (no '--' inside comments)" python3 -I -c \
   'import sys, xml.etree.ElementTree as ET; ET.fromstring("<r>" + open(sys.argv[1]).read() + "</r>")' "${PI_DIR}/labwc/rc-pitv.xml.block"
 
+# ---- the page-video extension (E13-S11): manifests, wrapper and marker, without sudo ----------------------------
+H8="${SANDBOX}/home-ext"; mkdir -p "${H8}/.config/pitv"
+mkdir -p "${H8}/pitv/pi/native-host/extension"
+HOME="${H8}" "${PI_DIR}/install.sh" --only brave-extension >"${SANDBOX}/ext1.txt" 2>&1 || { cat "${SANDBOX}/ext1.txt"; fail "brave-extension exit"; }
+EXT_DIR=$(cd "${H8}/pitv/pi/native-host/extension" && pwd -P)
+EXT_ID=$(python3 -I -c 'import hashlib,sys; print("".join(chr(97+int(c,16)) for c in hashlib.sha256(sys.argv[1].encode()).hexdigest()[:32]))' "${EXT_DIR}")
+NMH="${H8}/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts"
+check "both host manifests allow exactly the extension's id" bash -c "grep -q 'chrome-extension://${EXT_ID}/' '${NMH}/tv.pitv.page.json' && grep -q 'chrome-extension://${EXT_ID}/' '${NMH}/tv.pitv.play.json'"
+check "the manifests are valid JSON with absolute host paths" python3 -I -c 'import json,sys,os; assert all(os.path.isabs(json.load(open(p))["path"]) for p in sys.argv[1:])' "${NMH}/tv.pitv.page.json" "${NMH}/tv.pitv.play.json"
+check "the page host wrapper is executable and uses the hub's Python" bash -c "test -x '${H8}/.local/share/pitv/pitv-page-host' && grep -q '${H8}/pitv/hub/.venv/bin/python' '${H8}/.local/share/pitv/pitv-page-host'"
+check "the marker tells the hub which folder to load" grep -qx "${EXT_DIR}" "${H8}/.config/pitv/browser-extension"
+HOME="${H8}" "${PI_DIR}/install.sh" --only brave-extension >"${SANDBOX}/ext2.txt" 2>&1 || fail "brave-extension second run exit"
+check "a second run changes nothing" grep -q 'changed=\[\] already-done=\[brave-extension\]' "${SANDBOX}/ext2.txt"
+check "brave-extension needs no sudo" bash -c "! grep -q '^SUDO_STEPS=.*brave-extension' '${PI_DIR}/install.sh'"
+HOME="${H8}" "${PI_DIR}/uninstall.sh" </dev/null >"${SANDBOX}/un-ext.txt" 2>&1 || { cat "${SANDBOX}/un-ext.txt"; fail "uninstall exit (extension)"; }
+check "uninstall removes the manifests, the wrapper and the marker" bash -c "! ls '${NMH}'/tv.pitv.*.json '${H8}/.local/share/pitv/pitv-page-host' '${H8}/.config/pitv/browser-extension' >/dev/null 2>&1"
+
 printf '\n%d passed, %d failed\n' "${PASSES}" "${FAILS}"
 [ "${FAILS}" = 0 ]

@@ -1,6 +1,20 @@
 # Owner TODO: things that need you
 
-## START HERE: everything that needs you, from the autonomous run of 2026-12-18
+## START HERE: 2026-12-22, page video (E13-S11) is built
+
+Checked on the Pi with the test page, not on a real film page or a phone. In order:
+
+1. **Put the new apps on your phones** (the Pi already has the new hub): Android `./gradlew :app:installDebug`; iPhone from Xcode (`cd ios && xcodegen generate`).
+2. **Close Brave on the Pi once** and remove any hand-loaded "Pi TV" extension in `brave://extensions`. Start Brave from the Pi TV tile: a Brave opened from the desktop menu has no extension.
+3. **Film page** (`testing.md` 5.2): start a video, then from iPhone, Android and the web remote try play/pause, seek, speed, Subtitles, Audio, Quality, Fill screen plus F11. Also the lock-screen card, the Android playback notification, and "Play page on TV" in Brave's right-click menu.
+4. **The three players of the example site** (E13-S11 part A, first box): needs you to pass the site's check.
+5. **Decision: autoplay flag.** Recommended: do not add it (click the page's play button once).
+6. **Real-phone end-to-end tests** (never run yet for this story): `tools/test-e2e.sh --only test11b_PageVideoTrackMenus` / `t14b_pageVideoTrackMenus`, and guided step `page-video-menus`.
+7. **Known bugs KB-1 to KB-3** stay parked as you decided (`known-bugs.md`); say if you want them fixed.
+
+Not started: the Android "update the app / update the hub" screen (E09-S04), and `tv.volume_target: cec` (E07-S08, Could; your TV has no CEC).
+
+## Earlier: everything that needs you, from the autonomous run of 2026-12-18
 
 Claude built and tested everything it could without you (details in each epic's *Implementation notes*). What is left needs your hands, a phone, a device, an account or a decision. Sections below, in the order I would do them:
 

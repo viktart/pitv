@@ -211,6 +211,28 @@
     },
     "ptr_button.json": {
       "kind": "ws.client.pointer"
+    },
+    "evt_playback_page.json": {
+      "kind": "ws.evt"
+    },
+    "evt_playback_page_minimal.json": {
+      "kind": "ws.evt"
+    },
+    "evt_playback_mpv_tracks.json": {
+      "kind": "ws.evt"
+    },
+    "evt_playback_page_unknown_fields.json": {
+      "kind": "ws.evt",
+      "lenient": true
+    },
+    "cmd_playback_select_track.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_playback_select_track_off.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_playback_fill.json": {
+      "kind": "ws.client.cmd"
     }
   }
 }

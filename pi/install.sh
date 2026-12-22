@@ -16,7 +16,7 @@ REPO_ROOT=$(cd "${SCRIPT_DIR}/.." && pwd)
 . "${SCRIPT_DIR}/lib/common.sh"
 
 # Ordered list of steps. Later epics append here.
-STEPS=(config packages launcher uv deno ytdlp hub uinput session units cli mpv tls display audio avahi brave mirroring streaming vacuumtube)
+STEPS=(config packages launcher uv deno ytdlp hub uinput session units cli mpv tls display audio avahi brave brave-extension mirroring streaming vacuumtube)
 # Opt-in steps: a plain run skips them; `--only <step>` runs them (E13-S09).
 OPTIN_STEPS=(retro-games mpv-deps mpv-build)
 ALL_STEPS=("${STEPS[@]}" "${OPTIN_STEPS[@]}")
@@ -453,6 +453,34 @@ step_brave() {
     mark_changed
     announce "set Brave as the default browser"
     xdg-settings set default-web-browser brave-browser.desktop || warn "could not set the default browser"
+  fi
+}
+
+# brave-extension (E13-S11): the "Pi TV" extension's two native-messaging hosts ("Play on TV" and the page-video bridge). No
+# sudo. The hub loads the extension into Brave with --load-extension (it reads the folder from the marker file), so the id in
+# allowed_origins follows from the folder's path.
+extension_id() { # Chromium's id of an unpacked extension: the first 32 hex digits of SHA-256 of its path, 0-f written as a-p
+  local hex
+  if have sha256sum; then hex=$(printf '%s' "$1" | sha256sum); else hex=$(printf '%s' "$1" | shasum -a 256); fi
+  printf '%s' "${hex:0:32}" | tr '0-9a-f' 'a-p'
+}
+step_brave_extension() {
+  local ext="${PITV_ROOT}/pi/native-host/extension" hosts="${HOME}/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts"
+  local wrapper="${HOME}/.local/share/pitv/pitv-page-host" marker="${HOME}/.config/pitv/browser-extension" id tmp
+  # in --dry-run the files may not be deployed yet
+  if [ -d "${ext}" ]; then ext=$(cd "${ext}" && pwd -P); elif [ "${DRY_RUN}" != 1 ]; then warn "no extension folder at ${ext}"; return 0; fi
+  id=$(extension_id "${ext}")
+  ensure_rendered "${wrapper}" "${SCRIPT_DIR}/native-host/pitv-page-host.sh.in" 0755 "" -- "PITV_ROOT=${PITV_ROOT}"
+  ensure_rendered "${hosts}/tv.pitv.page.json" "${SCRIPT_DIR}/native-host/tv.pitv.page.json.in" 0644 "" -- \
+    "HOST_PATH=${wrapper}" "EXTENSION_ID=${id}"
+  ensure_rendered "${hosts}/tv.pitv.play.json" "${SCRIPT_DIR}/native-host/tv.pitv.play.json.in" 0644 "" -- \
+    "HOST_PATH=${PITV_ROOT}/pi/native-host/pitv-play-host.py" "EXTENSION_ID=${id}"
+  tmp=$(mktemp)
+  printf '%s\n' "${ext}" >"${tmp}"
+  ensure_file "${marker}" "${tmp}" 0644
+  rm -f "${tmp}"
+  if [ "${STEP_CHANGED}" = 1 ]; then
+    log "the hub now loads the extension when it starts Brave: close Brave once. A copy loaded by hand in brave://extensions can be removed."
   fi
 }
 

@@ -10,7 +10,9 @@ import {
   speedLabel,
   SPEEDS,
   systemFacts,
+  trackMenus,
 } from '../app/core/view-model.js';
+import { parseServerMessage } from '../app/core/protocol.js';
 import { assertEquals } from './helpers.js';
 
 Deno.test('the status pill says Connected, Connecting…, Reconnecting… or Offline', () => {
@@ -111,4 +113,39 @@ Deno.test('the status view lists what the hub reported and skips what it did not
     'CPU temperature': '80.0 °C',
     Power: 'Throttled (0x50005)',
   });
+});
+
+const playbackOf = (file) =>
+  parseServerMessage(Deno.readTextFileSync(new URL(`../../protocol/fixtures/${file}`, import.meta.url))).data;
+
+Deno.test('track menus: a page video offers subtitles with Off, audio and quality', () => {
+  const menus = trackMenus(playbackOf('evt_playback_page.json'));
+  assertEquals(menus.map((m) => m.title), ['Subtitles', 'Audio', 'Quality']);
+  assertEquals(menus[0].entries.map((e) => e.label), [
+    'Off',
+    'English SDH',
+    'English full',
+    'Polski pełne',
+    'Deutsch',
+    'Français',
+  ]);
+  assertEquals(menus[0].entries.filter((e) => e.selected).map((e) => e.id), ['1:English full']);
+  assertEquals(menus[0].entries[0].id, null);
+});
+
+Deno.test('track menus: mpv has no quality; a plain video and an older hub have none', () => {
+  assertEquals(trackMenus(playbackOf('evt_playback_mpv_tracks.json')).map((m) => m.kind), ['subtitles', 'audio']);
+  assertEquals(trackMenus(playbackOf('evt_playback_page_minimal.json')), []);
+  const older = playbackOf('evt_playback_playing.json');
+  assertEquals([older.player, trackMenus(older)], ['mpv', []]);
+  assertEquals(trackMenus(null), []);
+});
+
+Deno.test('track menus: Off is chosen when no subtitle is, and one audio track is no choice', () => {
+  const track = (id, selected) => ({ id, label: id, lang: null, selected });
+  const menus = trackMenus(
+    { tracks: { subtitles: [track('0', false)], audio: [track('1', true)], quality: [] } },
+  );
+  assertEquals(menus.map((m) => m.kind), ['subtitles']);
+  assertEquals(menus[0].entries.map((e) => e.selected), [true, false]);
 });

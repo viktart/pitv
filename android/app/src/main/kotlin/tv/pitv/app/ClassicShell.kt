@@ -66,7 +66,11 @@ fun DPad(vm: AppModel) {
     var url by remember { mutableStateOf("") }
     val btn = Modifier.heightIn(min = 56.dp)
     pb?.item?.let { Text(it.title ?: it.url, style = MaterialTheme.typography.bodyLarge) }
-    pb?.let { p -> ScrubBar(vm, p) }
+    pb?.let { p ->
+        if (p.isPage) InBrowserBadge()
+        ScrubBar(vm, p)
+        PlayerExtras(vm, p)
+    }
     pb?.queue?.takeIf { it.isNotEmpty() }?.let { q ->
         Text("Up next (${q.size})", style = MaterialTheme.typography.titleSmall)
         q.forEach { item ->

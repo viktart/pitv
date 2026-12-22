@@ -261,6 +261,20 @@ final class RealPiE2ETests: RealPiE2EBase {
         XCTAssertTrue(poll(15) { !self.witness.piProc("brave") }, "Close closes Brave on the Pi")
     }
 
+    /// E13-S11: a video in a web page. The test page on the Pi plays by itself (muted); a subtitle picked on the phone is on in the page.
+    func test11b_PageVideoTrackMenus() throws {
+        if witness.piProc("brave") { throw XCTSkip("Brave is already open on the TV; not adding a tab to the owner's browser") }
+        let app = launchConnected()
+        defer { witness.closePageVideo() }
+        XCTAssertTrue(witness.openPageVideo(), "the test page plays in Brave on the TV")
+        expectHub("playback.player", ["equals": "page"], timeout: 10, "the page video is what plays")
+        tap("mini-player")
+        tap("track-menu-subtitles")
+        app.buttons["Polski"].firstMatch.tap()
+        XCTAssertTrue(poll(15) { self.witness.pageSubtitle() == "Polski" }, "the page switched its subtitles")
+        witness.step("page-video", "info", "Polish subtitles on in the page", screenshot: true)
+    }
+
     func test12_ConfirmActionAsksFirstAndRunsOnThePi() throws {
         if witness.piProc("brave") { throw XCTSkip("Brave is open on the TV; 'Restart browser' would close it") }
         let app = launchConnected()

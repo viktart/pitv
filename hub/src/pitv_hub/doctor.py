@@ -283,6 +283,21 @@ async def _launcher(_hub: HubContext | None) -> CheckResult:
     return await _proc_check("launcher.running", "flex-launcher|pitv-launcher", "E06")
 
 
+@hardware("page.bridge")
+async def _page_bridge(hub: HubContext | None) -> CheckResult:
+    """E13-S11: the browser extension that reports videos in web pages. Information only: everything else works without it."""
+    bridge = hub.page_bridge if hub is not None else None
+    if bridge is not None and bridge.connected:
+        version = f" {bridge.ext_version}" if bridge.ext_version else ""
+        return CheckResult("page.bridge", "ok", f"Page video: extension{version} connected")
+    rc, _out = await _run(["pgrep", "-x", "brave"])
+    if rc == 0:
+        return CheckResult(
+            "page.bridge", "ok", "Page video: extension not connected (pi/install.sh --only brave-extension, then restart Brave)"
+        )
+    return CheckResult("page.bridge", "ok", "Page video: Brave is not running")
+
+
 @hardware("overlay.running")
 async def _overlay(_hub: HubContext | None) -> CheckResult:
     return await _proc_check("overlay.running", "pitv[-_]overlay", "E06")

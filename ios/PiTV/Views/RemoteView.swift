@@ -136,6 +136,10 @@ struct NowPlayingCard: View {
                     VStack(alignment: .leading) {
                         Text(pb.item?.title ?? pb.item?.url ?? "Loading…").font(Theme.body).lineLimit(2)
                         if pb.live { Text("LIVE").font(.caption.bold()).foregroundStyle(Theme.danger) }
+                        if pb.isPage {
+                            if let host = pb.page?.topHost { Text(host).font(.caption).foregroundStyle(Theme.textSecondary) }
+                            InBrowserBadge()
+                        }
                         if pb.status == "error" { Text(pb.error?.message ?? "Playback failed").font(.caption).foregroundStyle(Theme.danger) }
                     }
                     Spacer()
@@ -152,6 +156,17 @@ struct NowPlayingCard: View {
                         }
                     }
                 }
+                if pb.isPage {
+                    HStack(spacing: Theme.Space.m) {
+                        Button("Back 10 seconds", systemImage: "gobackward.10") { model.playback("seek", -10) }
+                        Spacer()
+                        Button(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause.fill" : "play.fill") { model.playback("toggle") }
+                        Spacer()
+                        Button("Forward 10 seconds", systemImage: "goforward.10") { model.playback("seek", 10) }
+                    }
+                    .labelStyle(.iconOnly).font(.title3).padding(.horizontal, Theme.Space.l).frame(minHeight: Theme.tapTarget)
+                }
+                PlayerExtras(playback: pb)
                 if !pb.queue.isEmpty {
                     Button("Queue (\(pb.queue.count))") { queueOpen = true }.frame(minHeight: Theme.tapTarget)
                 }

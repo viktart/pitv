@@ -266,8 +266,9 @@ fun PlayerPanel(
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(p.item?.title ?: p.item?.url ?: "Loading…", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                p.item?.url?.substringAfter("://")?.substringBefore('/')?.removePrefix("www.")?.takeIf { it.isNotEmpty() }
+                (p.page?.topHost ?: p.item?.url?.substringAfter("://")?.substringBefore('/'))?.removePrefix("www.")?.takeIf { it.isNotEmpty() }
                     ?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Pt.textSecondary) }
+                if (p.isPage) InBrowserBadge()
                 if (p.live) Text("LIVE", style = MaterialTheme.typography.labelMedium, color = Pt.danger, fontWeight = FontWeight.Bold)
             }
         }
@@ -287,7 +288,9 @@ fun PlayerPanel(
                 )
             }
         }
-        Surface(
+        PlayerExtras(vm, p)
+        // the queue is the TV player's
+        if (!p.isPage) Surface(
             onClick = { queueOpen = true },
             shape = RoundedCornerShape(16.dp),
             color = Pt.surface,

@@ -39,25 +39,26 @@ import tv.pitv.core.HubClientException
 import tv.pitv.core.HubEvent
 import tv.pitv.core.HubHttp
 import tv.pitv.core.HubState
+import tv.pitv.core.MissingTokenException
+import tv.pitv.core.MouseButton
+import tv.pitv.core.OkHttpTransport
+import tv.pitv.core.PairConfirmRequest
+import tv.pitv.core.PairStartRequest
+import tv.pitv.core.Pinning
+import tv.pitv.core.PitvJson
+import tv.pitv.core.PlayMode
+import tv.pitv.core.PlayRequest
+import tv.pitv.core.PlaybackState
+import tv.pitv.core.TrackMenu
 import tv.pitv.core.TvControl
 import tv.pitv.core.TvIrSet
 import tv.pitv.core.TvState
+import tv.pitv.core.defaultOkHttp
 import tv.pitv.core.ir.IrCodeSet
 import tv.pitv.core.ir.IrCodeTable
 import tv.pitv.core.ir.IrPlan
 import tv.pitv.core.ir.IrTransmitter
 import tv.pitv.core.ir.send
-import tv.pitv.core.MouseButton
-import tv.pitv.core.OkHttpTransport
-import tv.pitv.core.MissingTokenException
-import tv.pitv.core.PairConfirmRequest
-import tv.pitv.core.PitvJson
-import tv.pitv.core.PairStartRequest
-import tv.pitv.core.PlayMode
-import tv.pitv.core.PlayRequest
-import tv.pitv.core.PlaybackState
-import tv.pitv.core.Pinning
-import tv.pitv.core.defaultOkHttp
 
 /** How the phone is connected to the hub, for the UI. */
 enum class Link(val pillText: String) {
@@ -293,6 +294,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun next() = playback("next")
 
     fun speed(value: Double) = playback("speed", value)
+
+    /** Choose a subtitle, audio or quality entry ([id] null turns subtitles off). The player may refuse: the hub's answer shows. */
+    fun selectTrack(
+        kind: TrackMenu.Kind,
+        id: String?,
+    ) {
+        cmd("playback", buildJsonObject { put("op", "select_track"); put("value", buildJsonObject { put("kind", kind.wire); put("id", id) }) })
+    }
+
+    /** Stretch a video in a web page over the browser window, or put it back. */
+    fun setFill(on: Boolean) {
+        cmd("playback", buildJsonObject { put("op", "fill"); put("value", on) })
+    }
 
     fun volume(
         op: String,

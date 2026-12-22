@@ -62,6 +62,10 @@ export function createRemote({ client, playback, onError = () => {} }) {
     /** @param {number} factor */
     speed: (factor) => run('playback', { op: 'speed', value: factor }),
     stop: () => run('playback', { op: 'stop' }),
+    /** Choose a subtitle, audio or quality entry; `id` null turns subtitles off. @param {'subtitles' | 'audio' | 'quality'} kind @param {string | null} id */
+    selectTrack: (kind, id) => run('playback', { op: 'select_track', value: { kind, id } }),
+    /** Stretch a video in a web page over the browser window, or put it back. @param {boolean} on */
+    fill: (on) => run('playback', { op: 'fill', value: on }),
     /** @param {number} percent signed */
     volumeStep: (percent) => run('volume', { op: 'step', value: percent }),
     toggleMute: () => run('volume', { op: 'toggle_mute' }),

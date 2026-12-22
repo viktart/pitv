@@ -79,6 +79,42 @@ private func pairedHTTP(_ host: String, name: String) async throws -> HubHTTP {
     #expect(sawPlayback)
     await client.stop()
 }
+
+/// E13-S11: with `tools/fake-page-video.py` as the browser extension, the page video is what plays, and a chosen subtitle comes
+/// back selected.
+@Test(.enabled(if: host != nil && ProcessInfo.processInfo.environment["PITV_CONTRACT_PAGE"] == "1"))
+func aPageVideoIsNowPlayingAndSwitchesSubtitles() async throws {
+    let host = try #require(host)
+    let http = try await pairedHTTP(host, name: "Contract test (page)")
+    var state = try await http.state().playback
+    for _ in 0..<50 where !state.isPage {
+        try await Task.sleep(for: .milliseconds(100))
+        state = try await http.state().playback
+    }
+    #expect(state.isPage && state.page?.adapter == "venom")
+    #expect(TrackMenus.make(state).map(\.kind) == [.subtitles, .audio, .quality])
+    let polish = try #require(state.tracks?.subtitles?.first(where: { $0.lang == "pl" }))
+    #expect(!polish.selected)
+
+    let client = HubClient(url: URL(string: "ws://\(host)/api/v1/ws")!, token: try #require(http.token))
+    await client.start()
+    for _ in 0..<100 { if await client.state == .connected { break }; try await Task.sleep(for: .milliseconds(50)) }
+    let ack = try await client.send("playback", .object(["op": "select_track", "value": .object(["kind": "subtitles", "id": .string(polish.id)])]))
+    #expect(ack.ok)
+    for _ in 0..<50 {
+        state = try await http.state().playback
+        if state.tracks?.subtitles?.first(where: \.selected)?.id == polish.id { break }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(state.tracks?.subtitles?.filter(\.selected).map(\.id) == [polish.id])
+    do {
+        _ = try await client.send("playback", .object(["op": "select_track", "value": .object(["kind": "subtitles", "id": "9:none"])]))
+        Issue.record("the hub accepted a track id the video does not have")
+    } catch HubClientError.hub(let error) {
+        #expect(error.code == "invalid_args")
+    }
+    await client.stop()
+}
 #endif
 
 private let tlsHost = ProcessInfo.processInfo.environment["PITV_TLS_HOST"]

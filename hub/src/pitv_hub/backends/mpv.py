@@ -21,8 +21,10 @@ log = logging.getLogger("pitv.mpv")
 
 OBSERVED = [
     "time-pos", "duration", "pause", "speed", "media-title", "playlist", "playlist-pos",
-    "eof-reached", "demuxer-via-network", "idle-active", "paused-for-cache",
+    "eof-reached", "demuxer-via-network", "idle-active", "paused-for-cache", "track-list", "sid", "aid",
 ]  # fmt: skip
+# One reply or event is one line. The track list carries a long URL for every subtitle, far past asyncio's default 64 KiB.
+IPC_LINE_MAX = 4 * 1024 * 1024
 
 
 class ProcHandle(Protocol):
@@ -181,7 +183,7 @@ class MpvBackend:
             if self._proc is None or self._proc.returncode is not None:
                 raise ConnectionError("mpv exited before its IPC socket was ready")
             try:
-                return await asyncio.open_unix_connection(str(self.socket_path))
+                return await asyncio.open_unix_connection(str(self.socket_path), limit=IPC_LINE_MAX)
             except (FileNotFoundError, ConnectionRefusedError):
                 if asyncio.get_running_loop().time() > deadline:
                     raise TimeoutError("mpv IPC socket did not appear") from None
@@ -201,8 +203,12 @@ class MpvBackend:
     async def _close_ipc(self) -> None:
         if self._reader_task:
             self._reader_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
+            try:
                 await self._reader_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:  # it must not stop the caller: that one reports the end of playback
+                log.warning("mpv IPC reader failed: %s", exc)
             self._reader_task = None
         if self._writer:
             self._writer.close()
@@ -216,7 +222,10 @@ class MpvBackend:
 
     async def _read_loop(self, reader: asyncio.StreamReader) -> None:
         while True:
-            line = await reader.readline()
+            try:
+                line = await reader.readline()
+            except OSError:  # mpv quit with a command of ours still unread: Linux resets the socket
+                return
             if not line:
                 return
             try:

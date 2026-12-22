@@ -170,6 +170,12 @@ Deno.test('every fixture decodes through the web client parsers or is a native-o
         ) {
           if (key in raw.data) assertEquals(m.data[key], raw.data[key], `${file} ${key}`);
         }
+        // the menus of E13-S11 come through whole (a lenient fixture carries fields the parsers drop)
+        if (raw.evt === 'playback' && !file.includes('unknown_fields')) {
+          for (const key of ['player', 'tracks', 'page']) {
+            if (raw.data[key] !== undefined) assertEquals(m.data[key], raw.data[key], `${file} ${key}`);
+          }
+        }
         break;
       }
       case 'ws.ack': {

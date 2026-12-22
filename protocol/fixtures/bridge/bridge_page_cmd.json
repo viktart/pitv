@@ -1,0 +1,9 @@
+{
+  "t": "page_cmd",
+  "id": 5,
+  "op": "select_track",
+  "value": {
+    "kind": "subtitles",
+    "id": "1:English full"
+  }
+}

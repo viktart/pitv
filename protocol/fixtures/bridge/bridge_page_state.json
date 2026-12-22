@@ -1,0 +1,94 @@
+{
+  "t": "page_state",
+  "state": {
+    "tab": 7,
+    "frame": 2,
+    "top_url": "https://films.example.com/film/42",
+    "top_title": "A Film - Films",
+    "origin": "player.example.com",
+    "media_title": "A Film",
+    "artwork": "https://films.example.com/poster.jpg",
+    "status": "playing",
+    "position": 613.5,
+    "duration": 7825.0,
+    "live": false,
+    "speed": 1.0,
+    "muted": false,
+    "tracks": {
+      "subtitles": [
+        {
+          "id": "0:English SDH",
+          "label": "English SDH",
+          "lang": "en",
+          "selected": false
+        },
+        {
+          "id": "1:English full",
+          "label": "English full",
+          "lang": "en",
+          "selected": true
+        },
+        {
+          "id": "2:Polski pełne",
+          "label": "Polski pełne",
+          "lang": "pl",
+          "selected": false
+        },
+        {
+          "id": "3:Deutsch",
+          "label": "Deutsch",
+          "lang": "de",
+          "selected": false
+        },
+        {
+          "id": "4:Français",
+          "label": "Français",
+          "lang": "fr",
+          "selected": false
+        }
+      ],
+      "audio": [
+        {
+          "id": "Studio One",
+          "label": "Studio One",
+          "lang": null,
+          "selected": true
+        },
+        {
+          "id": "Studio One (dub)",
+          "label": "Studio One (dub)",
+          "lang": null,
+          "selected": false
+        },
+        {
+          "id": "Original",
+          "label": "Original",
+          "lang": "en",
+          "selected": false
+        }
+      ],
+      "quality": [
+        {
+          "id": "480p",
+          "label": "480p",
+          "lang": null,
+          "selected": false
+        },
+        {
+          "id": "720p",
+          "label": "720p",
+          "lang": null,
+          "selected": true
+        },
+        {
+          "id": "1080p",
+          "label": "1080p",
+          "lang": null,
+          "selected": false
+        }
+      ]
+    },
+    "adapter": "venom",
+    "fill": false
+  }
+}

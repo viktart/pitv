@@ -1,0 +1,12 @@
+{
+  "t": "cmd",
+  "id": 31,
+  "cmd": "playback",
+  "args": {
+    "op": "select_track",
+    "value": {
+      "kind": "subtitles",
+      "id": "1:English full"
+    }
+  }
+}

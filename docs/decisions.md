@@ -634,4 +634,9 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
   - **Class names** carry a 3-character build hash (`item_151`, `bgFill_2kK`, `active_2WE`). The prefix before the underscore is stable within a build; the adapter matches `[class*="item_"]` and `[class*="active_"]` and never a full class name.
   - Controls are hidden until the pointer moves (Playwright's real click found them "outside of the viewport"), but a script's `element.click()` does not need them visible.
   - Tooltips of the control bar: Share, Pause, Picture in Picture, Mute, Settings, Fullscreen. **No "next episode" control** on this film (it is a single film). A series is not covered.
+- **Implementation (E13-S11 parts B to I, 2026-12-22).** Built as decided, with these differences:
+  - There is no generated Brave command on the Pi, so the installer writes the extension's folder to `~/.config/pitv/browser-extension` and the hub adds `--load-extension` when it starts Brave. A Brave started from the desktop menu does not load it.
+  - The bridge route has no application-level timeout; uvicorn's WebSocket pings (20 s) on the admin server notice a dead host.
+  - The player adapters are tested against a saved page structure in a real Chromium (`hub/tests/page_video/`), not in Deno, which has no DOM.
+  - The extension test runs on the Mac with Playwright's Chromium in a temporary home, where it finds the native-messaging manifest; nothing touches a real profile.
 - **Not covered, owner steps:** players A and C inside the real page, the ad iframe and Brave's ad blocking, "next episode" for series, and the further sites. `tmp/page-video/spike/pi/dump_frames.py` (git-ignored; it prints every frame's video, text tracks, shadow-root count and menu labels, through the measurement DevTools port) is ready to run on the Pi while the owner has the real page open and has passed the check on the TV.

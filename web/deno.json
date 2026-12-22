@@ -1,8 +1,8 @@
 {
   "tasks": {
     "check": "deno check app/*.js app/core/*.js app/ui/*.js && deno lint && deno fmt --check",
-    "test": "deno test --no-check --allow-read=.,../protocol --allow-env=PITV_CONTRACT_HOST,PITV_PAIRING_CMD tests/",
-    "test:contract": "deno test --no-check --allow-read=.,../protocol --allow-env=PITV_CONTRACT_HOST,PITV_PAIRING_CMD --allow-net --allow-run=sh tests/contract.test.js",
+    "test": "deno test --no-check --allow-read=.,../protocol --allow-env=PITV_CONTRACT_HOST,PITV_PAIRING_CMD,PITV_CONTRACT_PAGE tests/",
+    "test:contract": "deno test --no-check --allow-read=.,../protocol --allow-env=PITV_CONTRACT_HOST,PITV_PAIRING_CMD,PITV_CONTRACT_PAGE --allow-net --allow-run=sh tests/contract.test.js",
     "fmt": "deno fmt"
   },
   "compilerOptions": {

@@ -141,3 +141,36 @@ export function systemFacts(status) {
   add('Display', status.display?.mode);
   return rows;
 }
+
+/**
+ * @typedef {{ kind: 'subtitles' | 'audio' | 'quality', title: string, entries: { id: string | null, label: string, selected: boolean }[] }} TrackMenu
+ */
+
+/**
+ * The menus Now Playing shows (E13-S11), the same rules as on the phones: Subtitles needs one track or more and gets
+ * "Off"; Audio and Quality need a choice, so two or more.
+ * @param {import('./protocol.js').Playback | null} playback
+ * @returns {TrackMenu[]}
+ */
+export function trackMenus(playback) {
+  const tracks = playback?.tracks;
+  if (!tracks) return [];
+  const entry = (/** @type {import('./protocol.js').Track} */ t) => ({
+    id: t.id,
+    label: t.label,
+    selected: t.selected,
+  });
+  /** @type {TrackMenu[]} */
+  const menus = [];
+  if (tracks.subtitles?.length) {
+    const off = { id: null, label: 'Off', selected: !tracks.subtitles.some((t) => t.selected) };
+    menus.push({ kind: 'subtitles', title: 'Subtitles', entries: [off, ...tracks.subtitles.map(entry)] });
+  }
+  if ((tracks.audio?.length ?? 0) >= 2) {
+    menus.push({ kind: 'audio', title: 'Audio', entries: (tracks.audio ?? []).map(entry) });
+  }
+  if ((tracks.quality?.length ?? 0) >= 2) {
+    menus.push({ kind: 'quality', title: 'Quality', entries: (tracks.quality ?? []).map(entry) });
+  }
+  return menus;
+}

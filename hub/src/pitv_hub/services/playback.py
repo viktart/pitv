@@ -23,12 +23,15 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..api import models as m
+from ..api.bridge import PageVideo
 from ..api.commands import CommandContext
 from ..backends.base import PlayerEnded, PlayerEvent, PlayerLog, PlayerOptions, PropertyChanged, ToastLevel
 from ..formats import build_ytdl_format
 from . import url_router
+from .apps import browser_argv
 from .input import resolve_key
-from .scrub import Scrubber
+from .page_player import active_player, check_selection, host_of, mpv_tracks, next_track, page_state, track_label, tracks_of
+from .scrub import PageTarget, Scrubber
 
 if TYPE_CHECKING:
     from ..app import HubContext
@@ -72,6 +75,7 @@ class _Session:
     stream_error: str | None = None  # the CDN refused a stream URL (HTTP 403 ...): a fresh extraction usually gets working ones
     stream_retries: int = 0
     retried: bool = False
+    tracks: m.Tracks | None = None  # mpv's subtitle and audio menus
 
 
 def clamp_speed(v: float) -> float:
@@ -111,6 +115,9 @@ class PlaybackService:
         self.app_quick_exit_s = 5.0  # an app process that fails this soon after starting did not open either
         self._app_started: dict[str, float] = {}
         self.scrubber = Scrubber(hub, self)
+        self._page_key: tuple[int, int, str] | None = None  # the page video on screen, for one log line per change
+        if hub.page_bridge is not None:
+            hub.page_bridge.on_change = self.on_page_changed
         hub.backends.player.subscribe(self._on_player_event)
         hub.backends.process.subscribe(self._on_process_exit)
 
@@ -154,6 +161,8 @@ class PlaybackService:
             queue=[i.to_model() for i in s.items[s.index + 1 :]],
             error=self._error if status == "error" else None,
             resume_from=self._resume_from,
+            player="mpv",
+            tracks=s.tracks if cur else None,
         )
 
     def _status(self) -> m.PlaybackStatus:
@@ -167,7 +176,124 @@ class PlaybackService:
         return "paused" if s.paused else "playing"
 
     def _publish(self, *, droppable: bool = False) -> None:
-        self.hub.state.set_playback(self._state(self._status()), droppable=droppable)
+        state = self._current_state()
+        self._note_page_video(state.player == "page")
+        self.hub.state.set_playback(state, droppable=droppable)
+
+    # ------------------------------------------------ the page video (E13-S11)
+    @property
+    def page(self) -> PageVideo | None:
+        return self.hub.page_bridge.video if self.hub.page_bridge is not None else None
+
+    def _page_active(self) -> bool:
+        cfg = self.hub.config.bundle.config.browser
+        return active_player(self.page, self.hub.state.state.foreground.app_id, cfg.browsers[cfg.default].app_id) == "page"
+
+    def _current_state(self) -> m.PlaybackState:
+        """One ``state.playback``, two players: the page video while the browser is in front, else mpv."""
+        video = self.page
+        if video is not None and self._page_active():
+            return page_state(video)
+        return self._state(self._status())
+
+    def _note_page_video(self, on_screen: bool) -> None:
+        v = self.page
+        key = (v.tab, v.frame, v.origin) if on_screen and v is not None else None
+        if key != self._page_key:
+            self._page_key = key
+            if v is not None and key is not None:  # the host only: never the page URL or its title
+                log.info("page_video", extra={"origin": host_of(v.origin) or v.origin, "adapter": v.adapter or "-"})
+
+    def on_page_changed(self) -> None:
+        """The bridge reports: publish when what the phones see changed (a moved position alone may be dropped)."""
+        if self.page is None:
+            self.scrubber.page_gone()
+        old = self.hub.state.state.playback
+        state = self._current_state()
+        if state == old or (state.player != "page" and old.player != "page"):
+            return
+        self._publish(droppable=state.model_copy(update={"position": old.position}) == old)
+
+    def on_foreground_changed(self) -> None:
+        old = self.hub.state.state.playback
+        state = self._current_state()
+        if state != old and (state.player == "page" or old.player == "page"):
+            self._publish()
+
+    async def _pause_page(self) -> None:
+        """One player at a time: mpv is about to play, so a playing page video is paused first (best effort)."""
+        video = self.page
+        if video is None or video.status != "playing" or self.hub.page_bridge is None:
+            return
+        try:
+            await self.hub.page_bridge.command("pause", timeout=0.3)
+        except m.ApiError as exc:
+            log.debug("could not pause the page video: %s", exc.message)
+
+    async def _pause_mpv(self) -> None:
+        if self.hub.backends.player.running and self._s.items and not self._s.paused:
+            await self.hub.backends.player.command("set_property", "pause", True)
+
+    async def _control_page(self, ctx: CommandContext, a: m.PlaybackArgs) -> None:
+        if self.scrubber.active:
+            await self.scrubber.finish(cancel=False)
+        try:
+            await self._page_op(a)
+        except m.ApiError as err:
+            if ctx.session and err.details and err.details.get("reason") == "blocked_by_browser":
+                self.hub.sessions.tell(ctx.session, "toast", m.Toast(level="warn", message=err.message).model_dump(mode="json"))
+            raise
+
+    async def _page_op(self, a: m.PlaybackArgs) -> None:
+        bridge, video = self.hub.page_bridge, self.page
+        assert bridge is not None and video is not None
+        number = a.number()
+        op = a.op
+        if op == "toggle":
+            op = "pause" if video.status == "playing" else "play"
+        if op in ("play", "pause", "stop"):
+            if op == "play":
+                await self._pause_mpv()
+            await bridge.command(op)
+        elif op == "seek":
+            if a.value is not None and number is None:
+                raise m.ApiError("invalid_args", "seek needs seconds")
+            await bridge.command("seek", number if number is not None else float(self.cfg.seek_step_s))
+        elif op == "seek_to":
+            if number is None:
+                raise m.ApiError("invalid_args", "seek_to needs a position in seconds")
+            await bridge.command("seek_to", max(0.0, number))
+        elif op == "speed":
+            if number is None:
+                raise m.ApiError("invalid_args", "speed needs a number between 0.25 and 3.0")
+            await bridge.command("speed", clamp_speed(number))
+        elif op == "next":
+            try:
+                await bridge.command("next")
+            except m.ApiError as err:
+                if err.details and err.details.get("reason") == "unsupported":
+                    raise m.ApiError("not_implemented", "This page has no next episode to go to") from err
+                raise
+        elif op in ("subtitles", "audio_track"):
+            kind: m.TrackKind = "subtitles" if op == "subtitles" else "audio"
+            items = tracks_of(video.tracks, kind)
+            if not items:
+                raise m.ApiError("invalid_args", f"This video has no {kind} to choose", details={"reason": "no_tracks"})
+            await self._select_page_track(m.SelectTrackValue(kind=kind, id=next_track(items, with_off=kind == "subtitles")))
+        elif op == "select_track":
+            await self._select_page_track(a.track())
+        elif op == "fill":
+            if not isinstance(a.value, bool):
+                raise m.ApiError("invalid_args", "fill needs true or false")
+            await bridge.command("fill", a.value)
+            await self._toast(f"Fill screen {'on' if a.value else 'off'}", ms=2000)
+
+    async def _select_page_track(self, value: m.SelectTrackValue) -> None:
+        bridge, video = self.hub.page_bridge, self.page
+        assert bridge is not None and video is not None
+        track = check_selection(video.tracks, value)
+        await bridge.command("select_track", {"kind": value.kind, "id": value.id})
+        await self._toast(track_label(value.kind, track), ms=2000)
 
     # ------------------------------------------------------------- play command
     async def play(self, ctx: CommandContext, req: m.PlayRequest) -> dict[str, Any]:
@@ -192,6 +318,7 @@ class PlaybackService:
             sponsorblock=req.sponsorblock,
         )  # fmt: skip
         who = ctx.principal.name
+        await self._pause_page()  # one player at a time
         await self._wake_tv()
         running = self.hub.backends.player.running
         if self.hub.apps_service is not None:
@@ -253,6 +380,7 @@ class PlaybackService:
         apps = self.hub.apps_service
         assert apps is not None
         url = url_router.with_start(url, req.start)
+        await self._pause_page()
         await self._wake_tv()
         if self.hub.backends.player.running:
             # Like Home with home_behavior "pause": the place is kept, and the phone's Play brings mpv back (and silences the app).
@@ -311,17 +439,16 @@ class PlaybackService:
             except Exception:
                 log.debug("overlay unavailable to clear")
 
-    async def _toast(self, text: str, level: ToastLevel = "info") -> None:
+    async def _toast(self, text: str, level: ToastLevel = "info", ms: int = 3000) -> None:
         self._loading_shown = False  # a toast replaces the text and hides itself
         try:
-            await self.hub.backends.overlay.toast(text, level)
+            await self.hub.backends.overlay.toast(text, level, ms)
         except Exception:
             log.debug("overlay unavailable for toast")
 
     async def _open_in_browser(self, url: str) -> None:
-        cfg = self.hub.config.bundle.config.browser
-        browser = cfg.browsers[cfg.default]
-        await self.hub.backends.process.spawn([*browser.command, url], None, f"browser:{cfg.default}")
+        name = self.hub.config.bundle.config.browser.default
+        await self.hub.backends.process.spawn([*browser_argv(self.hub, name), url], None, f"browser:{name}")
 
     async def _wake_tv(self) -> None:
         """E04-S10: wake the TV and make the Pi the active source when needed; never block playback."""
@@ -415,6 +542,13 @@ class PlaybackService:
         elif name == "paused-for-cache":
             s.buffering = bool(value)
             self._publish()
+        elif name == "track-list":
+            tracks = mpv_tracks(value)
+            if tracks != s.tracks:
+                s.tracks = tracks
+                self._publish()
+        elif name in ("sid", "aid"):
+            self._spawn(self._refresh_tracks())
         elif name == "media-title":
             if cur is not None and value and not cur.title:
                 cur.title = str(value)
@@ -422,8 +556,18 @@ class PlaybackService:
         elif name == "playlist-pos" and isinstance(value, int) and 0 <= value < len(s.items) and value != s.index:
             s.index = value
             s.position, s.duration, s.loaded, s.live = None, None, False, False
+            s.tracks = None
             s.stream_error = None  # a skipped HLS segment of the previous item says nothing about this one
             self._publish()
+
+    async def _refresh_tracks(self) -> None:
+        """A switched subtitle or audio track: read the list again for the check mark."""
+        try:
+            value = await self.hub.backends.player.get("track-list")
+        except Exception as exc:
+            log.debug("track list not read: %s", exc)
+            return
+        self._on_property("track-list", value)
 
     def _cut_short(self, ev: PlayerEnded) -> bool:
         """With HLS, FFmpeg skips segments that answer 403 (as after the stream URLs expire) and mpv then ends normally (exit 0)
@@ -525,8 +669,18 @@ class PlaybackService:
         if not self.hub.backends.player.running:
             raise m.ApiError("not_found", "Nothing is playing")
 
-    async def control(self, _ctx: CommandContext, a: m.PlaybackArgs) -> dict[str, Any]:
+    async def control(self, ctx: CommandContext, a: m.PlaybackArgs) -> dict[str, Any]:
         p = self.hub.backends.player
+        if self.page is not None and self.hub.windows_service is not None:
+            await self.hub.windows_service.poll_once()  # which player is on screen; nobody may be polling the foreground
+        if a.op == "scrub":
+            await self._scrub(ctx, a.scrub())
+            return {}
+        if self._page_active():
+            await self._control_page(ctx, a)
+            return {}
+        if a.op == "fill":
+            raise m.ApiError("invalid_args", "Fill works only with a video in a web page")
         if a.op == "stop":
             if p.running:
                 await p.stop()
@@ -536,13 +690,12 @@ class PlaybackService:
             await self.hub.backends.input.key(resolve_key("playpause"), "tap")
             return {}
         self._require_running()
-        if a.op == "scrub":
-            await self.scrubber.handle(_ctx.session, a.scrub())
-            return {}
         if self.scrubber.active:
             await self.scrubber.finish(cancel=False)  # any other playback command settles a scrub first
         v = a.value
         resuming = self._home_paused and a.op in ("toggle", "play")
+        if a.op in ("toggle", "play") and self._s.paused:
+            await self._pause_page()
         if a.op == "toggle":
             await p.command("cycle", "pause")
         elif a.op == "play":
@@ -568,12 +721,30 @@ class PlaybackService:
             await p.command("cycle", "sub")
         elif a.op == "audio_track":
             await p.command("cycle", "audio")
+        elif a.op == "select_track":
+            value = a.track()
+            track = check_selection(self._s.tracks, value)  # mpv has no quality list: that kind answers no_tracks
+            prop = "sid" if value.kind == "subtitles" else "aid"
+            await p.command("set_property", prop, int(value.id) if value.id is not None else "no")
+            await self._show_text(track_label(value.kind, track))
         if a.op in ("toggle", "play", "pause", "seek", "seek_to") and not resuming:
             await self._osd(a.op, v)
         if resuming:
             await self._bring_back()
             await self._osd(a.op, v)
         return {}
+
+    async def _scrub(self, ctx: CommandContext, value: m.ScrubValue) -> None:
+        on = PageTarget(self.hub) if self._page_active() else None
+        if on is None and not (value.phase != "begin" and self.scrubber.active):
+            self._require_running()
+        await self.scrubber.handle(ctx.session, value, on)
+
+    async def _show_text(self, text: str) -> None:
+        try:
+            await self.hub.backends.player.command("show-text", text, 2000)
+        except Exception as exc:
+            log.debug("OSD not shown: %s", exc)
 
     async def _osd(self, op: str, value: Any) -> None:
         """Show on the TV what the phone just did to the video: Paused / Playing or the jump, and the time (mpv expands the properties)."""
@@ -634,10 +805,12 @@ class PlaybackService:
         back); after ``home_pause_timeout_min`` it is stopped for good so it does not hold memory for ever. Music and other
         audio-only media keep playing: sound without a picture is not confusing, and there is nothing to look at.
         """
+        behavior = self.cfg.home_behavior
+        if behavior != "background":
+            await self._pause_page()
         player = self.hub.backends.player
         if not player.running:
             return
-        behavior = self.cfg.home_behavior
         if behavior == "stop":
             await player.stop()
         elif behavior == "pause" and await self._has_video():
@@ -679,6 +852,7 @@ class PlaybackService:
     async def _bring_back(self) -> None:
         """Playback continues after Home paused it: unpause if needed, and put the player window in front again."""
         self._disarm_home_timer()
+        await self._pause_page()
         if self.hub.apps_service is not None:
             await self.hub.apps_service.pause_link_apps()  # one player at a time (ADR-022)
         await self.hub.backends.player.command("set_property", "pause", False)

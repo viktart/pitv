@@ -17,6 +17,26 @@ if TYPE_CHECKING:
 log = logging.getLogger("pitv.apps")
 
 WEB_FULLSCREEN_FLAGS = ["--start-fullscreen"]  # refined by E13-S01
+EXTENSION_MARKER = "browser-extension"  # in the config directory: the extension folder, written by the installer (E13-S11)
+EXTENSION_FLAG = "--load-extension="
+
+
+def browser_argv(hub: HubContext, name: str) -> list[str]:
+    """The command of a browser from config.yaml. Brave also loads the page-video extension once the installer has set it up."""
+    command = list(hub.config.bundle.config.browser.browsers[name].command)
+    if not os.path.basename(command[0]).startswith("brave"):
+        return command  # the DRM browsers never get it
+    try:
+        folder = (hub.config.config_dir / EXTENSION_MARKER).read_text(encoding="utf-8").strip()
+    except OSError:
+        return command
+    if not folder or not os.path.isdir(folder):
+        return command
+    for i, arg in enumerate(command):
+        if arg.startswith(EXTENSION_FLAG):  # the owner loads extensions of their own this way: add ours to the list
+            command[i] = f"{arg},{folder}"
+            return command
+    return [*command, EXTENSION_FLAG + folder]
 
 
 class AppService:
@@ -36,8 +56,7 @@ class AppService:
         name = entry.browser or cfg.default
         if name not in cfg.browsers:
             raise m.ApiError("invalid_args", f"Unknown browser '{name}' for app '{entry.id}'")
-        b = cfg.browsers[name]
-        return name, b.command, b.app_id
+        return name, browser_argv(self.hub, name), cfg.browsers[name].app_id
 
     def _window_app_id(self, entry: AppEntry) -> str:
         if entry.app_id:

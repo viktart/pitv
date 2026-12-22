@@ -94,6 +94,10 @@ STEPS = [
     GuidedStep("share-page", "both", "A non-video page opens in the browser on the TV",
                "Share an ordinary web page (e.g. a news article) to Pi TV with the default mode.",
                hub_until("foreground.app", lambda v: v == "browser", 90), stop_playback),
+    GuidedStep("page-video-menus", "both", "Menus for a video in a web page (E13-S11)",
+               "On the TV open a film page in Brave and start its video (trackpad). In the app open Now Playing: 'In browser', the "
+               "Subtitles, Audio and Quality menus and Fill screen. Switch each and watch the TV; F11 for a full-screen picture.",
+               hub_until("playback.player", lambda v: v == "page", 180), None),
     GuidedStep("lock-screen", "both", "Lock-screen / notification controls",
                "With the test video playing: lock the phone, press Pause on the lock-screen player (Android: the notification).",
                hub_until("playback.paused", lambda v: v is True, 60), ensure_playing),

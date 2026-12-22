@@ -4,13 +4,15 @@
 import { HubClient } from '../app/core/client.js';
 import { HubHttp } from '../app/core/http.js';
 import { shareChoices } from '../app/core/links.js';
+import { trackMenus } from '../app/core/view-model.js';
 import { assert, assertEquals } from './helpers.js';
 
 const host = Deno.env.get('PITV_CONTRACT_HOST');
+const page = Deno.env.get('PITV_CONTRACT_PAGE') === '1'; // tools/fake-page-video.py is running
 
 Deno.test({
   name: 'contract: cookie pairing, connect, play, playback event, logout',
-  ignore: !host,
+  ignore: !host || page,
   async fn() {
     const origin = `http://${host}`;
     const plain = new HubHttp({ base: origin });
@@ -104,5 +106,63 @@ Deno.test({
 
     await http.logout(true); // forget this browser and revoke the device
     assertEquals(await http.probe(), 401);
+  },
+});
+
+// E13-S11: with tools/fake-page-video.py as the browser extension, the page video is what plays.
+Deno.test({
+  name: 'contract: a page video has menus, and a chosen subtitle comes back selected',
+  ignore: !host || !page,
+  async fn() {
+    const origin = `http://${host}`;
+    const plain = new HubHttp({ base: origin });
+    const start = await plain.pairStart({ deviceName: 'Contract test (web page video)' });
+    const out = new Deno.Command('sh', {
+      args: ['-c', Deno.env.get('PITV_PAIRING_CMD') ?? ''],
+      stdout: 'piped',
+      stderr: 'piped',
+    });
+    const code = /code (\d{6})/.exec(new TextDecoder().decode((await out.output()).stdout))?.[1];
+    assert(code, 'no pairing code');
+    let cookie = '';
+    const browserFetch = async (url, init = {}) => {
+      const headers = { ...(init.headers ?? {}), origin, ...(cookie ? { cookie } : {}) };
+      const response = await fetch(url, { ...init, headers });
+      cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+      return response;
+    };
+    const http = new HubHttp({ base: origin, fetch: browserFetch });
+    await http.pairConfirm({ pairingId: start.pairing_id, code });
+
+    const client = new HubClient({
+      url: `ws://${host}/api/v1/ws`,
+      createSocket: (url) => new WebSocket(url, { headers: { cookie, origin } }),
+      probe: () => Promise.resolve('down'),
+    });
+    let playback = null;
+    client.on('event', (e) => e.evt === 'playback' && (playback = e.data));
+    const until = async (check, what) => {
+      const deadline = Date.now() + 5000;
+      while (!check()) {
+        assert(Date.now() < deadline, `timed out: ${what}`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    try {
+      client.start();
+      await until(() => client.hello, 'hello');
+      await until(() => (playback ??= client.hello.state.playback).player === 'page', 'the page video');
+      assertEquals(trackMenus(playback).map((m) => m.kind), ['subtitles', 'audio', 'quality']);
+      const polish = playback.tracks.subtitles.find((t) => t.lang === 'pl');
+      assertEquals(polish.selected, false);
+      await client.send('playback', { op: 'select_track', value: { kind: 'subtitles', id: polish.id } });
+      await until(() => playback.tracks?.subtitles?.find((t) => t.selected)?.id === polish.id, 'selected');
+      const unknown = await client.send('playback', { op: 'select_track', value: { kind: 'subtitles', id: '9:none' } })
+        .then(() => 'accepted', (error) => error.code);
+      assertEquals(unknown, 'invalid_args');
+    } finally {
+      client.stop();
+      await http.logout(true);
+    }
   },
 });

@@ -338,6 +338,7 @@ class Run:
     # because the URL lands in Brave's history).
     page_token: str = field(default_factory=lambda: secrets.token_urlsafe(12))
     page_value: str = ""
+    page_video_pid: int | None = None  # the page-video test page's server on the Pi, while a test uses it
     page_ready: bool = False
     page_seen: float = 0.0  # last time the page polled us
     page_clear: int = 0
@@ -490,6 +491,8 @@ class Witness(BaseHTTPRequestHandler):
             while time.monotonic() < deadline and want is not None and r.page_value != want:
                 time.sleep(0.1)
             self._send(200 if want is None or r.page_value == want else 408, {"value": r.page_value, "expected": want})
+        elif path == "/v1/pi/page-video":
+            self._send(200, page_video_status(r))
         elif path == "/v1/pi/media":
             name = q.get("name", "")
             if name not in MEDIA_ALLOW:
@@ -555,6 +558,11 @@ class Witness(BaseHTTPRequestHandler):
             self._send(200, {"cleared": not r.page_value})
         elif path == "/v1/pi/browser-input/close":
             self._send(200, {"closed": close_input_page(r)})
+        elif path == "/v1/pi/page-video/open":
+            self._send(200, {"ready": open_page_video(r)})
+        elif path == "/v1/pi/page-video/close":
+            close_page_video(r)
+            self._send(200, {"closed": True})
         elif path == "/v1/played":  # a test started playback through the app: teardown must stop it
             r.started_playback = True
             self._send(200, {"ok": True})
@@ -598,6 +606,45 @@ def close_input_page(run: Run) -> bool:
             return True
         time.sleep(0.25)
     return False
+
+
+def page_video_status(run: Run) -> dict[str, Any]:
+    return json.loads(run.pi.pctl("page status --json"))
+
+
+def open_page_video(run: Run) -> bool:
+    """Serve the test page on the Pi and open it in Brave on the TV; True once its video plays (muted) and the hub sees it."""
+    assert run.hub
+    if run.page_video_pid is None:
+        out = run.pi.sh(
+            "cd pitv && mkdir -p tmp/page-video && "
+            "{ setsid nohup tools/page-video/serve.sh >tmp/page-video/serve.log 2>&1 </dev/null & echo $!; }"
+        )
+        run.page_video_pid = int(out.strip())
+    # the first run makes the clip with ffmpeg
+    run.pi.sh("for i in $(seq 1 90); do curl -fsS -o /dev/null http://127.0.0.1:8781/ && exit 0; sleep 1; done; exit 1", timeout=100)
+    run.hub.cmd("play", {"url": "http://127.0.0.1:8781/?autoplay", "mode": "browser", "source": "e2e"})
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        video = page_video_status(run).get("video") or {}
+        if video.get("adapter") == "pitv-test" and video.get("status") == "playing":
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def close_page_video(run: Run) -> None:
+    """Close the test tab and the browser the test opened, and stop the server it started."""
+    if run.page_video_pid is None:
+        return
+    assert run.hub
+    if (page_video_status(run).get("video") or {}).get("adapter") == "pitv-test":
+        run.hub.cmd("key", {"combo": "ctrl+w"})  # or Brave would restore the tab next time
+        time.sleep(1)
+    if not run.snapshot.get("brave") and run.pi.proc("brave"):
+        run.hub.cmd("close_app", {"app": "browser"})
+    run.pi.sh(f"kill {run.page_video_pid}", check=False)
+    run.page_video_pid = None
 
 
 # ------------------------------------------------------------------ setup / teardown
@@ -658,6 +705,7 @@ def teardown(run: Run) -> None:
             ("clear queue", lambda: run.started_playback and hub.cmd("queue", {"op": "clear"})),
             ("volume", lambda: hub.cmd("volume", {"op": "set", "value": run.snapshot["volume"]})),
             ("mute", lambda: hub.cmd("volume", {"op": "mute" if run.snapshot["muted"] else "unmute"})),
+            ("close the page-video test page", lambda: close_page_video(run)),
             ("close browser", lambda: not run.snapshot.get("brave") and run.pi.proc("brave") and hub.cmd("close_app", {"app": "browser"})),
             ("airplay", lambda: hub.cmd("mirror", {"op": "airplay_enable" if run.snapshot["airplay"] else "airplay_disable"})),
             ("home", lambda: hub.cmd("nav", {"to": "home"})),

@@ -168,16 +168,18 @@ struct PlayerPanel: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(pb.item?.title ?? pb.item?.url ?? "Loading…").font(.title3.weight(.bold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 8) {
-                        if let host = pb.item.flatMap({ URL(string: $0.url)?.host })?.replacingOccurrences(of: "www.", with: "") {
+                        if let host = (pb.page?.topHost ?? pb.item.flatMap({ URL(string: $0.url)?.host }))?.replacingOccurrences(of: "www.", with: "") {
                             Text(host).font(.subheadline).foregroundStyle(Theme.textSecondary)
                         }
+                        if pb.isPage { InBrowserBadge() }
                         if pb.live { Text("LIVE").font(.caption.bold()).foregroundStyle(Theme.danger) }
                     }
                 }
                 scrubber(pb)
                 transport
                 speedChips(pb)
-                upNext(pb)
+                PlayerExtras(playback: pb)
+                if !pb.isPage { upNext(pb) } // the queue is mpv's
             }
             .sheet(isPresented: $queueOpen) { QueueSheet(items: pb.queue) }
         }

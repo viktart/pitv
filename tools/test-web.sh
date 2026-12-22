@@ -3,9 +3,10 @@
 #   1. Deno: type check, lint, format check, unit tests          (web/)
 #   2. hub tests of what the hub serves and how it pairs a browser (hub/tests/test_web_*.py)
 #   3. contract test: the web client's own HubClient against a fake hub (tools/test-web-contract.sh)
-#   4. browser UI tests: Playwright with WebKit as an iPhone and Chromium as a Pixel, phone-sized screens and touch input,
+#   5. browser UI tests: Playwright with WebKit as an iPhone and Chromium as a Pixel, phone-sized screens and touch input,
 #      against a fake hub (hub/tests/web_ui/; skipped with a note until `cd hub && uv sync --group web-e2e &&
 #      .venv/bin/playwright install webkit chromium`)
+#   (step 4 checks the browser extension of the Pi, pi/native-host/extension)
 # Needs Deno for 1 and 3. `--pi` runs step 1 on the Pi (rsync, then `~/.deno/bin/deno`) and skips step 3, for a Mac without Deno.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,7 +39,15 @@ else
   "${root}/tools/test-web-contract.sh"
 fi
 
-step "4. Browser UI tests"
+ext="${root}/pi/native-host/extension"
+step "4. Browser extension (E13-S11): checks and tests"
+if [ "${on_pi}" = 1 ]; then
+  echo "skipped (--pi): it needs Deno on this machine"
+else
+  (cd "${ext}" && env PATH="$(dirname "${deno_bin}"):${PATH}" "${deno_bin}" task check && env PATH="$(dirname "${deno_bin}"):${PATH}" "${deno_bin}" task test)
+fi
+
+step "5. Browser UI tests"
 (cd "${root}/hub" && PITV_WEB_UI=1 "${py[@]}" -m pytest tests/web_ui -q -rs)
 
 echo
