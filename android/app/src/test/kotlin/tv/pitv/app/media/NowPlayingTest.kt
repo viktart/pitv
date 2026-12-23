@@ -94,4 +94,14 @@ class NowPlayingTest {
     @Test fun `the buttons seek ten seconds`() {
         assertEquals(10, SEEK_STEP_SECONDS)
     }
+
+    // The owner's phone showed no volume buttons (2026-12-23): they were only custom actions, behind a "next" button.
+    @Test fun `volume is among the buttons that stay when the card is folded and leads the session's own`() {
+        assertEquals(
+            listOf("VolumeDown", "Back", "PlayPause", "Forward", "VolumeUp"),
+            CardButton.entries.map { it.name },
+        )
+        assertEquals(listOf(CardButton.VolumeDown, CardButton.PlayPause, CardButton.VolumeUp), CardButton.compact.map { CardButton.entries[it] })
+        assertEquals(listOf(CardButton.VolumeDown, CardButton.VolumeUp), CardButton.session.take(2))
+    }
 }

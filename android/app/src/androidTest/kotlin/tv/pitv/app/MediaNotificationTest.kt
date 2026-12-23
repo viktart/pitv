@@ -78,26 +78,26 @@ class MediaNotificationTest {
     @Test fun notificationControlsThePlayerAndGoesAwayWhenPlaybackEnds() {
         hub.play()
         launchApp()
-        eventually("the media notification") { notification() != null && titles()?.size == 3 }
+        eventually("the media notification") { notification() != null && titles()?.size == 5 }
         // While the hub is still loading the item the middle button rightly says Play; wait for playback to start.
-        eventually("the button to say Pause once playing") { titles()?.get(1) == "Pause" }
+        eventually("the button to say Pause once playing") { titles()?.get(2) == "Pause" }
 
         val n = notification()!!
         assertEquals("android.app.Notification\$MediaStyle", n.extras.getString(Notification.EXTRA_TEMPLATE))
         assertTrue("shows the title", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString().isNotBlank())
         assertEquals("On UITest Hub", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals(listOf("Back 10 seconds", "Pause", "Forward 10 seconds"), titles())
+        assertEquals(listOf("Volume down", "Back 10 seconds", "Pause", "Forward 10 seconds", "Volume up"), titles())
         assertNotNull(n.contentIntent)
 
         // Play/pause: the hub pauses, its event flips the button to Play, and back.
-        press(1)
-        eventually("the button to say Play") { titles()?.get(1) == "Play" }
-        press(1)
-        eventually("the button to say Pause again") { titles()?.get(1) == "Pause" }
+        press(2)
+        eventually("the button to say Play") { titles()?.get(2) == "Play" }
+        press(2)
+        eventually("the button to say Pause again") { titles()?.get(2) == "Pause" }
 
         // Forward 10 s moves the hub's position ahead of where it would be by playing alone.
         val before = hub.position()
-        press(2)
+        press(3)
         eventually("the hub position to jump forward", 10_000) { hub.position() > before + 6 }
 
         // Ending playback removes the notification and stops the service.

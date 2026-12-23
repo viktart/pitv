@@ -92,3 +92,25 @@ fun volumeStepFor(direction: Int): Int? =
 
 /** An absolute volume the system asks for (the slider on the volume panel), clamped to what the hub accepts. */
 fun clampVolume(percent: Int): Int = percent.coerceIn(0, 100)
+
+/** The notification's buttons, in the order they are shown (FR-APP-12: ±10 s, play/pause and the Pi's volume). */
+enum class CardButton(val title: String) {
+    VolumeDown("Volume down"),
+    Back("Back $SEEK_STEP_SECONDS seconds"),
+    PlayPause("Play"),
+    Forward("Forward $SEEK_STEP_SECONDS seconds"),
+    VolumeUp("Volume up"),
+    ;
+
+    companion object {
+        /** What stays when the card is folded: Android shows three, and volume is what there is no other button for. */
+        val compact = intArrayOf(VolumeDown.ordinal, PlayPause.ordinal, VolumeUp.ordinal)
+
+        /**
+         * The order of the media session's own buttons, which Android 13+ lays out itself. With no skip action declared the
+         * first two take the places either side of play/pause and the others follow; the system shows no rewind or
+         * fast-forward action, so ±10 s are custom actions too.
+         */
+        val session = listOf(VolumeDown, VolumeUp, Back, Forward)
+    }
+}

@@ -42,7 +42,7 @@ import tv.pitv.core.Pinning
 import tv.pitv.core.defaultOkHttp
 
 /**
- * The ongoing media-style notification with play/pause and ±10 s (FR-APP-09, E10-S10).
+ * The ongoing media-style notification with play/pause, ±10 s and the Pi's volume (FR-APP-09, FR-APP-12, E10-S10).
  *
  * It is a foreground service because the controls matter most when the phone is locked or the app is closed, and then
  * Android would otherwise freeze the app's own connection. The service keeps its own connection to the hub (a hello and one
@@ -93,8 +93,6 @@ class MediaControlService : Service() {
 
                         override fun onPause() = playback("pause")
 
-                        override fun onSkipToNext() = playback("next")
-
                         override fun onRewind() = playback("seek", -SEEK_STEP_SECONDS.toDouble())
 
                         override fun onFastForward() = playback("seek", SEEK_STEP_SECONDS.toDouble())
@@ -105,10 +103,7 @@ class MediaControlService : Service() {
                             action: String,
                             extras: android.os.Bundle?,
                         ) {
-                            when (action) {
-                                CUSTOM_VOLUME_DOWN -> volume("step", -VOLUME_STEP_PERCENT)
-                                CUSTOM_VOLUME_UP -> volume("step", VOLUME_STEP_PERCENT)
-                            }
+                            press(action)
                         }
                     },
                 )
@@ -131,11 +126,7 @@ class MediaControlService : Service() {
         // Started with startForegroundService (or a notification button after the process died): Android wants this within 5 s.
         showForeground()
         if (!ensureConnected()) return START_NOT_STICKY
-        when (intent?.action) {
-            ACTION_TOGGLE -> playback("toggle")
-            ACTION_BACK -> playback("seek", -SEEK_STEP_SECONDS.toDouble())
-            ACTION_FORWARD -> playback("seek", SEEK_STEP_SECONDS.toDouble())
-        }
+        intent?.action?.let(::press)
         return START_NOT_STICKY
     }
 
@@ -206,6 +197,17 @@ class MediaControlService : Service() {
         }
     }
 
+    /** A button of the card, whether the system used the notification's or the media session's. */
+    private fun press(action: String) {
+        when (action) {
+            ACTION_TOGGLE -> playback("toggle")
+            ACTION_BACK -> playback("seek", -SEEK_STEP_SECONDS.toDouble())
+            ACTION_FORWARD -> playback("seek", SEEK_STEP_SECONDS.toDouble())
+            ACTION_VOLUME_DOWN -> volume("step", -VOLUME_STEP_PERCENT)
+            ACTION_VOLUME_UP -> volume("step", VOLUME_STEP_PERCENT)
+        }
+    }
+
     private fun volume(
         op: String,
         value: Int,
@@ -249,14 +251,12 @@ class MediaControlService : Service() {
         }
         var actions =
             PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_SKIP_TO_NEXT
+                PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD
         if (n.seekable) actions = actions or PlaybackState.ACTION_SEEK_TO
         s.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
-                // Volume − and Volume + beside the transport buttons on the lock screen (FR-APP-12)
-                .addCustomAction(CUSTOM_VOLUME_DOWN, "Volume down", R.drawable.ic_notif_volume_down)
-                .addCustomAction(CUSTOM_VOLUME_UP, "Volume up", R.drawable.ic_notif_volume_up)
+                .apply { CardButton.session.forEach { addCustomAction(intentAction(it), it.title, icon(it, playing = false)) } }
                 .setState(
                     when (n.status) {
                         NowPlaying.Status.Loading -> PlaybackState.STATE_BUFFERING
@@ -299,21 +299,16 @@ class MediaControlService : Service() {
                 .setOngoing(playing)
                 .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), IMMUTABLE_UPDATE))
                 .setDeleteIntent(servicePending(ACTION_STOP))
-                .addAction(action(R.drawable.ic_notif_replay10, "Back $SEEK_STEP_SECONDS seconds", ACTION_BACK))
-                .addAction(
-                    if (playing) {
-                        action(R.drawable.ic_notif_pause, "Pause", ACTION_TOGGLE)
-                    } else {
-                        action(R.drawable.ic_notif_play, "Play", ACTION_TOGGLE)
-                    },
-                )
-                .addAction(action(R.drawable.ic_notif_forward10, "Forward $SEEK_STEP_SECONDS seconds", ACTION_FORWARD))
+        CardButton.entries.forEach { button ->
+            val title = if (button == CardButton.PlayPause && playing) "Pause" else button.title
+            builder.addAction(action(icon(button, playing), title, intentAction(button)))
+        }
         // Show the controls at once on Android 12+, instead of after a delay.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         art?.let { builder.setLargeIcon(it) }
         builder.setStyle(
             Notification.MediaStyle()
-                .setShowActionsInCompactView(0, 1, 2)
+                .setShowActionsInCompactView(*CardButton.compact)
                 .apply { if (session != null) setMediaSession(session.sessionToken) },
         )
         return builder.build()
@@ -324,6 +319,26 @@ class MediaControlService : Service() {
         title: String,
         action: String,
     ) = Notification.Action.Builder(Icon.createWithResource(this, icon), title, servicePending(action)).build()
+
+    private fun icon(
+        button: CardButton,
+        playing: Boolean,
+    ) = when (button) {
+        CardButton.VolumeDown -> R.drawable.ic_notif_volume_down
+        CardButton.Back -> R.drawable.ic_notif_replay10
+        CardButton.PlayPause -> if (playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+        CardButton.Forward -> R.drawable.ic_notif_forward10
+        CardButton.VolumeUp -> R.drawable.ic_notif_volume_up
+    }
+
+    private fun intentAction(button: CardButton) =
+        when (button) {
+            CardButton.VolumeDown -> ACTION_VOLUME_DOWN
+            CardButton.Back -> ACTION_BACK
+            CardButton.PlayPause -> ACTION_TOGGLE
+            CardButton.Forward -> ACTION_FORWARD
+            CardButton.VolumeUp -> ACTION_VOLUME_UP
+        }
 
     private fun servicePending(action: String): PendingIntent =
         PendingIntent.getService(
@@ -375,8 +390,8 @@ class MediaControlService : Service() {
         const val ACTION_BACK = "tv.pitv.app.media.BACK"
         const val ACTION_FORWARD = "tv.pitv.app.media.FORWARD"
         const val ACTION_STOP = "tv.pitv.app.media.STOP"
-        const val CUSTOM_VOLUME_DOWN = "tv.pitv.app.media.VOLUME_DOWN"
-        const val CUSTOM_VOLUME_UP = "tv.pitv.app.media.VOLUME_UP"
+        const val ACTION_VOLUME_DOWN = "tv.pitv.app.media.VOLUME_DOWN"
+        const val ACTION_VOLUME_UP = "tv.pitv.app.media.VOLUME_UP"
         private const val IMMUTABLE_UPDATE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         private const val GIVE_UP_AFTER_MS = 60_000L
         private const val CONNECT_WAIT_MS = 5_000L
