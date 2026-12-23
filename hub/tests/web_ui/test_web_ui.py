@@ -576,6 +576,8 @@ async def start_page_video(web: Web) -> tuple[list[dict[str, Any]], Callable[[],
                 t["selected"] = t["id"] == msg["value"]["id"]
         elif msg["op"] == "fill":
             state["fill"] = msg["value"]
+        elif msg["op"] == "subtitle_style":
+            state["subtitle_style"] = msg["value"]
         await bridge.handle(link, json.dumps({"t": "page_ack", "id": msg["id"], "ok": True}))
         await bridge.handle(link, json.dumps({"t": "page_state", "state": state}))
 
@@ -619,3 +621,22 @@ async def test_a_page_video_has_subtitle_audio_and_quality_menus(web: Web) -> No
 
     disconnect()  # the browser closed
     await page.wait_for("!document.querySelector('.track-menu') || document.querySelector('.player').hidden", timeout=2, what="menus gone")
+
+
+async def test_the_player_has_volume_subtitle_settings_and_close_app(web: Web) -> None:
+    page = web.page
+    await web.open_remote()
+    asked, disconnect = await start_page_video(web)
+    await page.wait_for_control("Now playing")
+    await page.wait_for("!document.querySelector('[data-role=close-app]').hidden", what="Close app in the top bar")
+    await page.tap("Now playing")
+    await page.wait_for("!document.querySelector('.subtitle-style').hidden", what="subtitle settings")
+    await page.eval("document.querySelector('.subtitle-style summary').click()")
+    await page.eval(
+        "(() => { const up = document.querySelector('.subtitle-style [aria-label=\\'Size up\\']');"
+        " for (const type of ['pointerdown', 'pointerup']) up.dispatchEvent(new PointerEvent(type, {bubbles: true})); })()"
+    )
+    await page.wait_for("document.querySelector('[data-value=size]').textContent === '125%'", what="the new size")
+    assert asked[-1]["op"] == "subtitle_style" and asked[-1]["value"]["size"] == 125
+    assert await page.eval("!!document.querySelector('.sheet .volume [aria-label=\"Volume up\"]')")
+    disconnect()

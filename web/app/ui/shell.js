@@ -5,7 +5,7 @@
 // E15-S06…S08 plug in.
 
 import { hasMedia } from '../core/remote.js';
-import { connectionBanner, connectionLabel, onTvSummary } from '../core/view-model.js';
+import { closableName, connectionBanner, connectionLabel, onTvSummary } from '../core/view-model.js';
 import { h } from './dom.js';
 
 /**
@@ -23,8 +23,9 @@ import { h } from './dom.js';
 /**
  * @param {object} options
  * @param {{ get: () => import('../core/store.js').AppState, subscribe: (fn: (s: import('../core/store.js').AppState) => void) => () => void }} options.store
+ * @param {() => void} [options.closeFront] "Close app" in the top bar
  */
-export function createShell({ store }) {
+export function createShell({ store, closeFront = () => {} }) {
   const pillDot = h('span', { class: 'dot' });
   const pillLabel = h('span', { 'data-role': 'pill-label' });
   const pill = h('span', { class: 'pill', role: 'status' }, pillDot, pillLabel);
@@ -32,6 +33,13 @@ export function createShell({ store }) {
   const notice = h('p', { class: 'notice', role: 'alert', hidden: true });
   const toast = h('p', { class: 'toast', role: 'status', hidden: true });
   const onTv = h('p', { class: 'on-tv', 'data-role': 'on-tv' });
+  const close = h('button', {
+    class: 'btn quiet',
+    type: 'button',
+    hidden: true,
+    'data-role': 'close-app',
+    onClick: () => closeFront(),
+  }, 'Close app');
   const player = h('button', {
     class: 'btn quiet',
     type: 'button',
@@ -59,7 +67,7 @@ export function createShell({ store }) {
   const element = h(
     'div',
     { class: 'screen shell', dataset: { connection: 'offline' } },
-    h('header', { class: 'topbar' }, pill, sheetButton('settings', 'Settings', 'quiet')),
+    h('header', { class: 'topbar' }, pill, close, sheetButton('settings', 'Settings', 'quiet')),
     banner,
     notice,
     h('section', { class: 'card', 'aria-label': 'On the TV' }, h('h2', {}, 'On the TV'), onTv, player),
@@ -85,6 +93,9 @@ export function createShell({ store }) {
     banner.hidden = text === '';
     onTv.textContent = onTvSummary(state);
     player.hidden = !hasMedia(state.playback);
+    const name = closableName(state.foreground);
+    close.hidden = name === null || state.connection !== 'connected';
+    close.setAttribute('aria-label', name === null ? 'Close app' : `Close ${name}`);
     controls.inert = state.connection !== 'connected'; // nothing to press while the TV cannot be reached
   });
 

@@ -25,13 +25,25 @@ struct TrackpadView: View {
                 RemoteButton("Right", "cursorarrow.click.2") { model.button(.right, .click) }
                 // Button labels name the direction the view moves (↑ shows what is above). Positive dy moves content up, so ↑ is negative.
                 // The natural-scroll setting is for the drag gesture only.
-                RemoteButton("Scroll ↑", "arrow.up") { model.scrollPointer(dx: 0, dy: -scrollSpeed) }
-                RemoteButton("Scroll ↓", "arrow.down") { model.scrollPointer(dx: 0, dy: scrollSpeed) }
+                scrollButton("Scroll ↑", "arrow.up", -1)
+                scrollButton("Scroll ↓", "arrow.down", 1)
             }.frame(height: 80)
         }
         .padding(Theme.Space.m)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private func scrollButton(_ title: String, _ icon: String, _ direction: Double) -> some View {
+        HoldRepeatButton(
+            step: { model.scrollPointer(dx: 0, dy: direction * scrollSpeed) },
+            repeatStep: { model.scrollPointer(dx: 0, dy: direction * scrollSpeed * ScrollRepeat.fraction) },
+            face: {
+                VStack(spacing: Theme.Space.xs) { Image(systemName: icon).font(.title3); Text(title).font(.caption) }
+                    .frame(maxWidth: .infinity, minHeight: Theme.tapTarget + 16)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+            })
+        .accessibilityLabel(title)
     }
 
     private var move: some Gesture {

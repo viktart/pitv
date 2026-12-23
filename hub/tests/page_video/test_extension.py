@@ -231,6 +231,36 @@ async def test_the_phone_controls_a_video_in_a_cross_origin_frame(rig: tuple[Hub
     assert not refused["ok"] and refused["error"]["code"] == "not_implemented"
 
 
+async def test_subtitle_settings_change_the_cues(rig: tuple[Hub, Any], tmp_path: Path) -> None:
+    hub, context = rig
+    page = context.pages[0] if context.pages else await context.new_page()
+    await page.goto(TOP)
+    frame = await player_frame(page)
+    await video_js(frame, "v.play()")
+    v = await hub.video("the video with its menus", lambda v: v["tracks"]["subtitles"] and v["status"] == "playing")
+    english = v["tracks"]["subtitles"][0]["id"]
+    assert (await hub.command(op="select_track", value={"kind": "subtitles", "id": english}))["ok"]
+    await frame.wait_for_function("(document.querySelector('video').textTracks[0].cues?.length ?? 0) > 0")
+    cue = "(c => [c.startTime, c.endTime, c.line, c.snapToLines])(v.textTracks[0].cues[1])"
+    before = await video_js(frame, cue)
+    await video_js(frame, "v.pause(), v.currentTime = v.textTracks[0].cues[1].startTime + 0.1")
+    plain = await page.screenshot(path=str(tmp_path / "plain.png"))
+
+    assert (await hub.command(op="subtitle_style", value={"size": 200, "lift": 3, "yellow": True}))["ok"]
+    after = await video_js(frame, cue)
+    assert after == [before[0], before[1], -4, True]
+    assert await page.screenshot(path=str(tmp_path / "styled.png")) != plain
+    assert "font-size:200%" in await frame.evaluate("document.getElementById('pitv-cue-style').textContent")
+
+    assert (await hub.command(op="subtitle_style", value={"delay": 1.5}))["ok"]
+    assert (await video_js(frame, cue))[:2] == [before[0] + 1.5, before[1] + 1.5]
+    await hub.video("the delay reported", lambda v: (v.get("subtitle_style") or {}).get("delay") == 1.5)
+
+    assert (await hub.command(op="subtitle_style", value={"reset": True}))["ok"]
+    assert await video_js(frame, cue) == before
+    assert await frame.evaluate("document.getElementById('pitv-cue-style').textContent") == ""
+
+
 async def test_only_the_visible_tab_is_controlled(rig: tuple[Hub, Any]) -> None:
     hub, context = rig
     first = context.pages[0] if context.pages else await context.new_page()

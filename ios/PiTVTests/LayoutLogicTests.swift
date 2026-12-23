@@ -37,6 +37,15 @@ final class TVContextTests: XCTestCase {
         XCTAssertEqual(TVContext.title(for: fg("brave"), apps: apps), "Brave")
         XCTAssertEqual(TVContext.title(for: fg("mpv"), apps: apps), "Player")
     }
+
+    func testCloseIsOfferedForWhatIsInFrontButNotTheHomeScreen() {
+        XCTAssertEqual(TVContext.closableTitle(foreground: fg("brave"), apps: apps), "Brave")
+        XCTAssertEqual(TVContext.closableTitle(foreground: fg("mpv"), apps: apps), "Player")
+        XCTAssertNil(TVContext.closableTitle(foreground: fg("launcher"), apps: apps))
+        let bare = try! JSONDecoder().decode(Foreground.self, from: Data(#"{"app":"desktop","app_id":""}"#.utf8))
+        XCTAssertNil(TVContext.closableTitle(foreground: bare, apps: apps))
+        XCTAssertNil(TVContext.closableTitle(foreground: nil, apps: apps))
+    }
 }
 
 final class LiveTypingTests: XCTestCase {

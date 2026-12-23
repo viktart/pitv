@@ -39,7 +39,7 @@ final class IntentOptionTests: XCTestCase {
     }
 
     func testPlayModeOptionsMatchTheProtocolValues() {
-        XCTAssertEqual(PlayModeOption.allCases.map(\.playMode), [.auto, .now, .queue, .browser])
+        XCTAssertEqual(PlayModeOption.allCases.map(\.playMode), [.auto, .now, .queue, .browser, .app])
     }
 
     func testFailuresAreReadableAloud() {

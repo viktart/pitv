@@ -634,6 +634,14 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
   - **Class names** carry a 3-character build hash (`item_151`, `bgFill_2kK`, `active_2WE`). The prefix before the underscore is stable within a build; the adapter matches `[class*="item_"]` and `[class*="active_"]` and never a full class name.
   - Controls are hidden until the pointer moves (Playwright's real click found them "outside of the viewport"), but a script's `element.click()` does not need them visible.
   - Tooltips of the control bar: Share, Pause, Picture in Picture, Mute, Settings, Fullscreen. **No "next episode" control** on this film (it is a single film). A series is not covered.
+- **Owner feedback on the real players (2026-12-23).**
+  - The example site's first player (the one behind the token) is PlayerJS with a bar above it: season, episode and voice-over as plain button lists, and a "next episode" button. Adapter `playlist-bar`. A click on a hidden entry works, so nothing is opened. Its own settings (quality, subtitles) are drawn by PlayerJS and are not read yet.
+  - In `player-venom` a series has three dropdowns built alike. The adapter tells season and episode from voice-over by the text of their entries, and opens the dropdown its entries are in.
+  - "Fill screen" left the browser's bars on the TV, so the phones' switch is now "Full screen": Fill, then F11 unless the window already is full screen.
+  - Subtitle settings work on any `<track>` subtitles that the browser draws itself (checked on the Pi: size, color, height). A player that draws its own subtitles is not affected.
+  - The third player is left out (owner).
+  - Brave that the hub started writes to a pipe of that hub. After a hub restart the native host's next log line raised inside its retry loop, and it never reconnected. It now drops a line nobody reads (test added; checked on the Pi with two restarts).
+  - Brave keeps the extension's service worker cached: a changed `background.js` did not run even with a higher manifest version and a browser restart. Content scripts are read fresh. See `known-bugs.md`.
 - **Implementation (E13-S11 parts B to I, 2026-12-22).** Built as decided, with these differences:
   - There is no generated Brave command on the Pi, so the installer writes the extension's folder to `~/.config/pitv/browser-extension` and the hub adds `--load-extension` when it starts Brave. A Brave started from the desktop menu does not load it.
   - The bridge route has no application-level timeout; uvicorn's WebSocket pings (20 s) on the admin server notice a dead host.

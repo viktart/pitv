@@ -96,12 +96,12 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-PLAY-10 | Sponsored segments SHOULD be skipped automatically via SponsorBlock, with configurable categories and an on/off setting. | Should | E04 |
 | FR-PLAY-11 | The TV MUST show a loading indicator within 500 ms of receiving a URL and a readable error if extraction fails. The error MUST also be reported to the sender. | Must | E04 |
 | FR-PLAY-12 | yt-dlp MUST update automatically at least daily. On an extraction failure the hub SHOULD update yt-dlp once and retry. | Must | E01, E04 |
-| FR-PLAY-13 | Subtitle on/off and audio-track selection MAY be offered. *(Amended 2026-12-21, owner: when offered, as menus that list the tracks, the same as FR-PLAY-18.)* | Could | E04, E13 |
+| FR-PLAY-13 | Subtitle on/off and audio-track selection MAY be offered. *(Amended 2026-12-21, owner: when offered, as menus that list the tracks, the same as FR-PLAY-18.)* *(Amended 2026-12-23, owner: with subtitles, the phone can also set their size, height, delay, background and color, and the hub remembers all but the delay.)* | Could | E04, E13 |
 | FR-PLAY-14 | Playback position MAY be remembered per URL and offered as resume. | Could | E04 |
 | FR-PLAY-15 | When a URL arrives while the TV is off or on another input, the hub SHOULD wake the TV and switch it to the Pi via HDMI-CEC. | Should | E04, E07 |
 | FR-PLAY-16 | A "Play on TV player" action for video links inside the Pi's browser MAY hand them to mpv. | Could | E13 |
 | FR-PLAY-17 | A YouTube video or playlist link SHOULD be able to open in the YouTube TV app on the Pi (VacuumTube) when the user picks "Open in YouTube" (play mode `app`). It opens full-screen at that video, and mpv and the app never play sound at the same time. Which links an app opens is declared in `apps.yaml`. mpv stays the player for `auto`, `now` and `queue` (ADR-002, ADR-022). *(Added 2026-12-20, owner.)* | Should | E13 |
-| FR-PLAY-18 | When a video plays in a web page in the Pi's default browser and the browser is in front, the phone's Now Playing SHOULD show and control it like an mpv video: title, position, play/pause, seek and speed, plus Subtitles, Audio (voice-over) and Quality menus when the page's player offers them, and a Fill screen switch. Only the bundled extension's fixed operations run in the page, through a bridge that is reachable only on the hub's local admin socket. No DevTools port is opened, and no code from the network runs (ADR-023, FR-SEC-06). *(Added 2026-12-21, owner.)* | Should | E13 |
+| FR-PLAY-18 | When a video plays in a web page in the Pi's default browser and the browser is in front, the phone's Now Playing SHOULD show and control it like an mpv video: title, position, play/pause, seek and speed, plus Subtitles, Audio (voice-over) and Quality menus when the page's player offers them, Season and Episode menus for a series, the subtitle settings of FR-PLAY-13, and a Full screen switch that fills the whole TV. Only the bundled extension's fixed operations run in the page, through a bridge that is reachable only on the hub's local admin socket. No DevTools port is opened, and no code from the network runs (ADR-023, FR-SEC-06). *(Added 2026-12-21, owner. Amended 2026-12-23, owner: season and episode apart from audio; Full screen instead of Fill screen.)* | Should | E13 |
 
 ### 5.3 Browser — FR-WEB
 
@@ -125,6 +125,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-INPUT-07 | The TV's own remote (HDMI-CEC) MAY navigate the launcher and control playback. | Could | E07 |
 | FR-INPUT-08 | Held keys and buttons MUST be released automatically when the controlling client disconnects. | Must | E05 |
 | FR-INPUT-09 | While a seekable video plays in mpv, a horizontal drag on the D-pad touch surface SHOULD scrub the playback position continuously, like the Apple TV remote or a phone's video scrubber: the TV shows the target time while the finger moves and the seek happens when it lifts. A swipe MUST NOT be turned into Left/Right key taps (±10 s) in this case. Like the Siri Remote's ring, a tap near the left or right edge of the surface SHOULD seek back or forward 10 s, like the transport buttons; a tap in the middle stays OK (play/pause). The D-pad buttons and the ±10 s transport buttons are unchanged. | Should | E10, E15 |
+| FR-INPUT-10 | The scroll up and down buttons MUST keep scrolling while held, and a keyboard opened in the app MUST be closable from the app. *(Added 2026-12-23, owner.)* | Must | E10 |
 
 ### 5.5 Share to TV — FR-SHARE
 
@@ -140,7 +141,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 
 | ID | Requirement | Priority | Epic |
 |---|---|---|---|
-| FR-CTRL-01 | The app MUST set, step and mute the Pi's default audio output volume. | Must | E07, E10 |
+| FR-CTRL-01 | The app MUST set, step and mute the Pi's default audio output volume, also from the full player screen. *(Amended 2026-12-23, owner.)* | Must | E07, E10 |
 | FR-CTRL-02 | On Android, hardware volume buttons SHOULD control Pi volume while the app is in the foreground. | Should | E10 |
 | FR-CTRL-03 | The audio output (HDMI, Bluetooth, analog) SHOULD be selectable from the app. | Should | E07, E10 |
 | FR-CTRL-04 | TV power on/standby and "switch TV to the Pi input" SHOULD be available via HDMI-CEC. | Should | E07 |
@@ -159,7 +160,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 |---|---|---|---|
 | FR-APPS-01 | A single apps registry (`apps.yaml`) MUST define the launcher tiles and the phone's Apps screen. Each entry has an id, title, icon, launch command or URL + browser, window identifier and single-instance flag. | Must | E06 |
 | FR-APPS-02 | Launching an already running single-instance app MUST focus it instead of starting a second copy. | Must | E06 |
-| FR-APPS-03 | The app SHOULD be able to close a running app. | Should | E06, E10 |
+| FR-APPS-03 | The app SHOULD be able to close a running app, and to close whatever is in front on the TV (an app, the browser, a terminal, the video) from any screen. The launcher is never closed. *(Amended 2026-12-23, owner.)* | Should | E06, E10 |
 | FR-ACT-01 | Quick actions MUST be defined in `actions.yaml`: id, title, icon, command (argv list preferred), optional confirmation, timeout and output mode. | Must | E08 |
 | FR-ACT-02 | The app MUST list and run actions and show the exit status. When configured it MUST show the output tail. | Must | E08, E10 |
 | FR-ACT-03 | Actions MUST run as the desktop user inside the graphical session environment so they can start GUI apps. | Must | E08 |
@@ -199,7 +200,7 @@ A single living-room media and computer hub. A Raspberry Pi 5 drives the TV, and
 | FR-APP-09 | Android MAY show a media-style notification with playback controls while media plays. | Could | E10 |
 | FR-APP-10 | iOS MAY expose Shortcuts/Siri actions: Send URL, Play/Pause, Home. | Could | E10 |
 | FR-APP-11 | Home-screen widgets are not part of v1. (A playback Live Activity was moved into scope by FR-APP-12, owner, 2026-12-13.) | Won't | — |
-| FR-APP-12 | While the hub plays something, both apps SHOULD show it on the phone's lock screen with title, progress, play/pause, ±10 s and Pi volume −/+, and keep it until playback ends. The phone MUST NOT play audio of its own to get there (no silent-audio trick) unless ADR-016's spike shows there is no other way and the owner agrees. Android: the media notification of FR-APP-09 with a remote-playback media session, so the phone's volume keys control the Pi's volume. iOS: a Live Activity, updated without push (LAN-only); FR-APP-13 adds opt-in push. | Should | E10 |
+| FR-APP-12 | While the hub plays something, both apps SHOULD show it on the phone's lock screen with title, progress, play/pause, ±10 s and Pi volume −/+, and keep it until playback ends. The phone MUST NOT play audio of its own to get there (no silent-audio trick) unless ADR-016's spike shows there is no other way and the owner agrees. Android: the media notification of FR-APP-09 with a remote-playback media session, so the phone's volume keys control the Pi's volume. Its buttons are volume −, back 10 s, play/pause, forward 10 s and volume +, on Android 12 and older as the notification's own and on 13 and newer as the session's; there is no "next" button. iOS: a Live Activity, updated without push (LAN-only); FR-APP-13 adds opt-in push. | Should | E10 |
 | FR-APP-13 | With a paid Apple developer account, the owner MAY turn on Apple push for the iOS lock-screen card with `pitvctl push enable`. It is off by default. Once on, the hub MUST push every playback change to each iPhone's card and MAY start the card when playback begins (push-to-start, iOS 17.2+). Turning it off MUST delete the key and every push token. The README MUST say it is off by default, what leaves the network, and how to turn it on and off. | Could | E10 |
 
 ### 5.11 Security — FR-SEC

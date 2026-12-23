@@ -240,7 +240,7 @@ data class PlaybackItem(
 @Serializable
 data class PlaybackError(val code: String, val message: String)
 
-/** One entry of a Subtitles, Audio or Quality menu (E13-S11, ADR-023). [id] is opaque: it goes back in `select_track`. */
+/** One entry of a Subtitles, Audio, Quality, Season or Episode menu (E13-S11, ADR-023). [id] is opaque: it goes back in `select_track`. */
 @Serializable
 data class Track(
     val id: String,
@@ -255,7 +255,30 @@ data class Tracks(
     val subtitles: List<Track>? = null,
     val audio: List<Track>? = null,
     val quality: List<Track>? = null,
+    /** The menus of a series in a web page. */
+    val season: List<Track>? = null,
+    val episode: List<Track>? = null,
 )
+
+/** How subtitles look and when they show (E13-S11). Absent when the video has no subtitles. */
+@Serializable
+data class SubtitleStyle(
+    val size: Int = 100,
+    val lift: Int = 0,
+    /** "default" (the player's own), "on" or "off". */
+    val background: String = "default",
+    val yellow: Boolean = false,
+    val delay: Double = 0.0,
+) {
+    /** The next value of a step button, inside what the hub accepts. */
+    fun steppedSize(steps: Int) = (size + 25 * steps).coerceIn(50, 250)
+
+    fun steppedLift(steps: Int) = (lift + steps).coerceIn(0, 10)
+
+    fun steppedDelay(steps: Int) = (kotlin.math.round((delay + 0.5 * steps) * 10) / 10).coerceIn(-60.0, 60.0)
+
+    val delayText get() = if (delay == 0.0) "0 s" else String.format(java.util.Locale.ROOT, "%+.1f s", delay)
+}
 
 /** Where a page video lives (`player == "page"` only). */
 @Serializable
@@ -282,6 +305,7 @@ data class PlaybackState(
     val player: String? = null,
     val tracks: Tracks? = null,
     val page: PageInfo? = null,
+    @SerialName("subtitle_style") val subtitleStyle: SubtitleStyle? = null,
 ) {
     val isPage get() = player == "page"
 }

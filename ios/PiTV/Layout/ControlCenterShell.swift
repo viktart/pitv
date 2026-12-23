@@ -51,6 +51,7 @@ struct ControlCenterShell: View {
             ConnectionChip().layoutPriority(1)
             Spacer(minLength: 8)
             if model.isConnected { Text(statusLine).font(.footnote).foregroundStyle(Theme.textSecondary).lineLimit(1) }
+            CloseAppButton()
             SettingsButton()
         }
         .frame(minHeight: 48)
@@ -131,6 +132,7 @@ struct ControlCenterShell: View {
                         }
                     }
                     Spacer()
+                    CloseAppButton()
                     SettingsButton()
                 }
                 ConnectionBanner()

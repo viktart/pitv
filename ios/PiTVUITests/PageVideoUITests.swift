@@ -8,14 +8,58 @@ final class PageVideoUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    func testPageVideoHasSubtitleAudioAndQualityMenus() throws {
+    private func launch(layout: String) throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         guard env["PITV_UI_PAGE"] == "1", let host = env["PITV_UI_HOST"], let token = env["PITV_UI_TOKEN"] else {
             throw XCTSkip("needs tools/test-ui.sh, second pass")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest-host", host, "-uitest-token", token, "-uitest-layout", "a"]
+        app.launchArguments = ["-uitest-host", host, "-uitest-token", token, "-uitest-layout", layout]
         app.launch()
+        return app
+    }
+
+    /// Owner feedback 2026-12-23: the keyboard opened from the browser layout could not be closed.
+    func testAdaptiveBrowserLayoutCanCloseItsKeyboard() throws {
+        let app = try launch(layout: "b")
+        let field = element(app, "live-typing-field")
+        XCTAssertTrue(field.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(element(app, "pointer-scroll-up").exists && element(app, "pointer-scroll-down").exists)
+        XCTAssertTrue(element(app, "close-app").exists, "the browser can be closed from its layout")
+        field.tap()
+        let hide = element(app, "hide-keyboard")
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        hide.tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: hide)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, app.debugDescription)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
+    /// Season and episode menus, volume in the player, and subtitle settings (owner feedback 2026-12-23).
+    func testPlayerHasSeriesMenusVolumeAndSubtitleSettings() throws {
+        let app = try launch(layout: "a")
+        let mini = element(app, "mini-player")
+        XCTAssertTrue(mini.waitForExistence(timeout: 20), app.debugDescription)
+        mini.tap()
+        XCTAssertTrue(element(app, "track-menu-season").waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(element(app, "track-menu-episode").exists)
+        XCTAssertTrue(app.sliders["volume-slider"].exists)
+        // The volume bar is pinned over the bottom of the sheet: scroll the rows clear of it before tapping them.
+        app.swipeUp()
+        app.buttons["Subtitle settings"].firstMatch.tap()
+        app.swipeUp()
+        let bigger = element(app, "subtitle-size-up")
+        XCTAssertTrue(bigger.waitForExistence(timeout: 5), app.debugDescription)
+        bigger.tap()
+        let value = element(app, "subtitle-size-value")
+        let grown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '125 %'"), object: value)
+        XCTAssertEqual(XCTWaiter().wait(for: [grown], timeout: 10), .completed, app.debugDescription)
+        add(XCTAttachment(screenshot: app.screenshot()).keptForever("player-subtitle-settings"))
+        element(app, "subtitle-reset").tap()
+    }
+
+    func testPageVideoHasSubtitleAudioAndQualityMenus() throws {
+        let app = try launch(layout: "a")
 
         let mini = element(app, "mini-player")
         XCTAssertTrue(mini.waitForExistence(timeout: 20), "the page video should be now playing\n\(app.debugDescription)")
@@ -48,5 +92,13 @@ final class PageVideoUITests: XCTestCase {
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: menu)
         XCTAssertEqual(XCTWaiter().wait(for: [hittable], timeout: 5), .completed, app.debugDescription)
         menu.tap()
+    }
+}
+
+private extension XCTAttachment {
+    func keptForever(_ name: String) -> XCTAttachment {
+        self.name = name
+        lifetime = .keepAlways
+        return self
     }
 }

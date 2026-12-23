@@ -1,4 +1,5 @@
 import {
+  closableName,
   connectionBanner,
   connectionLabel,
   formatCountdown,
@@ -9,6 +10,7 @@ import {
   relativeTime,
   speedLabel,
   SPEEDS,
+  subtitleStep,
   systemFacts,
   trackMenus,
 } from '../app/core/view-model.js';
@@ -148,4 +150,29 @@ Deno.test('track menus: Off is chosen when no subtitle is, and one audio track i
   );
   assertEquals(menus.map((m) => m.kind), ['subtitles']);
   assertEquals(menus[0].entries.map((e) => e.selected), [true, false]);
+});
+
+Deno.test('a series gets season and episode menus, ahead of the others', () => {
+  const menus = trackMenus(playbackOf('evt_playback_page_series.json'));
+  assertEquals(menus.map((m) => m.kind), ['season', 'episode', 'subtitles', 'audio', 'quality']);
+  assertEquals(playbackOf('evt_playback_page_series.json').subtitle_style, {
+    size: 150,
+    lift: 2,
+    background: 'off',
+    yellow: true,
+    delay: -0.5,
+  });
+});
+
+Deno.test('Close app names what is in front, and is not offered on the home screen', () => {
+  assertEquals(closableName({ app: 'brave', app_id: 'brave-browser' }), 'brave');
+  assertEquals(closableName({ app: 'mpv', app_id: 'mpv' }), 'the video');
+  assertEquals(closableName({ app: 'launcher', app_id: 'pitv-launcher' }), null);
+  assertEquals(closableName({ app: 'desktop', app_id: '' }), null);
+  assertEquals(closableName(null), null);
+});
+
+Deno.test('subtitle steps stay inside what the hub accepts', () => {
+  assertEquals([subtitleStep.size(100, 1), subtitleStep.size(250, 1), subtitleStep.size(50, -1)], [125, 250, 50]);
+  assertEquals([subtitleStep.lift(0, -1), subtitleStep.delay(0.5, -2)], [0, -0.5]);
 });

@@ -90,6 +90,7 @@ struct AdaptiveShell: View {
             .accessibilityValue("On the TV: \(foregroundTitle)")
             .accessibilityHint("Choose which controls to show")
             .accessibilityIdentifier("context-menu")
+            if context != .app { CloseAppButton() } // the app layout has a full-width one
             SettingsButton()
         }
         .frame(minHeight: 52)
@@ -108,8 +109,8 @@ struct AdaptiveShell: View {
     private var appLayout: some View {
         VStack(spacing: 14) {
             dpad(captions: nil)
-            if let id = model.hubState?.foreground.app {
-                Button { model.closeApp(id) } label: {
+            if model.closableTitle != nil {
+                Button { model.closeFront() } label: {
                     Label("Close \(foregroundTitle)", systemImage: "xmark.circle")
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16)).foregroundStyle(Theme.textSecondary)
@@ -139,8 +140,19 @@ struct AdaptiveShell: View {
             HStack(spacing: 10) {
                 Image(systemName: "keyboard").foregroundStyle(Theme.accentText)
                 LiveTypingField(focused: $typing).font(.subheadline)
-                Text("LIVE").font(.caption.weight(.bold)).foregroundStyle(Theme.ok)
-                    .padding(.horizontal, 10).frame(height: 28).background(Theme.ok.opacity(0.15), in: Capsule())
+                if typing {
+                    Button {
+                        Haptics.tap(.light)
+                        typing = false
+                    } label: {
+                        Image(systemName: "keyboard.chevron.compact.down").font(.body.weight(.semibold))
+                            .frame(width: Theme.tapTarget, height: Theme.tapTarget).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle()).accessibilityLabel("Hide keyboard").accessibilityIdentifier("hide-keyboard")
+                } else {
+                    Text("LIVE").font(.caption.weight(.bold)).foregroundStyle(Theme.ok)
+                        .padding(.horizontal, 10).frame(height: 28).background(Theme.ok.opacity(0.15), in: Capsule())
+                }
             }
             .padding(.leading, 14).padding(.trailing, 6).frame(minHeight: 50)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
@@ -236,7 +248,7 @@ struct AdaptiveShell: View {
     }
 }
 
-/// Click, right-click and scroll buttons for people who prefer buttons over two-finger gestures.
+/// Click, right-click and scroll buttons for people who prefer buttons over two-finger gestures. Scrolling repeats while held.
 struct PointerButtons: View {
     @Environment(AppModel.self) private var model
     @AppStorage("scrollSpeed") private var scrollSpeed = 1.0
@@ -245,20 +257,32 @@ struct PointerButtons: View {
         HStack(spacing: 8) {
             button("Click", "cursorarrow.click") { model.button(.left, .click) }
             button("Right-click", "cursorarrow.click.2") { model.button(.right, .click) }
-            button("Scroll up", "arrow.up", labelHidden: true) { model.scrollPointer(dx: 0, dy: -scrollSpeed) }
-            button("Scroll down", "arrow.down", labelHidden: true) { model.scrollPointer(dx: 0, dy: scrollSpeed) }
+            scrollButton("Scroll up", "arrow.up", -1)
+            scrollButton("Scroll down", "arrow.down", 1)
         }
     }
 
-    private func button(_ title: String, _ icon: String, labelHidden: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func scrollButton(_ title: String, _ icon: String, _ direction: Double) -> some View {
+        HoldRepeatButton(
+            step: { model.scrollPointer(dx: 0, dy: direction * scrollSpeed) },
+            repeatStep: { model.scrollPointer(dx: 0, dy: direction * scrollSpeed * ScrollRepeat.fraction) },
+            face: { face(title, icon, labelHidden: true) })
+        .accessibilityLabel(title).accessibilityIdentifier(identifier(title))
+    }
+
+    private func face(_ title: String, _ icon: String, labelHidden: Bool) -> some View {
+        Group { if labelHidden { Image(systemName: icon) } else { Label(title, systemImage: icon) } }
+            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.textSecondary)
+            .frame(maxWidth: labelHidden ? 52 : .infinity, minHeight: 44).background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func button(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button {
             Haptics.tap(.light)
             action()
-        } label: {
-            Group { if labelHidden { Image(systemName: icon) } else { Label(title, systemImage: icon) } }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.textSecondary)
-                .frame(maxWidth: labelHidden ? 52 : .infinity, minHeight: 44).background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 14))
-        }
-        .buttonStyle(PressStyle()).accessibilityLabel(title).accessibilityIdentifier("pointer-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
+        } label: { face(title, icon, labelHidden: false) }
+        .buttonStyle(PressStyle()).accessibilityLabel(title).accessibilityIdentifier(identifier(title))
     }
+
+    private func identifier(_ title: String) -> String { "pointer-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))" }
 }

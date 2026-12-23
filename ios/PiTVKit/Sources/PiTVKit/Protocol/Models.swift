@@ -264,9 +264,31 @@ public struct Tracks: Codable, Equatable, Sendable {
     public var subtitles: [Track]?
     public var audio: [Track]?
     public var quality: [Track]?
-    public init(subtitles: [Track]? = nil, audio: [Track]? = nil, quality: [Track]? = nil) {
-        self.subtitles = subtitles; self.audio = audio; self.quality = quality
+    /// The menus of a series in a web page.
+    public var season: [Track]?
+    public var episode: [Track]?
+    public init(subtitles: [Track]? = nil, audio: [Track]? = nil, quality: [Track]? = nil, season: [Track]? = nil, episode: [Track]? = nil) {
+        self.subtitles = subtitles; self.audio = audio; self.quality = quality; self.season = season; self.episode = episode
     }
+}
+
+/// How subtitles look and when they show (E13-S11). Absent when the video has no subtitles.
+public struct SubtitleStyle: Codable, Equatable, Sendable {
+    public var size: Int
+    public var lift: Int
+    /// "default" (the player's own), "on" or "off".
+    public var background: String
+    public var yellow: Bool
+    public var delay: Double
+    public init(size: Int = 100, lift: Int = 0, background: String = "default", yellow: Bool = false, delay: Double = 0) {
+        self.size = size; self.lift = lift; self.background = background; self.yellow = yellow; self.delay = delay
+    }
+
+    /// The next value of a step button, inside what the hub accepts.
+    public func stepped(size steps: Int) -> Int { min(250, max(50, size + 25 * steps)) }
+    public func stepped(lift steps: Int) -> Int { min(10, max(0, lift + steps)) }
+    public func stepped(delay steps: Int) -> Double { min(60, max(-60, ((delay + 0.5 * Double(steps)) * 10).rounded() / 10)) }
+    public var delayText: String { delay == 0 ? "0 s" : String(format: "%+.1f s", delay) }
 }
 
 /// Where a page video lives (`player == "page"` only).
@@ -293,9 +315,11 @@ public struct PlaybackState: Codable, Equatable, Sendable {
     public var player: String?
     public var tracks: Tracks?
     public var page: PageInfo?
+    public var subtitleStyle: SubtitleStyle?
     public var isPage: Bool { player == "page" }
     enum CodingKeys: String, CodingKey {
         case status, item, position, duration, paused, speed, live, queue, error, resumeFrom = "resume_from", player, tracks, page
+        case subtitleStyle = "subtitle_style"
     }
 }
 

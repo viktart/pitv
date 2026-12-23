@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from ..api import models as m
 from ..api.commands import CommandContext
 from ..config import AppEntry
+from .windows import LAUNCHER_APP_ID, MPV_APP_ID
 
 if TYPE_CHECKING:
     from ..app import HubContext
@@ -146,7 +147,27 @@ class AppService:
         log.info("launched app", extra={"app": entry.id, "by": ctx.principal.name})
         return {"result": "launched"}
 
-    async def close(self, _ctx: CommandContext, a: m.LaunchArgs) -> dict[str, Any]:
+    async def close_front(self) -> None:
+        """Close whatever is in front: an app, the browser, a terminal, or the player. Never the launcher."""
+        windows = self.hub.backends.windows
+        front = await windows.focused_app_id()
+        if not front or front == LAUNCHER_APP_ID:
+            raise m.ApiError("invalid_args", "Nothing to close", details={"reason": "nothing"})
+        if front == MPV_APP_ID and self.hub.backends.player.running:
+            await self.hub.backends.player.stop()
+            return
+        closed = await windows.close(front)
+        for a in self.hub.config.bundle.apps:
+            if not closed and a.app_id == front and self.hub.backends.process.is_running(f"app:{a.id}"):
+                await self.hub.backends.process.terminate(f"app:{a.id}")
+                closed = True
+        if not closed:
+            raise m.ApiError("unavailable", "The app did not close")
+
+    async def close(self, _ctx: CommandContext, a: m.CloseArgs) -> dict[str, Any]:
+        if a.app is None:
+            await self.close_front()
+            return {}
         entry = self.entry(a.app)
         if entry.kind == "builtin":
             raise m.ApiError("invalid_args", "Built-in tiles cannot be closed")
@@ -160,6 +181,6 @@ class AppService:
 def register(hub: HubContext) -> AppService:
     svc = AppService(hub)
     hub.commands.register("launch", m.LaunchArgs, svc.launch)
-    hub.commands.register("close_app", m.LaunchArgs, svc.close)
+    hub.commands.register("close_app", m.CloseArgs, svc.close)
     hub.apps_service = svc
     return svc

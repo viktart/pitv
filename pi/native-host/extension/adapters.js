@@ -1,6 +1,6 @@
 // @ts-check
 /// <reference path="./types.d.ts" />
-// Player adapters (E13-S11, ADR-023): the Subtitles, Audio and Quality menus that only the page's player can switch.
+// Player adapters (E13-S11, ADR-023): the menus that only the page's player can switch (audio, quality, season, episode).
 // Each adapter is data: where the items are, which one is selected, and what opens the menu. Items are found by stable
 // structure or by their text, never by a whole class name (players add a build hash to it). An adapter that does not find
 // its menu reports that kind as unavailable rather than guessing.
@@ -14,6 +14,20 @@
   const text = (el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX);
 
   const QUALITY = /^(auto(\s*\(.*\))?|\d{3,4}p(\d{2})?)$/i;
+  // A series has dropdowns for the season, the episode and the voice-over that look the same: the entries tell them apart.
+  const SEASON = /^(\d+\s*(season|сезон)|(season|сезон)\s*\d+)$/i;
+  const EPISODE = /^(\d+\s*(episode|серия|серія|эпизод)|(episode|серия|серія|эпизод)\s*\d+)$/i;
+
+  /** @param {RegExp} name @returns {MenuSpec} one of the dropdowns above the player, all of whose entries match */
+  const dropdown = (name) => ({ ...DROPDOWN, fits: (labels) => labels.every((l) => name.test(l)) });
+  const DROPDOWN = {
+    list: '[class*="dyn_"] [class*="menu_"]',
+    item: ':scope > [class*="item_"]',
+    selected: '[class*="active_"]',
+    box: '[class*="dropdown_"]', // the element that holds this list and its button
+    open: '[class*="head_"]',
+    opened: '[class*="opened_"]',
+  };
 
   /**
    * @typedef {object} MenuSpec
@@ -23,21 +37,26 @@
    * @property {string} [open] what to click to open or close the menu (its closest button, if inside one)
    * @property {string} [opened] matches only while the menu is open; without it: while its entries can be seen
    * @property {(labels: string[], tracks: string[]) => boolean} [fits]
+   * @property {string} [box] when there are several menus alike: `open` and `opened` are looked for around the entries
    *
-   * @typedef {{name: string, probe: string, audio?: MenuSpec, quality?: MenuSpec, subtitles?: MenuSpec, next?: string}} Adapter
+   * @typedef {'audio'|'quality'|'subtitles'|'season'|'episode'} Kind
+   * @typedef {{name: string, probe: string, audio?: MenuSpec, quality?: MenuSpec, subtitles?: MenuSpec, season?: MenuSpec,
+   *   episode?: MenuSpec, next?: string}} Adapter
    */
+
+  // A bar of button lists over a PlayerJS player. A click on a hidden entry chooses it, so nothing has to be opened.
+  const BAR = { list: '.playlist-dropdown', item: ':scope > button', selected: '.is-active' };
+  /** @param {(label: string) => boolean} mine @returns {MenuSpec} the list whose entries are all of one kind */
+  const bar = (mine) => ({ ...BAR, fits: (labels) => labels.every(mine) });
 
   /** @type {Adapter[]} */
   const list = [
     {
       name: 'venom', // player-venom on dash.js: a voice-over dropdown and a settings menu with sections
       probe: 'span[class*="quality_"], [class*="dropdown_"] [class*="headText_"]',
-      audio: {
-        item: '[class*="dyn_"] [class*="menu_"] > [class*="item_"]',
-        selected: '[class*="active_"]',
-        open: '[class*="dropdown_"] > [class*="head_"]',
-        opened: '[class*="dropdown_"][class*="opened_"]',
-      },
+      season: dropdown(SEASON),
+      episode: dropdown(EPISODE),
+      audio: { ...DROPDOWN, fits: (labels) => !labels.every((l) => SEASON.test(l) || EPISODE.test(l)) },
       quality: {
         list: '[class*="menu_"] ul',
         item: 'li[class*="item_"]',
@@ -56,8 +75,26 @@
       },
     },
     {
+      name: 'playlist-bar', // PlayerJS with a season, episode and voice-over bar; its own menus are not read
+      probe: '.playlist-dropdown > button',
+      season: bar((l) => SEASON.test(l)),
+      episode: bar((l) => EPISODE.test(l)),
+      audio: bar((l) => !SEASON.test(l) && !EPISODE.test(l)),
+      next: '.playlist-next',
+    },
+    {
       name: 'pitv-test', // tools/page-video: menus that exist only while open, like many players
       probe: '[data-pitv-test-player]',
+      season: {
+        item: '[data-menu="season"] li',
+        selected: '[aria-checked="true"]',
+        open: '[data-open="season"]',
+      },
+      episode: {
+        item: '[data-menu="episode"] li',
+        selected: '[aria-checked="true"]',
+        open: '[data-open="episode"]',
+      },
       audio: {
         item: '[data-menu="audio"] li',
         selected: '[aria-checked="true"]',
@@ -85,20 +122,22 @@
     return [];
   }
 
-  /** @param {ParentNode} doc @param {MenuSpec} spec */
-  function opener(doc, spec) {
-    const el = spec.open ? doc.querySelector(spec.open) : null;
+  /** @param {ParentNode} doc @param {MenuSpec} spec @param {Element[]} items */
+  function opener(doc, spec, items) {
+    const scope = spec.box ? items[0]?.closest(spec.box) : doc;
+    const el = spec.open ? scope?.querySelector(spec.open) : null;
     return /** @type {HTMLElement|null} */ (el ? el.closest('button') ?? el : null);
   }
 
   /**
    * Whether the menu is open right now. Its button toggles it, and some players close it themselves on a choice, so it is
    * clicked only when the menu is in the other state.
-   * @param {ParentNode} doc @param {MenuSpec} spec @param {string[]} tracks
+   * @param {ParentNode} doc @param {MenuSpec} spec @param {Element[]} items
    */
-  function isOpen(doc, spec, tracks) {
+  function isOpen(doc, spec, items) {
+    if (spec.box) return items[0]?.closest(spec.box)?.matches(spec.opened ?? '') ?? false;
     if (spec.opened) return doc.querySelector(spec.opened) !== null;
-    return entries(doc, spec, tracks).some((el) => el.getClientRects().length > 0);
+    return items.some((el) => el.getClientRects().length > 0);
   }
 
   /** Items as protocol tracks; equal labels get a number so that every id names one entry. */
@@ -126,14 +165,14 @@
   /**
    * One kind of menu as it is now. `peek` reads without touching the page; if the entries only exist while the menu is
    * open, `open: true` opens it, reads it and closes it again.
-   * @param {ParentNode} doc @param {Adapter} adapter @param {'audio'|'quality'} kind @param {{open: boolean}} how
+   * @param {ParentNode} doc @param {Adapter} adapter @param {Kind} kind @param {{open: boolean}} how
    */
   async function read(doc, adapter, kind, how = { open: false }) {
     const spec = adapter[kind];
     if (!spec) return null;
     let items = entries(doc, spec, []);
     if (items.length) return tracksOf(items, spec.selected);
-    const button = how.open ? opener(doc, spec) : null;
+    const button = how.open ? opener(doc, spec, []) : null;
     if (!button) return null;
     button.click();
     await waitFor(() => (items = entries(doc, spec, [])).length > 0);
@@ -144,22 +183,24 @@
 
   /**
    * Click the entry with this id (null: the "off" entry of the subtitles menu). False when the menu or the entry is not there.
-   * @param {ParentNode} doc @param {Adapter} adapter @param {'audio'|'quality'|'subtitles'} kind
+   * @param {ParentNode} doc @param {Adapter} adapter @param {Kind} kind
    * @param {string|null} id @param {string[]} tracks the subtitle track labels
    */
   async function select(doc, adapter, kind, id, tracks = []) {
     const spec = adapter[kind];
     if (!spec) return false;
-    const button = opener(doc, spec);
-    const wasOpen = isOpen(doc, spec, tracks);
-    if (!wasOpen) button?.click();
     let items = entries(doc, spec, tracks);
+    let button = opener(doc, spec, items);
+    const wasOpen = isOpen(doc, spec, items);
+    if (!wasOpen) button?.click();
     if (!items.length) await waitFor(() => (items = entries(doc, spec, tracks)).length > 0);
+    else items = entries(doc, spec, tracks); // opening may have drawn them again
+    button ??= opener(doc, spec, items);
     const at = tracksOf(items, spec.selected).findIndex((t) => (id === null ? !tracks.includes(t.label) : t.id === id));
     const target = /** @type {HTMLElement|undefined} */ (items[at]);
     target?.click();
     await new Promise((r) => setTimeout(r, 60)); // a player that redraws later has done so
-    if (!wasOpen && button?.isConnected && isOpen(doc, spec, tracks)) button.click(); // leave the menu closed
+    if (!wasOpen && button?.isConnected && isOpen(doc, spec, entries(doc, spec, tracks))) button.click(); // leave the menu closed
     return target !== undefined;
   }
 

@@ -9,6 +9,8 @@ data class TrackMenu(
         val wire: String,
         val title: String,
     ) {
+        Season("season", "Season"),
+        Episode("episode", "Episode"),
         Subtitles("subtitles", "Subtitles"),
         Audio("audio", "Audio"),
         Quality("quality", "Quality"),
@@ -23,10 +25,12 @@ data class TrackMenu(
 }
 
 object TrackMenus {
-    /** Subtitles needs one track or more and gets "Off"; Audio and Quality need a choice, so two or more. */
+    /** Subtitles needs one track or more and gets "Off"; the others need a choice, so two or more. Season and episode come first. */
     fun make(playback: PlaybackState?): List<TrackMenu> {
         val tracks = playback?.tracks ?: return emptyList()
         return buildList {
+            tracks.season?.takeIf { it.size >= 2 }?.let { add(TrackMenu(TrackMenu.Kind.Season, it.map(::entry))) }
+            tracks.episode?.takeIf { it.size >= 2 }?.let { add(TrackMenu(TrackMenu.Kind.Episode, it.map(::entry))) }
             tracks.subtitles?.takeIf { it.isNotEmpty() }?.let { list ->
                 val off = TrackMenu.Entry(null, "Off", list.none { it.selected })
                 add(TrackMenu(TrackMenu.Kind.Subtitles, listOf(off) + list.map(::entry)))

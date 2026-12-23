@@ -54,6 +54,24 @@ export function onTvSummary(state) {
   return app;
 }
 
+/**
+ * What "Close app" would close, for its label, or null when there is nothing to close (the home screen, a bare desktop).
+ * @param {import('./protocol.js').Foreground | null} foreground
+ */
+export function closableName(foreground) {
+  if (!foreground?.app_id || foreground.app === 'launcher') return null;
+  if (foreground.app === 'mpv') return 'the video';
+  return foreground.app === 'unknown' || foreground.app === 'desktop' ? 'this window' : foreground.app;
+}
+
+/** The next value of a subtitle step button, inside what the hub accepts. */
+export const subtitleStep = Object.freeze({
+  size: (/** @type {number} */ size, /** @type {number} */ steps) => Math.min(250, Math.max(50, size + 25 * steps)),
+  lift: (/** @type {number} */ lift, /** @type {number} */ steps) => Math.min(10, Math.max(0, lift + steps)),
+  delay: (/** @type {number} */ delay, /** @type {number} */ steps) =>
+    Math.min(60, Math.max(-60, Math.round((delay + 0.5 * steps) * 10) / 10)),
+});
+
 /** "1×", "1.25×", "2×". @param {number} factor */
 export function speedLabel(factor) {
   return `${Number(factor.toFixed(2))}×`;
@@ -143,7 +161,7 @@ export function systemFacts(status) {
 }
 
 /**
- * @typedef {{ kind: 'subtitles' | 'audio' | 'quality', title: string, entries: { id: string | null, label: string, selected: boolean }[] }} TrackMenu
+ * @typedef {{ kind: 'subtitles' | 'audio' | 'quality' | 'season' | 'episode', title: string, entries: { id: string | null, label: string, selected: boolean }[] }} TrackMenu
  */
 
 /**
@@ -162,6 +180,12 @@ export function trackMenus(playback) {
   });
   /** @type {TrackMenu[]} */
   const menus = [];
+  if ((tracks.season?.length ?? 0) >= 2) {
+    menus.push({ kind: 'season', title: 'Season', entries: (tracks.season ?? []).map(entry) });
+  }
+  if ((tracks.episode?.length ?? 0) >= 2) {
+    menus.push({ kind: 'episode', title: 'Episode', entries: (tracks.episode ?? []).map(entry) });
+  }
   if (tracks.subtitles?.length) {
     const off = { id: null, label: 'Off', selected: !tracks.subtitles.some((t) => t.selected) };
     menus.push({ kind: 'subtitles', title: 'Subtitles', entries: [off, ...tracks.subtitles.map(entry)] });

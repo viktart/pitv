@@ -123,7 +123,7 @@ export function startApp(
   /** @param {import('../core/protocol.js').HubInfo} hubInfo */
   function enterMain(hubInfo) {
     const hubClient = ensureClient(hubInfo);
-    const shell = createShell({ store });
+    const shell = createShell({ store, closeFront: () => void remote.closeFront() });
     const remote = createRemote({
       client: hubClient,
       playback: () => store.get().playback,

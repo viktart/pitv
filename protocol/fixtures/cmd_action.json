@@ -3,7 +3,7 @@
   "id": 28,
   "cmd": "action",
   "args": {
-    "id": "restart-brave",
+    "id": "bt-headphones",
     "confirm": true
   }
 }

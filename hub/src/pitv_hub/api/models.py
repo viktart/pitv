@@ -220,13 +220,13 @@ class PlaybackError(Msg):
 
 
 PlaybackStatus = Literal["idle", "loading", "playing", "paused", "error"]
-TrackKind = Literal["subtitles", "audio", "quality"]
+TrackKind = Literal["subtitles", "audio", "quality", "season", "episode"]
 TRACKS_MAX = 50  # per kind
 TRACK_LABEL_MAX = 80
 
 
 class Track(Msg):
-    """One entry of a Subtitles, Audio or Quality menu (E13-S11, ADR-023). ``id`` is opaque to clients."""
+    """One entry of a Subtitles, Audio, Quality, Season or Episode menu (E13-S11, ADR-023). ``id`` is opaque to clients."""
 
     id: str
     label: str
@@ -240,6 +240,35 @@ class Tracks(Msg):
     subtitles: list[Track] | None = None
     audio: list[Track] | None = None
     quality: list[Track] | None = None
+    season: list[Track] | None = None  # a series in a web page
+    episode: list[Track] | None = None
+
+
+class SubtitleStyle(Msg):
+    """How subtitles look and when they show (E13-S11). The defaults leave the player's own styling alone."""
+
+    size: int = 100  # percent of the player's own size
+    lift: int = 0  # text lines above the bottom
+    background: Literal["default", "on", "off"] = "default"  # the box behind the text
+    yellow: bool = False
+    delay: float = 0.0  # seconds, positive = later; for this video only
+
+
+class SubtitleStyleValue(Msg):
+    """``playback`` op ``subtitle_style``: only the fields given change. ``reset`` puts every one back first."""
+
+    size: int | None = Field(None, ge=50, le=250)
+    lift: int | None = Field(None, ge=0, le=10)
+    background: Literal["default", "on", "off"] | None = None
+    yellow: bool | None = None
+    delay: float | None = Field(None, ge=-60, le=60)
+    reset: bool = False
+
+    @model_validator(mode="after")
+    def _something(self) -> SubtitleStyleValue:
+        if not self.reset and all(v is None for v in (self.size, self.lift, self.background, self.yellow, self.delay)):
+            raise ValueError("nothing to change")
+        return self
 
 
 class PageInfo(Msg):
@@ -265,6 +294,7 @@ class PlaybackState(Msg):
     player: Literal["mpv", "page"] | None = None  # None = "mpv" (older hubs do not send it)
     tracks: Tracks | None = None
     page: PageInfo | None = None
+    subtitle_style: SubtitleStyle | None = None  # None: this video has no subtitles to style
 
 
 class SinkRef(Msg):
@@ -538,7 +568,20 @@ class NavArgs(Msg):
 
 
 PlaybackOp = Literal[
-    "toggle", "play", "pause", "stop", "seek", "seek_to", "scrub", "speed", "next", "subtitles", "audio_track", "select_track", "fill"
+    "toggle",
+    "play",
+    "pause",
+    "stop",
+    "seek",
+    "seek_to",
+    "scrub",
+    "speed",
+    "next",
+    "subtitles",
+    "audio_track",
+    "select_track",
+    "fill",
+    "subtitle_style",
 ]
 ScrubPhase = Literal["begin", "move", "end", "cancel"]
 
@@ -570,7 +613,13 @@ class PlaybackArgs(Msg):
         try:
             return SelectTrackValue.model_validate(self.value)
         except ValueError as exc:
-            raise ApiError("invalid_args", "select_track needs {kind: subtitles|audio|quality, id: string | null}") from exc
+            raise ApiError("invalid_args", "select_track needs {kind: subtitles|audio|quality|season|episode, id: string | null}") from exc
+
+    def style(self) -> SubtitleStyleValue:
+        try:
+            return SubtitleStyleValue.model_validate(self.value)
+        except ValueError as exc:
+            raise ApiError("invalid_args", "subtitle_style needs size 50-250, lift 0-10, background, yellow, delay or reset") from exc
 
     def scrub(self) -> ScrubValue:
         """The ``scrub`` value, validated; ``invalid_args`` when it is not an object with a known phase."""
@@ -598,6 +647,10 @@ class AudioOutputArgs(Msg):
 
 class LaunchArgs(Msg):
     app: str
+
+
+class CloseArgs(Msg):
+    app: str | None = None  # None: whatever is in front on the TV
 
 
 class ActionArgs(Msg):
@@ -670,7 +723,7 @@ COMMAND_ARGS: dict[str, type[Msg]] = {
     "volume": VolumeArgs,
     "audio_output": AudioOutputArgs,
     "launch": LaunchArgs,
-    "close_app": LaunchArgs,
+    "close_app": CloseArgs,
     "action": ActionArgs,
     "action_cancel": ActionCancelArgs,
     "tv": TvArgs,

@@ -165,3 +165,4 @@ The phone is the owner's daily device. The app on it holds a real pairing.
 - Netflix and similar services are about 720p in Linux browsers. DRM apps show black when mirrored. Brave arm64 DRM is unverified (E13-S02).
 - iOS: free provisioning would expire every 7 days (max 3 apps), but the owner has a paid developer account (OQ-03), so builds last a year. Local Network permission and `NSBonjourServices` are required. Use ATS `NSAllowsLocalNetworking` for http on the LAN.
 - `uinput` needs a udev rule plus membership in the `input` group. libinput may accelerate the virtual pointer (check in E05-S01).
+- Brave caches the extension's service worker: a changed `background.js` needs the workaround in `docs/known-bugs.md` (KB-E1). Its content scripts update on a browser restart.

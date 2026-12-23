@@ -43,3 +43,15 @@ private func playback(_ fixture: String) throws -> PlaybackState {
     #expect(menus.map(\.kind) == [.subtitles])
     #expect(menus[0].entries.map(\.selected) == [true, false])
 }
+
+@Test func aSeriesGetsSeasonAndEpisodeMenusAheadOfTheOthers() throws {
+    let state = try playback("evt_playback_page_series.json")
+    #expect(TrackMenus.make(state).map(\.title) == ["Season", "Episode", "Subtitles", "Audio", "Quality"])
+    #expect(state.subtitleStyle == SubtitleStyle(size: 150, lift: 2, background: "off", yellow: true, delay: -0.5))
+}
+
+@Test func subtitleStepsStayInsideWhatTheHubAccepts() {
+    let style = SubtitleStyle(size: 250, lift: 0, delay: 0.5)
+    #expect(style.stepped(size: 1) == 250 && style.stepped(size: -1) == 225 && style.stepped(lift: -1) == 0)
+    #expect(style.stepped(delay: -2) == -0.5 && style.delayText == "+0.5 s" && SubtitleStyle().delayText == "0 s")
+}

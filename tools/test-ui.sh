@@ -33,6 +33,6 @@ run_ui() {
 run_ui PiTVUITests
 
 # E13-S11: a video in a web page, with the fake browser extension (it would get in the way of the tests above)
-"${root}/hub/.venv/bin/python" "${root}/tools/fake-page-video.py" >"${work}/page.log" 2>&1 &
+"${root}/hub/.venv/bin/python" "${root}/tools/fake-page-video.py" --series >"${work}/page.log" 2>&1 &
 page_pid=$!
 TEST_RUNNER_PITV_UI_PAGE=1 run_ui PiTVUITests/PageVideoUITests

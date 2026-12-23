@@ -1,0 +1,11 @@
+{
+  "t": "cmd",
+  "id": 35,
+  "cmd": "playback",
+  "args": {
+    "op": "subtitle_style",
+    "value": {
+      "size": 150
+    }
+  }
+}

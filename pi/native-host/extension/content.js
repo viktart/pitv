@@ -44,8 +44,21 @@
   let pending;
   let lastSent = 0;
   let filled = false;
-  /** What the adapter read for the current source: {src, audio, quality} */
-  let menus = { src: '', audio: /** @type {any} */ (null), quality: /** @type {any} */ (null), asked: false };
+  /** The adapter's menus for the current source. */
+  const noMenus = (/** @type {string} */ src) => ({
+    src,
+    audio: /** @type {any} */ (null),
+    quality: /** @type {any} */ (null),
+    season: /** @type {any} */ (null),
+    episode: /** @type {any} */ (null),
+    asked: false,
+  });
+  let menus = noMenus('');
+  /** The subtitle settings the phone chose, or null to leave the player's own look. The delay is for one source.
+   * @type {{size: number, lift: number, background: string, yellow: boolean, delay: number}|null} */
+  let subStyle = null;
+  /** What each cue was before it was moved or retimed. */
+  const cueWas = new WeakMap();
 
   /** @param {HTMLVideoElement} v */
   function looksLikeVideoToControl(v) {
@@ -63,8 +76,62 @@
     if (videos.has(v)) return;
     videos.set(v, { qualified: false, playedAt: 0 });
     for (const e of EVENTS) v.addEventListener(e, onMedia); // also on the element: a removed video pauses out of the document
-    v.textTracks.addEventListener('addtrack', () => schedule());
-    v.textTracks.addEventListener('change', () => schedule());
+    v.textTracks.addEventListener('addtrack', (ev) => {
+      watchCues(/** @type {TrackEvent} */ (ev).track, v);
+      schedule();
+    });
+    v.textTracks.addEventListener('change', () => {
+      styleCues(v);
+      schedule();
+    });
+    for (const t of v.textTracks) watchCues(t, v);
+  }
+
+  /** Cues arrive after the track does: style them as they show. */
+  function watchCues(/** @type {TextTrack|null} */ t, /** @type {HTMLVideoElement} */ v) {
+    t?.addEventListener('cuechange', () => subStyle && styleCues(v));
+  }
+
+  /** `::cue` sets the look; the height and the delay are properties of each cue. */
+  function styleCues(/** @type {HTMLVideoElement} */ v) {
+    if (!subStyle) return;
+    const { size, lift, background, yellow, delay } = subStyle;
+    const rules = [
+      size !== 100 ? `font-size:${size}%!important` : '',
+      yellow ? 'color:#ff0!important' : '',
+      background === 'on' ? 'background-color:rgba(0,0,0,0.85)!important' : '',
+      background === 'off'
+        ? 'background-color:transparent!important;text-shadow:0 0 4px #000,0 0 2px #000!important'
+        : '',
+    ].filter(Boolean).join(';');
+    let el = document.getElementById('pitv-cue-style');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'pitv-cue-style';
+      document.documentElement.appendChild(el);
+    }
+    const css = rules ? `video::cue{${rules}}` : '';
+    if (el.textContent !== css) el.textContent = css;
+    for (const { t } of subtitleTracks(v)) {
+      for (const cue of /** @type {any[]} */ ([...(t.cues ?? [])])) {
+        let was = cueWas.get(cue);
+        if (!was) {
+          was = { start: cue.startTime, end: cue.endTime, line: cue.line, snap: cue.snapToLines };
+          cueWas.set(cue, was);
+        }
+        const start = Math.max(0, was.start + delay), end = Math.max(0, was.end + delay);
+        if (cue.startTime !== start || cue.endTime !== end) {
+          cue.endTime = end;
+          cue.startTime = start;
+        }
+        const line = lift > 0 ? -(lift + 1) : was.line;
+        const snap = lift > 0 ? true : was.snap;
+        if (cue.line !== line || cue.snapToLines !== snap) {
+          cue.snapToLines = snap;
+          cue.line = line;
+        }
+      }
+    }
   }
 
   /** @param {Event} ev */
@@ -78,7 +145,10 @@
       if (!s.qualified) s.qualified = looksLikeVideoToControl(v);
       s.playedAt = Date.now();
     }
-    if (ev.type === 'emptied') s.qualified = false;
+    if (ev.type === 'emptied') {
+      s.qualified = false;
+      if (subStyle) subStyle = { ...subStyle, delay: 0 }; // a delay belongs to one video
+    }
     schedule(ev.type === 'timeupdate' ? Math.max(0, REPORT_MS - (Date.now() - lastSent)) : 0);
   }
 
@@ -118,18 +188,19 @@
       lang: t.language || null,
       selected: t.mode === 'showing',
     }));
-    return { subtitles: subs.length ? subs : null, audio: menus.audio, quality: menus.quality };
+    const { audio, quality, season, episode } = menus;
+    return { subtitles: subs.length ? subs : null, audio, quality, season, episode };
   }
 
   /** Read the player's own menus: without touching the page when the entries exist, else by opening each once per source. */
   async function readMenus(/** @type {HTMLVideoElement} */ v) {
     const adapter = Adapters?.find(document);
-    if (menus.src !== v.currentSrc) menus = { src: v.currentSrc, audio: null, quality: null, asked: false };
+    if (menus.src !== v.currentSrc) menus = noMenus(v.currentSrc);
     if (!adapter) return null;
-    const audio = await Adapters.read(document, adapter, 'audio');
-    const quality = await Adapters.read(document, adapter, 'quality');
-    if (audio) menus.audio = audio;
-    if (quality) menus.quality = quality;
+    for (const kind of /** @type {const} */ (['audio', 'quality', 'season', 'episode'])) {
+      const found = await Adapters.read(document, adapter, kind);
+      if (found) menus[kind] = found;
+    }
     if (!menus.asked && !v.paused && ((adapter.audio && !menus.audio) || (adapter.quality && !menus.quality))) {
       menus.asked = true;
       menus.audio ??= await Adapters.read(document, adapter, 'audio', { open: true });
@@ -159,6 +230,7 @@
       tracks: tracksFor(v),
       adapter,
       fill: filled,
+      subtitle_style: subStyle,
     };
   }
 
@@ -254,12 +326,22 @@
       }
       case 'select_track':
         return await selectTrack(v, value.kind, value.id);
+      case 'subtitle_style':
+        subStyle = {
+          size: Number(value.size),
+          lift: Number(value.lift),
+          background: String(value.background),
+          yellow: Boolean(value.yellow),
+          delay: Number(value.delay),
+        };
+        styleCues(v);
+        return null;
       default:
         return 'unsupported';
     }
   }
 
-  /** @param {HTMLVideoElement} v @param {'subtitles'|'audio'|'quality'} kind @param {string|null} id */
+  /** @param {HTMLVideoElement} v @param {'subtitles'|'audio'|'quality'|'season'|'episode'} kind @param {string|null} id */
   async function selectTrack(v, kind, id) {
     const adapter = Adapters?.find(document);
     if (kind === 'subtitles') {

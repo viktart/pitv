@@ -47,4 +47,17 @@ class TrackMenusTest {
         assertEquals(listOf(TrackMenu.Kind.Subtitles), menus.map { it.kind })
         assertEquals(listOf(true, false), menus[0].entries.map { it.selected })
     }
+
+    @Test fun aSeriesGetsSeasonAndEpisodeMenusAheadOfTheOthers() {
+        val state = playback("evt_playback_page_series.json")
+        assertEquals(listOf("Season", "Episode", "Subtitles", "Audio", "Quality"), TrackMenus.make(state).map { it.kind.title })
+        assertEquals(SubtitleStyle(size = 150, lift = 2, background = "off", yellow = true, delay = -0.5), state.subtitleStyle)
+    }
+
+    @Test fun subtitleStepsStayInsideWhatTheHubAccepts() {
+        val style = SubtitleStyle(size = 250, delay = 0.5)
+        assertEquals(listOf(250, 225, 0), listOf(style.steppedSize(1), style.steppedSize(-1), style.steppedLift(-1)))
+        assertEquals(-0.5, style.steppedDelay(-2), 0.0)
+        assertEquals(listOf("+0.5 s", "0 s"), listOf(style.delayText, SubtitleStyle().delayText))
+    }
 }

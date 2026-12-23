@@ -1,0 +1,6 @@
+{
+  "t": "cmd",
+  "id": 34,
+  "cmd": "close_app",
+  "args": {}
+}

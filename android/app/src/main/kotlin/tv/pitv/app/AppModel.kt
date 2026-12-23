@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -268,6 +269,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         cmd("close_app", buildJsonObject { put("app", id) }) { refreshLists() }
     }
 
+    /** Close whatever is in front on the TV. */
+    fun closeFront() {
+        cmd("close_app", buildJsonObject { }) { refreshLists() }
+    }
+
     fun runAction(a: tv.pitv.core.QuickAction) {
         runningActions.value = runningActions.value + a.id
         cmd("action", buildJsonObject { put("id", a.id); if (a.confirm) put("confirm", true) }) { runningActions.value = runningActions.value - a.id }
@@ -307,9 +313,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         cmd("playback", buildJsonObject { put("op", "select_track"); put("value", buildJsonObject { put("kind", kind.wire); put("id", id) }) })
     }
 
-    /** Stretch a video in a web page over the browser window, or put it back. */
+    /** Full screen for a video in a web page: it covers the browser window, and the window covers the TV. */
     fun setFill(on: Boolean) {
         cmd("playback", buildJsonObject { put("op", "fill"); put("value", on) })
+    }
+
+    /** Change some of the subtitle settings (only the fields put in [change]). */
+    fun setSubtitleStyle(change: JsonObjectBuilder.() -> Unit) {
+        cmd("playback", buildJsonObject { put("op", "subtitle_style"); put("value", buildJsonObject(change)) })
     }
 
     fun volume(

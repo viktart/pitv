@@ -117,6 +117,10 @@ class TvContextTest {
         assertEquals("YouTube", TvContext.title(fg("youtube"), apps))
         assertEquals("Brave", TvContext.title(fg("brave"), apps))
         assertEquals("Player", TvContext.title(fg("mpv"), apps))
+        assertEquals("Brave", TvContext.closableTitle(fg("brave"), apps))
+        assertNull(TvContext.closableTitle(fg("launcher"), apps))
+        assertNull(TvContext.closableTitle(Foreground("desktop", ""), apps))
+        assertNull(TvContext.closableTitle(null, apps))
     }
 }
 

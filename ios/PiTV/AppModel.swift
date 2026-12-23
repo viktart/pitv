@@ -299,7 +299,24 @@ final class AppModel {
         report("playback", .object(["op": "select_track", "value": .object(["kind": .string(kind.rawValue), "id": id.map(JSONValue.string) ?? .null])]))
     }
 
+    /// Full screen for a video in a web page: it covers the browser window, and the window covers the TV.
     func setFill(_ on: Bool) { report("playback", .object(["op": "fill", "value": .bool(on)])) }
+
+    /// Change some of the subtitle settings (only the fields given), or `["reset": true]`.
+    func setSubtitleStyle(_ value: [String: JSONValue]) {
+        report("playback", .object(["op": "subtitle_style", "value": .object(value)]))
+    }
+
+    /// The name of what is in front on the TV and can be closed.
+    var closableTitle: String? { isConnected ? TVContext.closableTitle(foreground: hubState?.foreground, apps: apps) : nil }
+
+    /// Close whatever is in front on the TV.
+    func closeFront() {
+        Task {
+            if case .failure(let e) = await send("close_app", .object([:])) { lastToast = Self.describe(e) }
+            await refreshLists()
+        }
+    }
 
     private func report(_ cmd: String, _ args: JSONValue) {
         Task { if case .failure(let e) = await send(cmd, args) { lastToast = Self.describe(e) } }

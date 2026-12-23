@@ -296,7 +296,6 @@ def default_actions() -> list[ActionEntry]:
             id="update-ytdlp", title="Update yt-dlp", icon="sync", command=["pitvctl", "ytdlp-update"], output="toast", timeout_s=120
         ),
         ActionEntry(id="terminal", title="Terminal on TV", icon="terminal", command=["lxterminal"]),
-        ActionEntry(id="restart-brave", title="Restart browser", icon="restart_alt", command=["pkill", "-f", "brave"], confirm=True),
     ]
 
 

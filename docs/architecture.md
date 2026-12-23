@@ -253,7 +253,6 @@ apps:
 actions:
   - { id: update-ytdlp, title: "Update yt-dlp",  icon: sync,     command: ["pitvctl", "ytdlp-update"], output: toast, timeout_s: 120 }
   - { id: terminal,     title: "Terminal on TV", icon: terminal, command: ["lxterminal"] }
-  - { id: restart-brave,title: "Restart browser",icon: restart_alt, command: ["pkill", "-f", "brave"], confirm: true }
 ```
 
 Icons use **Material Symbols** names. The launcher renderer and the Android app use them directly. The iOS app maps them to SF Symbols through a table in `PiTVKit`, falling back to a generic symbol. An optional per-entry `icon_ios` field overrides the mapping.
@@ -373,7 +372,7 @@ A video in a web page stays in the browser; the phone controls it there.
                         (+ adapters.js)     (one video: the visible tab)        /api/v1/bridge/page
 ```
 
-- `content.js` follows the frame's media events (no polling, no DOM observer) and carries out a fixed list of operations. `adapters.js` reads and clicks a player's own Voice, Quality and Subtitles menus; a player without an adapter gets play, pause, seek, speed, Fill and `<track>` subtitles.
+- `content.js` follows the frame's media events (no polling, no DOM observer) and carries out a fixed list of operations. `adapters.js` reads and clicks a player's own Voice, Quality, Subtitles, Season and Episode menus; a player without an adapter gets play, pause, seek, speed, Full screen and `<track>` subtitles. Full screen is the content script's Fill (the video covers the window) plus F11 from the hub (the window covers the TV). Subtitle settings are `::cue` styles and, for height and delay, changes to each cue.
 - `background.js` picks the playing (else last played) video of the focused window's visible tab (`select.js`) and keeps one native port.
 - In the hub, `page_bridge` holds the report and sends operations; `page_player` turns it into `state.playback` (`player: "page"`) while the browser is in front. `PlaybackService` sends each `playback` op to whichever player that is, and pauses the page video before mpv starts or resumes and on Home.
 - "Fill" is CSS only: the video's frame chain is stretched over the window (a script cannot ask for full-screen without a click). F11 does the rest.

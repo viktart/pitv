@@ -276,20 +276,21 @@ final class RealPiE2ETests: RealPiE2EBase {
     }
 
     func test12_ConfirmActionAsksFirstAndRunsOnThePi() throws {
-        if witness.piProc("brave") { throw XCTSkip("Brave is open on the TV; 'Restart browser' would close it") }
         let app = launchConnected()
         tap("dock-actions")
-        tap("action-restart-brave")
+        // tools/test-e2e.sh adds it for the run, unless the Pi has an actions.yaml of its own.
+        if !app.buttons["action-e2e-confirm"].waitForExistence(timeout: 5) { throw XCTSkip("the Pi has no e2e-confirm action") }
+        tap("action-e2e-confirm")
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "a confirm action asks first")
         var c = witness.cursor()
         app.buttons["Cancel"].tap()
         let (ran, _) = witness.waitTV(["kind": "hub.action_finished"], since: c, timeout: 3)
         XCTAssertNil(ran, "Cancel runs nothing")
-        tap("action-restart-brave")
+        tap("action-e2e-confirm")
         c = witness.cursor()
-        let run = app.buttons.matching(NSPredicate(format: "label == 'Restart browser'")).allElementsBoundByIndex.last { $0.isHittable }
-        try XCTUnwrap(run, "the dialog has a Restart browser button").tap()
-        expectTV(["kind": "hub.action_finished", "data.id": "restart-brave"], since: c, timeout: 15, "the action runs on the Pi")
+        let run = app.buttons.matching(NSPredicate(format: "label == 'E2E confirm'")).allElementsBoundByIndex.last { $0.isHittable }
+        try XCTUnwrap(run, "the dialog has an E2E confirm button").tap()
+        expectTV(["kind": "hub.action_finished", "data.id": "e2e-confirm"], since: c, timeout: 15, "the action runs on the Pi")
     }
 
     func test13_AirPlaySwitchStartsAndStopsTheReceiver() {

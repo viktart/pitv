@@ -144,3 +144,13 @@ public enum TouchRules {
         public static func label(_ total: Double) -> String { (total >= 0 ? "+" : "−") + String(Int(abs(total))) }
     }
 }
+
+/// How a held scroll button keeps scrolling: one full step on the press, then small ones often enough to look smooth.
+public enum ScrollRepeat {
+    public static let delayMs = 300
+    public static let everyMs = 30
+    /// The part of a press's step sent each time while held.
+    public static let fraction = 0.25
+    /// A release that never arrives must not scroll forever.
+    public static let maxSeconds = 30
+}

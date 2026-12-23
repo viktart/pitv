@@ -29,7 +29,7 @@ def host_of(url: str) -> str:
         return ""
 
 
-def page_state(v: PageVideo) -> m.PlaybackState:
+def page_state(v: PageVideo, style: m.SubtitleStyle | None = None) -> m.PlaybackState:
     paused = v.status in ("paused", "ended")
     status: m.PlaybackStatus = "loading" if v.status == "loading" else "paused" if paused else "playing"
     title = v.media_title or v.top_title or host_of(v.top_url)
@@ -45,7 +45,51 @@ def page_state(v: PageVideo) -> m.PlaybackState:
         player="page",
         tracks=v.tracks,
         page=m.PageInfo(origin=host_of(v.origin) or v.origin, top_host=host_of(v.top_url), fill=v.fill, adapter=v.adapter),
+        subtitle_style=style_for(v.tracks, style or m.SubtitleStyle(), v.subtitle_style.delay if v.subtitle_style else 0.0),
     )
+
+
+def style_for(tracks: m.Tracks | None, look: m.SubtitleStyle, delay: float) -> m.SubtitleStyle | None:
+    """The settings shown for a video: the remembered look and this video's delay. None without subtitles."""
+    if tracks is None or not tracks.subtitles:
+        return None
+    return look.model_copy(update={"delay": delay})
+
+
+def merge_style(current: m.SubtitleStyle, value: m.SubtitleStyleValue) -> m.SubtitleStyle:
+    base = m.SubtitleStyle() if value.reset else current
+    return base.model_copy(update=value.model_dump(exclude_none=True, exclude={"reset"}))
+
+
+def same_look(a: m.SubtitleStyle, b: m.SubtitleStyle) -> bool:
+    return a.model_copy(update={"delay": 0.0}) == b.model_copy(update={"delay": 0.0})
+
+
+def style_label(value: m.SubtitleStyleValue) -> str:
+    """What the TV shows for a change the phone made."""
+    if value.reset:
+        return "Subtitle settings reset"
+    if value.size is not None:
+        return f"Subtitle size {value.size} %"
+    if value.lift is not None:
+        return f"Subtitle height +{value.lift}" if value.lift else "Subtitle height normal"
+    if value.delay is not None:
+        return f"Subtitle delay {value.delay:+.1f} s" if value.delay else "Subtitle delay off"
+    if value.background is not None:
+        return f"Subtitle background {value.background}"
+    return "Yellow subtitles" if value.yellow else "Subtitle color default"
+
+
+def mpv_style(s: m.SubtitleStyle) -> list[tuple[str, Any]]:
+    """The mpv properties for these settings. A text line is about 5 % of the picture height."""
+    return [
+        ("sub-scale", s.size / 100),
+        ("sub-pos", 100 - 5 * s.lift),
+        ("sub-color", "#FFFF00" if s.yellow else "#FFFFFF"),
+        ("sub-border-style", "background-box" if s.background == "on" else "outline-and-shadow"),
+        ("sub-back-color", "#C0000000" if s.background == "on" else "#00000000"),
+        ("sub-delay", s.delay),
+    ]
 
 
 def mpv_tracks(track_list: Any) -> m.Tracks | None:
@@ -59,7 +103,7 @@ def mpv_tracks(track_list: Any) -> m.Tracks | None:
         label = str(t.get("title") or t.get("lang") or f"#{t['id']}")
         lang = str(t["lang"]) if t.get("lang") else None
         out[t["type"]].append(m.Track(id=str(t["id"]), label=label[: m.TRACK_LABEL_MAX], lang=lang, selected=bool(t.get("selected"))))
-    return m.Tracks(subtitles=out["sub"][: m.TRACKS_MAX], audio=out["audio"][: m.TRACKS_MAX], quality=None)
+    return m.Tracks(subtitles=out["sub"][: m.TRACKS_MAX], audio=out["audio"][: m.TRACKS_MAX])
 
 
 def tracks_of(tracks: m.Tracks | None, kind: m.TrackKind) -> list[m.Track] | None:
@@ -91,7 +135,13 @@ def next_track(items: Sequence[m.Track], *, with_off: bool) -> str | None:
     return ids[(at + 1) % len(ids)]
 
 
-MENU_NAMES: dict[m.TrackKind, str] = {"subtitles": "Subtitles", "audio": "Audio", "quality": "Quality"}
+MENU_NAMES: dict[m.TrackKind, str] = {
+    "subtitles": "Subtitles",
+    "audio": "Audio",
+    "quality": "Quality",
+    "season": "Season",
+    "episode": "Episode",
+}
 
 
 def track_label(kind: m.TrackKind, track: m.Track | None) -> str:

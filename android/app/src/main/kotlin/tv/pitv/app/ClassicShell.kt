@@ -157,8 +157,13 @@ fun Trackpad(vm: AppModel) {
             },
     ) { Text("Trackpad", Modifier.padding(16.dp)) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button({ vm.scrollPointer(0.0, -3.0) }, Modifier.heightIn(min = 48.dp)) { Text("Scroll up") }
-        Button({ vm.scrollPointer(0.0, 3.0) }, Modifier.heightIn(min = 48.dp)) { Text("Scroll down") }
+        listOf("Scroll up" to -3.0, "Scroll down" to 3.0).forEach { (label, notches) ->
+            HoldRepeatButton(
+                step = { vm.scrollPointer(0.0, notches) },
+                repeatStep = { vm.scrollPointer(0.0, notches * tv.pitv.app.layout.ScrollRepeat.FRACTION / 3) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(label, Modifier.padding(horizontal = 14.dp)) }
+        }
         Button({ vm.click(tv.pitv.core.MouseButton.Right) }, Modifier.heightIn(min = 48.dp)) { Text("Right click") }
     }
     OutlinedTextField(text, { text = it }, label = { Text("Type on the TV") }, singleLine = true)

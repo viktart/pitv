@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import tv.pitv.app.layout.ScrollRepeat
 import tv.pitv.app.layout.TouchPoint
 import tv.pitv.app.layout.TrackpadGestureMachine
 import tv.pitv.app.layout.TrackpadMath
@@ -216,7 +217,20 @@ fun PointerButtons(vm: AppModel) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Btn("Click", "pointer-click", Modifier.weight(1f), { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.TouchApp, null); Text("Click") } }) { vm.click() }
         Btn("Right-click", "pointer-right-click", Modifier.weight(1f), { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Mouse, null); Text("Right-click") } }) { vm.click(MouseButton.Right) }
-        Btn("Scroll up", "pointer-scroll-up", Modifier.weight(0.5f), { Icon(Icons.Filled.KeyboardArrowUp, null) }) { vm.scrollPointer(0.0, -scrollSpeed.toDouble()) }
-        Btn("Scroll down", "pointer-scroll-down", Modifier.weight(0.5f), { Icon(Icons.Filled.KeyboardArrowDown, null) }) { vm.scrollPointer(0.0, scrollSpeed.toDouble()) }
+        listOf(
+            Triple("Scroll up", -1.0, Icons.Filled.KeyboardArrowUp),
+            Triple("Scroll down", 1.0, Icons.Filled.KeyboardArrowDown),
+        ).forEach { (label, direction, icon) ->
+            val notch = direction * scrollSpeed.toDouble()
+            HoldRepeatButton(
+                step = {
+                    haptics.tap()
+                    vm.scrollPointer(0.0, notch)
+                },
+                repeatStep = { vm.scrollPointer(0.0, notch * ScrollRepeat.FRACTION) },
+                modifier = Modifier.weight(0.5f).heightIn(min = 48.dp).testTag("pointer-${label.lowercase().replace(' ', '-')}")
+                    .semantics { contentDescription = label },
+            ) { Icon(icon, null) }
+        }
     }
 }

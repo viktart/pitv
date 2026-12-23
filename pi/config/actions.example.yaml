@@ -21,12 +21,6 @@ actions:
     icon: terminal
     command: [lxterminal]
 
-  - id: restart-browser
-    title: Restart browser
-    icon: restart_alt
-    command: [pkill, -f, brave]
-    confirm: true
-
   # Stub: put your own pairing logic in the script, then it runs from the phone.
   - id: bt-headphones
     title: Connect Bluetooth headphones

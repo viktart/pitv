@@ -335,6 +335,18 @@ def _wire_fake_app_windows(ctx: HubContext) -> None:
 
     process.on_spawn = opened
 
+    close = windows.close
+
+    async def close_and_exit(app_id: str) -> bool:
+        """A real app ends with its window."""
+        found = await close(app_id)
+        for a in ctx.config.bundle.apps:
+            if found and a.app_id == app_id:
+                process.exit(f"app:{a.id}")
+        return found
+
+    windows.close = close_and_exit  # type: ignore[method-assign]
+
 
 def register_core_commands(ctx: HubContext) -> None:
     ctx.commands.register("system", m.SystemArgs, system_service.handle_system)

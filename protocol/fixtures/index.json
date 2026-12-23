@@ -233,6 +233,15 @@
     },
     "cmd_playback_fill.json": {
       "kind": "ws.client.cmd"
+    },
+    "evt_playback_page_series.json": {
+      "kind": "ws.evt"
+    },
+    "cmd_close_app_front.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_playback_subtitle_style.json": {
+      "kind": "ws.client.cmd"
     }
   }
 }

@@ -55,6 +55,7 @@ fun ShellHeader(
         ConnectionChip(vm, Modifier.weight(1f, fill = false))
         Spacer(Modifier.weight(1f))
         trailing()
+        CloseAppButton(vm)
         SettingsButton()
     }
 }

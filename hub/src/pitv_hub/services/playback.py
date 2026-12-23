@@ -30,7 +30,21 @@ from ..formats import build_ytdl_format
 from . import url_router
 from .apps import browser_argv
 from .input import resolve_key
-from .page_player import active_player, check_selection, host_of, mpv_tracks, next_track, page_state, track_label, tracks_of
+from .page_player import (
+    active_player,
+    check_selection,
+    host_of,
+    merge_style,
+    mpv_style,
+    mpv_tracks,
+    next_track,
+    page_state,
+    same_look,
+    style_for,
+    style_label,
+    track_label,
+    tracks_of,
+)
 from .scrub import PageTarget, Scrubber
 
 if TYPE_CHECKING:
@@ -116,6 +130,11 @@ class PlaybackService:
         self._app_started: dict[str, float] = {}
         self.scrubber = Scrubber(hub, self)
         self._page_key: tuple[int, int, str] | None = None  # the page video on screen, for one log line per change
+        self._style_file = self._resume_file.with_name("subtitle_style.json")
+        self._look = self._load_style()  # how subtitles look, for both players; the delay is per video
+        self._mpv_delay = 0.0
+        self._style_pushed: tuple[int, int, str] | None = None
+        self._went_fullscreen = False  # the hub put the browser in full screen (and so takes it out again)
         if hub.page_bridge is not None:
             hub.page_bridge.on_change = self.on_page_changed
         hub.backends.player.subscribe(self._on_player_event)
@@ -163,6 +182,7 @@ class PlaybackService:
             resume_from=self._resume_from,
             player="mpv",
             tracks=s.tracks if cur else None,
+            subtitle_style=style_for(s.tracks, self._look, self._mpv_delay) if cur else None,
         )
 
     def _status(self) -> m.PlaybackStatus:
@@ -193,7 +213,7 @@ class PlaybackService:
         """One ``state.playback``, two players: the page video while the browser is in front, else mpv."""
         video = self.page
         if video is not None and self._page_active():
-            return page_state(video)
+            return page_state(video, self._look)
         return self._state(self._status())
 
     def _note_page_video(self, on_screen: bool) -> None:
@@ -208,6 +228,7 @@ class PlaybackService:
         """The bridge reports: publish when what the phones see changed (a moved position alone may be dropped)."""
         if self.page is None:
             self.scrubber.page_gone()
+        self._push_style()
         old = self.hub.state.state.playback
         state = self._current_state()
         if state == old or (state.player != "page" and old.player != "page"):
@@ -219,6 +240,57 @@ class PlaybackService:
         state = self._current_state()
         if state != old and (state.player == "page" or old.player == "page"):
             self._publish()
+
+    # ------------------------------------------------------- subtitle settings
+    def _load_style(self) -> m.SubtitleStyle:
+        try:
+            return m.SubtitleStyle.model_validate_json(self._style_file.read_text(encoding="utf-8")).model_copy(update={"delay": 0.0})
+        except (OSError, ValueError):
+            return m.SubtitleStyle()
+
+    def _save_style(self, style: m.SubtitleStyle) -> None:
+        self._look = style.model_copy(update={"delay": 0.0})
+        with contextlib.suppress(OSError):
+            self._style_file.parent.mkdir(parents=True, exist_ok=True)
+            self._style_file.write_text(self._look.model_dump_json(), encoding="utf-8")
+
+    def _push_style(self) -> None:
+        """A video in a page that does not have the remembered look yet (a new page, frame or episode) gets it. Once per video."""
+        video, bridge = self.page, self.hub.page_bridge
+        if video is None or bridge is None or video.tracks is None or not video.tracks.subtitles:
+            self._style_pushed = None
+            return
+        applied = video.subtitle_style or m.SubtitleStyle()
+        key = (video.tab, video.frame, video.origin)
+        if same_look(applied, self._look):
+            self._style_pushed = None  # it has it; a source that loses it (the next episode) is told again
+        elif self._style_pushed != key:
+            self._style_pushed = key
+            self._spawn(self._send_style(self._look.model_copy(update={"delay": applied.delay})))
+
+    async def _send_style(self, style: m.SubtitleStyle) -> None:
+        assert self.hub.page_bridge is not None
+        try:
+            await self.hub.page_bridge.command("subtitle_style", style.model_dump(mode="json"))
+        except m.ApiError as exc:
+            log.debug("subtitle settings not applied: %s", exc.message)
+
+    async def _style_mpv(self, style: m.SubtitleStyle) -> None:
+        for name, value in mpv_style(style):
+            try:
+                await self.hub.backends.player.command("set_property", name, value)
+            except Exception as exc:  # an older mpv without this property keeps its own look
+                log.debug("mpv did not take %s: %s", name, exc)
+
+    # ------------------------------------------------------------- full screen
+    async def _browser_fullscreen(self, on: bool) -> None:
+        """The video covers the browser window (the extension); the window covers the TV (F11, as the owner would press it)."""
+        cfg = self.hub.config.bundle.config.browser
+        app_id = cfg.browsers[cfg.default].app_id
+        window = next((w for w in await self.hub.backends.windows.list() if w.app_id == app_id), None)
+        if window is not None and window.focused and window.fullscreen != on:
+            await self.hub.backends.input.key(resolve_key("f11"), "tap")
+        self._went_fullscreen = on
 
     async def _pause_page(self) -> None:
         """One player at a time: mpv is about to play, so a playing page video is paused first (best effort)."""
@@ -255,6 +327,8 @@ class PlaybackService:
             if op == "play":
                 await self._pause_mpv()
             await bridge.command(op)
+            if op == "stop" and self._went_fullscreen:
+                await self._browser_fullscreen(False)
         elif op == "seek":
             if a.value is not None and number is None:
                 raise m.ApiError("invalid_args", "seek needs seconds")
@@ -286,7 +360,25 @@ class PlaybackService:
             if not isinstance(a.value, bool):
                 raise m.ApiError("invalid_args", "fill needs true or false")
             await bridge.command("fill", a.value)
-            await self._toast(f"Fill screen {'on' if a.value else 'off'}", ms=2000)
+            await self._browser_fullscreen(a.value)
+            await self._toast(f"Full screen {'on' if a.value else 'off'}", ms=2000)
+        elif op == "subtitle_style":
+            if not tracks_of(video.tracks, "subtitles"):
+                raise m.ApiError("invalid_args", "This video has no subtitles", details={"reason": "no_tracks"})
+            value = a.style()
+            delay = video.subtitle_style.delay if video.subtitle_style else 0.0
+            before = self._look
+            style = merge_style(before.model_copy(update={"delay": delay}), value)
+            # Saved first: the page reports the new look right after its answer, and must not be told the old one again.
+            self._save_style(style)
+            self._style_pushed = (video.tab, video.frame, video.origin)
+            try:
+                await bridge.command("subtitle_style", style.model_dump(mode="json"))
+            except m.ApiError:
+                self._save_style(before)
+                raise
+            self._publish()
+            await self._toast(style_label(value), ms=2000)
 
     async def _select_page_track(self, value: m.SelectTrackValue) -> None:
         bridge, video = self.hub.page_bridge, self.page
@@ -520,6 +612,9 @@ class PlaybackService:
                 s.loaded = True
                 s.live = s.duration is None
                 self._spawn(self._hide_loading())
+                self._mpv_delay = 0.0  # a delay belongs to one video
+                if not same_look(self._look, m.SubtitleStyle()):
+                    self._spawn(self._style_mpv(self._look))
                 if self.hub.audio_service is not None:
                     self._spawn(self.hub.audio_service.apply_delay())
             s.position = float(value)
@@ -717,6 +812,16 @@ class PlaybackService:
             await p.command("set_property", "speed", clamp_speed(float(v)))
         elif a.op == "next":
             await p.command("playlist-next")
+        elif a.op == "subtitle_style":
+            if self._s.tracks is None or not self._s.tracks.subtitles:
+                raise m.ApiError("invalid_args", "This video has no subtitles", details={"reason": "no_tracks"})
+            change = a.style()
+            style = merge_style(self._look.model_copy(update={"delay": self._mpv_delay}), change)
+            await self._style_mpv(style)
+            self._mpv_delay = style.delay
+            self._save_style(style)
+            self._publish()
+            await self._toast(style_label(change), ms=2000)
         elif a.op == "subtitles":
             await p.command("cycle", "sub")
         elif a.op == "audio_track":

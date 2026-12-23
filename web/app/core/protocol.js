@@ -26,9 +26,11 @@ export const CLOSE_SLOW_CLIENT = 4429;
  * @property {string} player mpv | page (a video in a web page, E13-S11); an older hub does not say: mpv
  * @property {Tracks | null} tracks
  * @property {PageInfo | null} page
+ * @property {SubtitleStyle | null} subtitle_style null: no subtitles to style
  */
 /** @typedef {{ id: string, label: string, lang: string | null, selected: boolean }} Track `id` is opaque: it goes back in select_track */
-/** @typedef {{ subtitles: Track[] | null, audio: Track[] | null, quality: Track[] | null }} Tracks null: the player cannot switch that kind */
+/** @typedef {{ subtitles: Track[] | null, audio: Track[] | null, quality: Track[] | null, season?: Track[], episode?: Track[] }} Tracks null: the player cannot switch that kind */
+/** @typedef {{ size: number, lift: number, background: string, yellow: boolean, delay: number }} SubtitleStyle */
 /** @typedef {{ origin: string, top_host: string, fill: boolean, adapter: string | null }} PageInfo */
 /** @typedef {{ address: string, name: string, audio: boolean, paired: boolean, connected: boolean, trusted: boolean }} BluetoothDevice */
 /** @typedef {{ available: boolean, scanning: boolean, pairing: string | null, devices: BluetoothDevice[] }} BluetoothState */
@@ -122,7 +124,29 @@ function parseTrackList(v) {
 /** @param {unknown} v @returns {Tracks | null} */
 function parseTracks(v) {
   if (!isObject(v)) return null;
-  return { subtitles: parseTrackList(v.subtitles), audio: parseTrackList(v.audio), quality: parseTrackList(v.quality) };
+  /** @type {Tracks} */
+  const tracks = {
+    subtitles: parseTrackList(v.subtitles),
+    audio: parseTrackList(v.audio),
+    quality: parseTrackList(v.quality),
+  };
+  // only a series in a web page has these
+  const season = parseTrackList(v.season), episode = parseTrackList(v.episode);
+  if (season) tracks.season = season;
+  if (episode) tracks.episode = episode;
+  return tracks;
+}
+
+/** @param {unknown} v @returns {SubtitleStyle | null} */
+function parseSubtitleStyle(v) {
+  if (!isObject(v)) return null;
+  return {
+    size: num(v.size, 100),
+    lift: num(v.lift, 0),
+    background: str(v.background, 'default'),
+    yellow: bool(v.yellow),
+    delay: num(v.delay, 0),
+  };
 }
 
 /** @param {unknown} v @returns {PageInfo | null} */
@@ -148,6 +172,7 @@ export function parsePlayback(v) {
     player: str(o.player, 'mpv'),
     tracks: parseTracks(o.tracks),
     page: parsePage(o.page),
+    subtitle_style: parseSubtitleStyle(o.subtitle_style),
   };
 }
 

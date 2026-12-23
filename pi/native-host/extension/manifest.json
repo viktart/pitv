@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pi TV",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "description": "Play a page or link on the TV player, and control a video that plays in a web page from the Pi TV phone app.",
   "permissions": ["contextMenus", "nativeMessaging", "activeTab", "scripting", "tabs"],
   "host_permissions": ["<all_urls>"],

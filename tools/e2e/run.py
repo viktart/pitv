@@ -339,6 +339,7 @@ class Run:
     page_token: str = field(default_factory=lambda: secrets.token_urlsafe(12))
     page_value: str = ""
     page_video_pid: int | None = None  # the page-video test page's server on the Pi, while a test uses it
+    confirm_action_added: bool = False  # this run wrote actions.yaml and removes it
     page_ready: bool = False
     page_seen: float = 0.0  # last time the page polled us
     page_clear: int = 0
@@ -702,11 +703,40 @@ def snapshot(run: Run, status: dict[str, Any]) -> None:
     log(f"snapshot: {run.snapshot}")
 
 
+CONFIRM_ACTIONS = """# written by tools/test-e2e.sh for one run, and removed after it
+actions:
+  - {id: update-ytdlp, title: Update yt-dlp, icon: sync, command: [pitvctl, ytdlp-update], output: toast, timeout_s: 120}
+  - {id: terminal, title: Terminal on TV, icon: terminal, command: [lxterminal]}
+  - {id: e2e-confirm, title: E2E confirm, icon: bolt, command: ["true"], confirm: true}
+"""
+
+
+def add_confirm_action(run: Run) -> None:
+    """A harmless action that asks first, for the confirm test. An actions.yaml of the owner's own is left alone (the test skips)."""
+    if run.pi.sh("test -e ~/.config/pitv/actions.yaml && echo yes || echo no").strip() == "yes":
+        run.notes.append("the Pi has its own actions.yaml: the confirm-action test is skipped")
+        return
+    run.pi.sh(f"printf %s {shlex.quote(CONFIRM_ACTIONS)} > ~/.config/pitv/actions.yaml")
+    run.confirm_action_added = True
+    run.pi.pctl("reload")
+
+
+def remove_confirm_action(run: Run) -> None:
+    if run.confirm_action_added:
+        run.pi.sh("rm ~/.config/pitv/actions.yaml")
+        run.pi.pctl("reload")
+        run.confirm_action_added = False
+
+
 def teardown(run: Run) -> None:
     log("teardown: putting the Pi and the phones back")
     hub = run.hub
     if run.probe:
         run.probe.stop()
+    try:
+        remove_confirm_action(run)
+    except Exception as e:  # noqa: BLE001
+        run.notes.append(f"teardown remove the confirm action failed: {e}")
     if hub:
         for what, fn in (
             ("close the input page", lambda: run.page_ready and close_input_page(run)),

@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +26,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,8 +61,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.pitv.app.layout.DPadCaptions
+import tv.pitv.app.layout.ScrollRepeat
 
 @Composable
 fun SectionLabel(text: String) {
@@ -420,3 +425,44 @@ fun fingerTravel(
     now: Offset,
     density: Float,
 ): Pair<Double, Double> = ((now.x - down.x) / density).toDouble() to ((now.y - down.y) / density).toDouble()
+
+/**
+ * A button that acts when pressed and keeps acting while held (scrolling). A tap or a TalkBack activation is one [step];
+ * a press that is held does one [step] and then [repeatStep] until it lifts.
+ */
+@Composable
+fun HoldRepeatButton(
+    step: () -> Unit,
+    repeatStep: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    var stepped by remember { mutableStateOf(false) } // this press already did its first step
+    val currentStep by rememberUpdatedState(step)
+    val currentRepeat by rememberUpdatedState(repeatStep)
+    LaunchedEffect(pressed) {
+        if (!pressed) return@LaunchedEffect
+        delay(ScrollRepeat.DELAY_MS)
+        stepped = true
+        currentStep()
+        withTimeoutOrNull(ScrollRepeat.MAX_MS) {
+            while (true) {
+                delay(ScrollRepeat.EVERY_MS)
+                currentRepeat()
+            }
+        }
+    }
+    Surface(
+        onClick = {
+            if (!stepped) currentStep()
+            stepped = false
+        },
+        enabled = LocalControlsEnabled.current,
+        interactionSource = source,
+        shape = RoundedCornerShape(14.dp),
+        color = Pt.surfaceHigh,
+        modifier = modifier,
+    ) { Box(contentAlignment = Alignment.Center) { content() } }
+}

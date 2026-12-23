@@ -5,14 +5,89 @@
 import { browserTimers } from '../core/client.js';
 import { displayPosition, formatClock } from '../core/position.js';
 import { hasMedia } from '../core/remote.js';
-import { hostOf, queueLabel, speedLabel, SPEEDS, trackMenus } from '../core/view-model.js';
+import { hostOf, queueLabel, speedLabel, SPEEDS, subtitleStep, trackMenus } from '../core/view-model.js';
 import { h } from './dom.js';
 import { bindPress } from './press.js';
 import { icon } from './svg.js';
-import { createTransport } from './remote.js';
+import { createTransport, createVolume } from './remote.js';
 
 /** How long the scrubber keeps showing where you let go, until the hub reports the new position. */
 const SETTLE_MS = 1200;
+
+/**
+ * Subtitle size, height, delay and colors (E13-S11), shown while the video has subtitles.
+ * @param {object} options
+ * @param {{ get: () => import('../core/store.js').AppState }} options.store
+ * @param {ReturnType<typeof import('../core/remote.js').createRemote>} options.remote
+ * @param {{ tap: () => void }} options.haptics
+ */
+function createSubtitleSettings({ store, remote, haptics }) {
+  const current = () => store.get().playback?.subtitle_style ?? null;
+  /** @param {'size' | 'lift' | 'delay'} field @param {string} label */
+  function stepper(field, label) {
+    const value = h('span', { class: 'style-value', 'data-value': field });
+    /** @param {number} steps @param {string} text @param {string} name */
+    const button = (steps, text, name) => {
+      const b = h('button', { class: 'btn', type: 'button', 'aria-label': name }, text);
+      bindPress(b, {
+        fire: () => {
+          const style = current();
+          if (style) void remote.subtitleStyle({ [field]: subtitleStep[field](style[field], steps) });
+        },
+        haptics,
+      });
+      return b;
+    };
+    const row = h(
+      'div',
+      { class: 'row style-row', role: 'group', 'aria-label': label },
+      h('span', { class: 'style-label' }, label),
+      button(-1, '−', `${label} down`),
+      value,
+      button(1, '+', `${label} up`),
+    );
+    return { row, value };
+  }
+  const size = stepper('size', 'Size');
+  const lift = stepper('lift', 'Height');
+  const delay = stepper('delay', 'Delay');
+  const background = h(
+    'select',
+    { 'aria-label': 'Subtitle background' },
+    h('option', { value: 'default' }, 'Player default'),
+    h('option', { value: 'on' }, 'Box'),
+    h('option', { value: 'off' }, 'No box'),
+  );
+  background.addEventListener('change', () => void remote.subtitleStyle({ background: background.value }));
+  const yellow = h('input', { type: 'checkbox' });
+  yellow.addEventListener('change', () => void remote.subtitleStyle({ yellow: yellow.checked }));
+  const reset = h('button', { class: 'btn', type: 'button' }, 'Reset');
+  bindPress(reset, { fire: () => void remote.subtitleStyle({ reset: true }), haptics });
+  const element = h(
+    'details',
+    { class: 'subtitle-style', hidden: true },
+    h('summary', {}, 'Subtitle settings'),
+    size.row,
+    lift.row,
+    delay.row,
+    h('label', { class: 'style-option' }, h('span', {}, 'Background'), background),
+    h('label', { class: 'style-option' }, h('span', {}, 'Yellow text'), yellow),
+    reset,
+  );
+  return {
+    element,
+    /** @param {import('../core/protocol.js').SubtitleStyle | null} style */
+    update(style) {
+      element.hidden = style === null;
+      if (style === null) return;
+      size.value.textContent = `${style.size}%`;
+      lift.value.textContent = String(style.lift);
+      delay.value.textContent = style.delay === 0 ? '0 s' : `${style.delay > 0 ? '+' : ''}${style.delay.toFixed(1)} s`;
+      background.value = style.background;
+      yellow.checked = style.yellow;
+    },
+  };
+}
 
 /**
  * @param {object} options
@@ -37,7 +112,7 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
         const badge = h('span', { class: 'badge', hidden: true }, 'In browser');
         const menus = h('div', { class: 'track-menus', hidden: true });
         const fillBox = h('input', { type: 'checkbox' });
-        const fill = h('label', { class: 'fill-screen', hidden: true }, h('span', {}, 'Fill screen'), fillBox);
+        const fill = h('label', { class: 'fill-screen', hidden: true }, h('span', {}, 'Full screen'), fillBox);
         fillBox.addEventListener('change', () => void remote.fill(fillBox.checked));
         let drawnMenus = '';
         const range = h('input', {
@@ -53,6 +128,8 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
         const remaining = h('span', {});
         const times = h('div', { class: 'times dim', 'aria-hidden': 'true' }, elapsed, remaining);
         const transport = createTransport({ store, remote, haptics });
+        const volume = createVolume({ store, remote, haptics });
+        const style = createSubtitleSettings({ store, remote, haptics });
         const chips = SPEEDS.map((factor) => {
           const chip = h('button', {
             class: 'btn chip',
@@ -84,7 +161,9 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           transport.element,
           h('div', { class: 'chips', role: 'group', 'aria-label': 'Speed' }, ...chips),
           menus,
+          style.element,
           fill,
+          volume.element,
           h('div', { class: 'row' }, queueButton, stop),
         );
         body.append(idle, content);
@@ -148,6 +227,7 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           badge.hidden = pb.player !== 'page';
           drawMenus(pb);
           fill.hidden = pb.page === null;
+          style.update(pb.subtitle_style);
           fillBox.checked = pb.page?.fill ?? false;
           queueButton.hidden = pb.player === 'page'; // the queue is the TV player's
           live.hidden = !pb.live;
@@ -189,6 +269,7 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           off();
           timers.clearInterval(timer);
           transport.dispose();
+          volume.dispose();
         };
       },
     },

@@ -45,6 +45,7 @@ class PageVideo(m.Msg):
     tracks: m.Tracks | None = None
     adapter: Annotated[str | None, Field(max_length=64)] = None
     fill: bool = False
+    subtitle_style: m.SubtitleStyle | None = None  # what the content script applies; None: nothing yet
 
     @field_validator("top_title", "media_title")
     @classmethod
@@ -67,7 +68,7 @@ class PageVideo(m.Msg):
                 return None
             return [t.model_copy(update={"label": t.label[: m.TRACK_LABEL_MAX]}) for t in items[: m.TRACKS_MAX]]
 
-        return m.Tracks(subtitles=cut(v.subtitles), audio=cut(v.audio), quality=cut(v.quality))
+        return m.Tracks(**{kind: cut(getattr(v, kind)) for kind in m.Tracks.model_fields})
 
 
 class BridgeHello(m.Msg):

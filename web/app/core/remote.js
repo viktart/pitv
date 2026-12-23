@@ -62,10 +62,12 @@ export function createRemote({ client, playback, onError = () => {} }) {
     /** @param {number} factor */
     speed: (factor) => run('playback', { op: 'speed', value: factor }),
     stop: () => run('playback', { op: 'stop' }),
-    /** Choose a subtitle, audio or quality entry; `id` null turns subtitles off. @param {'subtitles' | 'audio' | 'quality'} kind @param {string | null} id */
+    /** Choose a menu entry; `id` null turns subtitles off. @param {'subtitles' | 'audio' | 'quality' | 'season' | 'episode'} kind @param {string | null} id */
     selectTrack: (kind, id) => run('playback', { op: 'select_track', value: { kind, id } }),
-    /** Stretch a video in a web page over the browser window, or put it back. @param {boolean} on */
+    /** Full screen for a video in a web page, or back. @param {boolean} on */
     fill: (on) => run('playback', { op: 'fill', value: on }),
+    /** Change some of the subtitle settings (only the fields given), or `{ reset: true }`. @param {Record<string, unknown>} value */
+    subtitleStyle: (value) => run('playback', { op: 'subtitle_style', value }),
     /** @param {number} percent signed */
     volumeStep: (percent) => run('volume', { op: 'step', value: percent }),
     toggleMute: () => run('volume', { op: 'toggle_mute' }),
@@ -76,6 +78,8 @@ export function createRemote({ client, playback, onError = () => {} }) {
     launch: (id) => run('launch', { app: id }),
     /** @param {string} id */
     closeApp: (id) => run('close_app', { app: id }),
+    /** Close whatever is in front on the TV. */
+    closeFront: () => run('close_app'),
     /** Run a quick action. Resolves `{ run_id }` (the result arrives as an `action_finished` event), or null on failure. @param {string} id @param {boolean} [confirm] */
     action: (id, confirm = false) => run('action', { id, confirm }),
     /** @param {'wake' | 'standby' | 'activate_input' | 'status'} op */

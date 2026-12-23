@@ -572,6 +572,7 @@ label {
 /* subtitles, audio and quality of what is playing (E13-S11) */
 .track-menus {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -596,6 +597,7 @@ label {
   font-size: 1rem; /* smaller and iOS zooms the page */
 }
 
+.style-option,
 .fill-screen {
   display: flex;
   align-items: center;
@@ -603,6 +605,7 @@ label {
   min-height: var(--tap);
 }
 
+.style-option input,
 .fill-screen input {
   width: 1.5rem;
   height: 1.5rem;
@@ -614,6 +617,33 @@ label {
 .track-menus[hidden],
 .fill-screen[hidden] {
   display: none;
+}
+
+.subtitle-style summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.style-row {
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.style-label {
+  flex: 2;
+}
+
+.style-option select {
+  min-height: var(--tap);
+}
+
+.style-value {
+  flex: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .scrubber {

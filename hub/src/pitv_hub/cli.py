@@ -166,7 +166,8 @@ def play(
 def playback(op: str, value: Annotated[str | None, typer.Argument()] = None) -> None:
     """Playback control: toggle|play|pause|stop|seek|seek_to|speed|next|subtitles|audio_track [value].
 
-    fill true|false (a video in a web page). select_track '{"kind": "subtitles", "id": null}' (ids: pitvctl page status).
+    fill true|false (full screen for a video in a web page). subtitle_style '{"size": 150}'.
+    select_track '{"kind": "subtitles", "id": null}' (ids: pitvctl page status).
     """
 
     def go() -> None:

@@ -10,6 +10,52 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+/// Acts on touch-down and keeps acting while held. VoiceOver activates it once.
+struct HoldRepeatButton<Face: View>: View {
+    let step: () -> Void
+    let repeatStep: () -> Void
+    @ViewBuilder let face: () -> Face
+    @State private var repeating: Task<Void, Never>?
+    @State private var pressed = false
+
+    var body: some View {
+        face()
+            .scaleEffect(pressed ? 0.94 : 1)
+            .opacity(pressed ? 0.85 : 1)
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: Double(ScrollRepeat.maxSeconds), maximumDistance: 40) {
+                stop()
+            } onPressingChanged: { down in
+                if down { start() } else { stop() }
+            }
+            .onDisappear(perform: stop)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { step() }
+    }
+
+    private func start() {
+        stop()
+        pressed = true
+        Haptics.tap(.light)
+        step()
+        repeating = Task {
+            try? await Task.sleep(for: .milliseconds(ScrollRepeat.delayMs))
+            let end = ContinuousClock.now + .seconds(ScrollRepeat.maxSeconds)
+            while !Task.isCancelled, ContinuousClock.now < end {
+                repeatStep()
+                try? await Task.sleep(for: .milliseconds(ScrollRepeat.everyMs))
+            }
+        }
+    }
+
+    private func stop() {
+        repeating?.cancel()
+        repeating = nil
+        pressed = false
+    }
+}
+
 /// Round icon button, optionally with its label underneath (Back, Home, Keyboard...).
 struct RoundIconButton: View {
     let icon: String

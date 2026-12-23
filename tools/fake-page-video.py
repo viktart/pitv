@@ -2,7 +2,7 @@
 """Play the part of the browser extension against a fake hub (E13-S11): a page video that advances, obeys operations and has
 subtitle, audio and quality menus, so phones and contract tests need no Brave.
 
-    hub/.venv/bin/python tools/fake-page-video.py [--minimal] [--blocked] [--duration S] [--no-front]
+    hub/.venv/bin/python tools/fake-page-video.py [--minimal] [--series] [--blocked] [--duration S] [--no-front]
 
 It finds the hub's admin socket and token the way pitvctl does (PITV_RUNTIME_DIR, PITV_STATE_DIR), and asks the hub to launch the
 browser so that the page video is "now playing". Ctrl-C or --duration ends it: the hub then goes back to mpv.
@@ -28,8 +28,13 @@ FIXTURE = Path(__file__).resolve().parents[1] / "protocol" / "fixtures" / "bridg
 
 
 class FakeVideo:
-    def __init__(self, *, minimal: bool) -> None:
+    def __init__(self, *, minimal: bool, series: bool = False) -> None:
         self.state: dict[str, Any] = json.loads(FIXTURE.read_text(encoding="utf-8"))["state"]
+        if series:  # a series also has its season and episode to choose
+            for kind, count, on in (("season", 2, 1), ("episode", 3, 2)):
+                self.state["tracks"][kind] = [
+                    {"id": f"{n} {kind}", "label": f"{n} {kind}", "lang": None, "selected": n == on} for n in range(1, count + 1)
+                ]
         if minimal:
             self.state.update(tracks={"subtitles": None, "audio": None, "quality": None}, adapter=None, artwork=None)
 
@@ -52,6 +57,8 @@ class FakeVideo:
             s["speed"] = float(value)
         elif op == "fill":
             s["fill"] = bool(value)
+        elif op == "subtitle_style":
+            s["subtitle_style"] = value
         elif op == "select_track":
             items = (s["tracks"] or {}).get(value["kind"])
             if items is None:
@@ -64,7 +71,7 @@ class FakeVideo:
 
 
 async def serve(ws: ClientConnection, video: FakeVideo, *, blocked: bool) -> None:
-    await ws.send(json.dumps({"t": "hello", "ext_version": "0.2.0", "browser": "fake"}))
+    await ws.send(json.dumps({"t": "hello", "ext_version": "0.3.1", "browser": "fake"}))
     await ws.send(video.message())
 
     async def tick() -> None:
@@ -113,7 +120,7 @@ async def run(args: argparse.Namespace) -> int:
     with contextlib.suppress(asyncio.CancelledError):
         async with unix_connect(str(sock), "ws://pitv-hub/api/v1/bridge/page", additional_headers=headers) as ws:
             print("fake page video connected", flush=True)
-            serving = serve(ws, FakeVideo(minimal=args.minimal), blocked=args.blocked)
+            serving = serve(ws, FakeVideo(minimal=args.minimal, series=args.series), blocked=args.blocked)
             if args.duration:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(serving, args.duration)
@@ -125,6 +132,7 @@ async def run(args: argparse.Namespace) -> int:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--minimal", action="store_true", help="a plain <video>: no menus")
+    p.add_argument("--series", action="store_true", help="season and episode menus too")
     p.add_argument("--blocked", action="store_true", help="refuse play, as a browser without a user gesture does")
     p.add_argument("--duration", type=float, default=0, help="disconnect after this many seconds")
     p.add_argument("--no-front", action="store_true", help="do not launch the browser on the fake TV")

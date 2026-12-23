@@ -229,6 +229,48 @@ export function createTransport({ store, remote, haptics }) {
 }
 
 /**
+ * The volume bar: − · mute with the level · +. On the remote screen and in Now playing.
+ * @param {object} options
+ * @param {Parameters<typeof createTransport>[0]['store']} options.store
+ * @param {ReturnType<typeof import('../core/remote.js').createRemote>} options.remote
+ * @param {{ tap: (ms?: number) => void }} options.haptics
+ */
+export function createVolume({ store, remote, haptics }) {
+  const level = h('span', { class: 'level' });
+  const meter = h('progress', { class: 'meter', max: 100, value: 0, 'aria-hidden': 'true' });
+  const mute = h('button', { class: 'btn mute', type: 'button', 'aria-label': 'Mute' }, level, meter);
+  bindPress(mute, { fire: () => void remote.toggleMute(), haptics });
+  const element = h(
+    'div',
+    { class: 'row volume', role: 'group', 'aria-label': 'Volume' },
+    iconButton({
+      iconName: 'minus',
+      label: 'Volume down',
+      fire: () => void remote.volumeStep(-5),
+      haptics,
+      repeat: true,
+    }),
+    mute,
+    iconButton({
+      iconName: 'plus',
+      label: 'Volume up',
+      fire: () => void remote.volumeStep(5),
+      haptics,
+      repeat: true,
+    }),
+  );
+  const dispose = store.subscribe((state) => {
+    const v = state.volume;
+    const muted = v?.muted ?? false;
+    level.textContent = v === null || v === undefined ? '–' : muted ? 'Muted' : `${v.level}%`;
+    meter.value = muted ? 0 : (v?.level ?? 0);
+    mute.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+    mute.setAttribute('aria-pressed', String(muted));
+  });
+  return { element, dispose };
+}
+
+/**
  * @param {object} options
  * @param {{ slots: { surface: HTMLElement, controls: HTMLElement, volume: HTMLElement }, openSheet: (id: string) => void }} options.shell
  * @param {Parameters<typeof createTrackpad>[0]['client']} options.client the hub client (pointer channel)
@@ -319,39 +361,8 @@ export function mountRemote({ shell, store, remote, client, wakeLock, prefs, hap
   controls.replaceChildren(nav, transport.element);
 
   // --- volume: − · mute · +
-  const level = h('span', { class: 'level' });
-  const meter = h('progress', { class: 'meter', max: 100, value: 0, 'aria-hidden': 'true' });
-  const mute = h('button', { class: 'btn mute', type: 'button', 'aria-label': 'Mute' }, level, meter);
-  bindPress(mute, { fire: () => void remote.toggleMute(), haptics });
-  volume.replaceChildren(
-    h(
-      'div',
-      { class: 'row volume', role: 'group', 'aria-label': 'Volume' },
-      iconButton({
-        iconName: 'minus',
-        label: 'Volume down',
-        fire: () => void remote.volumeStep(-5),
-        haptics,
-        repeat: true,
-      }),
-      mute,
-      iconButton({
-        iconName: 'plus',
-        label: 'Volume up',
-        fire: () => void remote.volumeStep(5),
-        haptics,
-        repeat: true,
-      }),
-    ),
-  );
-  const offVolume = store.subscribe((state) => {
-    const v = state.volume;
-    const muted = v?.muted ?? false;
-    level.textContent = v === null || v === undefined ? '–' : muted ? 'Muted' : `${v.level}%`;
-    meter.value = muted ? 0 : (v?.level ?? 0);
-    mute.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
-    mute.setAttribute('aria-pressed', String(muted));
-  });
+  const volumeRow = createVolume({ store, remote, haptics });
+  volume.replaceChildren(volumeRow.element);
 
   return {
     syncWakeLock,
@@ -359,7 +370,7 @@ export function mountRemote({ shell, store, remote, client, wakeLock, prefs, hap
       trackpad.cancel();
       void wakeLock.release();
       transport.dispose();
-      offVolume();
+      volumeRow.dispose();
     },
   };
 }

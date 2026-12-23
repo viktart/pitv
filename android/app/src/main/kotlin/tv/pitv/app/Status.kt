@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Tune
+import tv.pitv.app.layout.TvContext
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +119,30 @@ fun SettingsButton(modifier: Modifier = Modifier) {
         modifier = modifier.size(44.dp).testTag("settings-button").semantics { contentDescription = "Settings" },
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Tune, null, Modifier.size(22.dp), tint = Pt.textSecondary) }
+    }
+}
+
+/** Closes whatever is in front on the TV (an app, the browser, the video). Not there on the home screen. */
+@Composable
+fun CloseAppButton(
+    vm: AppModel,
+    modifier: Modifier = Modifier,
+) {
+    val state by vm.hubState.collectAsState()
+    val apps by vm.apps.collectAsState()
+    val link by vm.link.collectAsState()
+    val haptics = LocalHaptics.current
+    val title = TvContext.closableTitle(state?.foreground, apps).takeIf { link == Link.Connected } ?: return
+    Surface(
+        onClick = {
+            haptics.tap()
+            vm.closeFront()
+        },
+        shape = CircleShape,
+        color = Pt.surface,
+        modifier = modifier.size(44.dp).testTag("close-app").semantics { contentDescription = "Close $title" },
+    ) {
+        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(22.dp), tint = Pt.textSecondary) }
     }
 }
 

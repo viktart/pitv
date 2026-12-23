@@ -291,13 +291,14 @@ Events:
 
 Position updates arrive as `playback` events at 1 Hz while playing.
 
-**Which player, and its menus** (E13-S11, ADR-023). `state.playback` and `evt playback` gain three optional fields:
+**Which player, and its menus** (E13-S11, ADR-023). `state.playback` and `evt playback` gain four optional fields:
 
 - `player`: `"mpv"` or `"page"`; absent means `mpv`. `"page"` is a video in a web page, reported by the hub's browser extension. It is what "now playing" means only while the browser is in the foreground; otherwise the state describes mpv as before. A page video has `item.id` `"page"`, `item.source` `"browser"`, `item.url` the page's address, `queue` `[]`, and `status` `loading`, `playing` or `paused`.
-- `tracks`: `{"subtitles": [Track] | null, "audio": [Track] | null, "quality": [Track] | null}` or `null`. `Track` = `{"id", "label", "lang", "selected"}`. `id` is opaque: a client only sends it back. `null` for a kind means that the player cannot tell or cannot switch it. At most 50 entries per kind, labels at most 80 characters. mpv fills `subtitles` and `audio`; `quality` is always `null` for it.
+- `tracks`: `{"subtitles": [Track] | null, "audio": [Track] | null, "quality": [Track] | null, "season": [Track] | null, "episode": [Track] | null}` or `null`. `Track` = `{"id", "label", "lang", "selected"}`. `id` is opaque: a client only sends it back. `null` for a kind means that the player cannot tell or cannot switch it. At most 50 entries per kind, labels at most 80 characters. mpv fills `subtitles` and `audio`; the other three are always `null` for it. `season` and `episode` are the menus of a series in a web page.
 - `page` (only with `player: "page"`): `{"origin": "<host of the frame with the video>", "top_host": "<host of the page>", "fill": false, "adapter": "<name>" | null}`.
+- `subtitle_style`: `{"size": 100, "lift": 0, "background": "default" | "on" | "off", "yellow": false, "delay": 0.0}`, or `null` when the video has no subtitle tracks (clients hide the control). `size` is a percentage of the player's own size (50 to 250), `lift` is how many text lines the subtitles are raised (0 to 10), `delay` is in seconds (−60 to 60, positive shows them later). The hub remembers everything except `delay`, which belongs to one video, and applies it to both players. The defaults leave the player's own look alone.
 
-Clients show a Subtitles menu when there is at least one subtitle track (with an "Off" entry), and Audio or Quality when there are at least two.
+Clients show a Subtitles menu when there is at least one subtitle track (with an "Off" entry), and Audio, Quality, Season or Episode when there are at least two.
 
 ### 3.3 Client → hub
 
@@ -340,12 +341,12 @@ Rate limits per connection:
 | `text` | `{"text": "zażółć gęślą jaźń"}` (≤4096 bytes) | `{}` |
 | `nav` | `{"to": "home" \| "desktop" \| "tv"}` | `{"foreground": "…"}` |
 | `play` | Same as `POST /api/v1/play` body | Same as its response |
-| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "subtitles" \| "audio_track" \| "select_track" \| "fill", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0. `select_track` and `fill`: see below | `{}` |
+| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "subtitles" \| "audio_track" \| "select_track" \| "fill" \| "subtitle_style", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0. `select_track`, `fill` and `subtitle_style`: see below | `{}` |
 | `queue` | `{"op": "list" \| "remove" \| "clear" \| "move", "item_id": "…", "index": 2}` | `{"queue": [Item]}` |
 | `volume` | `{"op": "set" \| "step" \| "mute" \| "unmute" \| "toggle_mute", "value": 50}`. `step` value ± percent, default 5. With `tv.volume_target: cec` in the hub's config, `step` (one press, whatever its size) and the mute ops press the TV's buttons over HDMI-CEC, `level` and `muted` stay the Pi's, `set` still sets the Pi, and a TV that does not answer gives `unavailable` | `{"level", "muted"}` |
 | `audio_output` | `{"op": "list" \| "set", "sink_id": "…"}` | `{"sinks": [{"id", "name", "default"}]}` |
 | `launch` | `{"app": "netflix"}` | `{"result": "launched" \| "focused"}` |
-| `close_app` | `{"app": "netflix"}` | `{}` |
+| `close_app` | `{"app": "netflix"}`, or `{}` for whatever is in front on the TV (an app, the browser, a terminal; with mpv in front the video stops). The launcher is never closed: `invalid_args` with `details.reason` `nothing` | `{}` |
 | `action` | `{"id": "update-ytdlp", "confirm": true}` | `{"run_id": "r_…"}` |
 | `action_cancel` | `{"run_id": "r_…"}` | `{}` |
 | `tv` | `{"op": "wake" \| "standby" \| "activate_input" \| "status" \| "ir_set" \| "ir_clear", …}`. `ir_set` takes `{"set_id": "philips-rc5", "table_version": 1}` or `{"pronto": {"power": "0000 006D …", "input": "…"}}` (see below) | `state.tv` |
@@ -358,10 +359,11 @@ Rate limits per connection:
 | `system` | `{"op": "status"}` | `SystemStatus` |
 | `system` | `{"op": "reboot" \| "shutdown" \| "restart_hub", "confirm": true}` | `{}` |
 
-**`playback` ops `select_track` and `fill`, and a page video** (E13-S11, optional: `api` is not bumped).
+**`playback` ops `select_track`, `fill` and `subtitle_style`, and a page video** (E13-S11, optional: `api` is not bumped).
 
-- `select_track`: `{"kind": "subtitles" | "audio" | "quality", "id": "<Track.id>" | null}`. `null` is allowed only for subtitles and turns them off. Errors: `invalid_args` with `details.reason` `no_tracks` (that kind is `null` or empty) or `unknown_track`.
-- `fill`: `true` or `false`. Stretches the page video over the browser window, or puts it back. `invalid_args` when mpv is the player.
+- `select_track`: `{"kind": "subtitles" | "audio" | "quality" | "season" | "episode", "id": "<Track.id>" | null}`. `null` is allowed only for subtitles and turns them off. Errors: `invalid_args` with `details.reason` `no_tracks` (that kind is `null` or empty) or `unknown_track`.
+- `fill`: `true` or `false`, the apps' "Full screen". `true` stretches the page video over the browser window and puts the window in full screen (F11, unless it already is); `false` undoes both. `stop` leaves full screen only if this op entered it. `invalid_args` when mpv is the player, which is always full screen.
+- `subtitle_style`: any of `{"size", "lift", "background", "yellow", "delay"}` (only those given change), or `{"reset": true}`. Errors: `invalid_args` with `details.reason` `no_tracks` when there are no subtitles, and without it for a value out of range or an empty object.
 - With `player: "page"`, `toggle`, `play`, `pause`, `stop` (pause and fill off), `seek`, `seek_to`, `scrub` and `speed` act on the page video. `next` presses the player's own "next episode" and answers `not_implemented` when the page has none. `subtitles` and `audio_track` still cycle.
 - Errors from the page: `unavailable` with `details.reason` `gone` (the video or the extension went away), `blocked_by_browser` (the browser wants a tap first; the hub also sends that connection a `toast`) or `unsupported`; `timeout` when the browser does not answer within 1.5 s.
 - **One player at a time:** `play` (and anything else that starts or resumes mpv) pauses a playing page video first, and Home pauses it (unless `playback.home_behavior` is `background`).
@@ -417,9 +419,9 @@ Rate limits per connection:
 |---|---|
 | extension → hub | `{"t": "hello", "ext_version": "0.2.0", "browser": "Brave/1.87"}` |
 | extension → hub | `{"t": "page_state", "state": PageVideo | null}`: on every change, the position at most once a second |
-| hub → extension | `{"t": "page_cmd", "id": 5, "op": "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "speed" \| "next" \| "select_track" \| "fill" \| "dump", "value": …}` |
+| hub → extension | `{"t": "page_cmd", "id": 5, "op": "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "speed" \| "next" \| "select_track" \| "fill" \| "subtitle_style" \| "dump", "value": …}` |
 | extension → hub | `{"t": "page_ack", "id": 5, "ok": true}` or `{"ok": false, "error": "unsupported" \| "blocked" \| "gone" \| "timeout"}`; `dump` adds `data` |
 
-`PageVideo` = `{"tab", "frame", "top_url", "top_title", "origin", "media_title", "artwork", "status": "loading" | "playing" | "paused" | "ended", "position", "duration", "live", "speed", "muted", "tracks", "adapter", "fill"}`. The hub cuts titles to 300 characters, takes artwork only from `http(s)` and bounds the track lists. A playing video that reports nothing for 10 s is dropped.
+`PageVideo` = `{"tab", "frame", "top_url", "top_title", "origin", "media_title", "artwork", "status": "loading" | "playing" | "paused" | "ended", "position", "duration", "live", "speed", "muted", "tracks", "adapter", "fill", "subtitle_style"}`. `subtitle_style` is what the content script applies (`null` before it has any); the hub sends its remembered look to a video that has subtitles and another one, once per video. The hub cuts titles to 300 characters, takes artwork only from `http(s)` and bounds the track lists. A playing video that reports nothing for 10 s is dropped.
 
 The admin API has `GET /api/v1/admin/page` (connection and video, for `pitvctl page status`) and `POST /api/v1/admin/page/dump`.

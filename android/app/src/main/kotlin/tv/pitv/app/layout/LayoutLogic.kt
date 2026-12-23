@@ -52,7 +52,26 @@ enum class TvContext(val title: String) {
                 else -> apps.firstOrNull { it.id == name }?.title ?: name.replaceFirstChar { it.uppercase() }
             }
         }
+
+        /** What "Close" would close, or null when there is nothing: the home screen, or a desktop with no window in front. */
+        fun closableTitle(
+            foreground: Foreground?,
+            apps: List<AppTile>,
+        ): String? =
+            foreground?.takeIf { it.appId.isNotEmpty() && it.app != "launcher" }?.let { title(it, apps) }
     }
+}
+
+/** How a held scroll button keeps scrolling: one full step on the press, then small ones often enough to look smooth. */
+object ScrollRepeat {
+    const val DELAY_MS = 300L
+    const val EVERY_MS = 30L
+
+    /** The part of a press's step sent each time while held. */
+    const val FRACTION = 0.25
+
+    /** A release that never arrives must not scroll forever. */
+    const val MAX_MS = 30_000L
 }
 
 /** Live typing: turns a change in a text field into what has to happen on the TV (Backspaces, then new text). */

@@ -37,6 +37,19 @@ blocks a story. When one is fixed, add a regression test, then delete its entry.
   and the hub rejects it.
 - **Fix idea:** chunk by UTF-8 bytes (for example 3000 per chunk), never splitting a cluster.
 
+## Browser extension (found 2026-12-23 on the Pi)
+
+### KB-E1: a change to the extension's `background.js` does not reach Brave
+
+- **Where:** `pi/native-host/extension/background.js`, loaded with `--load-extension`.
+- **What happens:** Brave keeps the service worker's script cached. After a deploy and a browser restart the old one still ran,
+  also with a higher version in `manifest.json` (the version it reports is the new one, so it looks updated). Content scripts
+  (`content.js`, `adapters.js`) are read fresh.
+- **Workaround used:** point `background.service_worker` at a new file name that imports `background.js`, restart Brave once,
+  then put the manifest back and restart again.
+- **Fix idea:** have the worker compare a build constant with `chrome.runtime.getManifest().version` at start and call
+  `chrome.runtime.reload()` once, after checking on the Pi that a reload does drop the cache.
+
 ### Risks to check on the Pi (not confirmed bugs)
 
 - `WtypeBackend.split_runs` splits a ZWJ emoji such as 👨‍💻 into paste 👨, type U+200D, paste 💻. If Brave drops a lone

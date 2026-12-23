@@ -185,6 +185,7 @@ private fun HomeTab(
                     color = Pt.textSecondary,
                 )
             }
+            CloseAppButton(vm)
             SettingsButton()
         }
         ConnectionBanner(vm)

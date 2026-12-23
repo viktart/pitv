@@ -3,8 +3,10 @@ package tv.pitv.app
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -66,5 +68,18 @@ class TrackMenusUiTest {
         open("quality")
         listOf("480p", "720p", "1080p").forEach { rule.onNodeWithText(it).assertExists() }
         rule.onNodeWithText("720p").assertIsSelected()
+        rule.onNodeWithText("720p").performClick()
+
+        // Owner feedback 2026-12-23: a series' season and episode, volume on this screen, and subtitle settings.
+        // (tools/fake-page-video.py --series)
+        waitFor("track-menu-season")
+        rule.onNodeWithTag("track-menu-episode").assertExists()
+        rule.onAllNodesWithTag("volume-slider").onFirst().assertExists()
+        rule.onNodeWithTag("subtitle-settings").performScrollTo().performClick()
+        waitFor("subtitle-size-up")
+        rule.onNodeWithTag("subtitle-size-up").performScrollTo().performClick()
+        rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("subtitle-size-value").assertTextEquals("125 %") }.isSuccess }
+        rule.onNodeWithTag("subtitle-reset").performScrollTo().performClick()
+        rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("subtitle-size-value").assertTextEquals("100 %") }.isSuccess }
     }
 }

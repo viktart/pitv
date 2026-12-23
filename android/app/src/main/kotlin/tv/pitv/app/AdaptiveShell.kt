@@ -85,9 +85,9 @@ fun AdaptiveShell(vm: AppModel) {
                     }
                     TvContext.App -> {
                         DpadArea(vm, Modifier.weight(1f), swipeCapable = true)
-                        state?.foreground?.app?.let { id ->
+                        if (TvContext.closableTitle(state?.foreground, apps) != null) {
                             Surface(
-                                onClick = { vm.closeApp(id) },
+                                onClick = { vm.closeFront() },
                                 shape = RoundedCornerShape(16.dp),
                                 color = Pt.surface,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("close-app"),
@@ -197,6 +197,7 @@ private fun AdaptiveHeader(
                 }
             }
         }
+        if (context != TvContext.App) CloseAppButton(vm) // the app layout has a full-width one
         SettingsButton()
     }
 }

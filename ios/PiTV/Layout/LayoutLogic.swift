@@ -54,6 +54,12 @@ enum TVContext: String, CaseIterable, Identifiable, Sendable {
         default: return apps.first(where: { $0.id == name })?.title ?? name.capitalized
         }
     }
+
+    /// What "Close" would close, or nil when there is nothing to close: the home screen, or a desktop with no window in front.
+    static func closableTitle(foreground: Foreground?, apps: [AppTile]) -> String? {
+        guard let foreground, !foreground.appId.isEmpty, foreground.app != "launcher" else { return nil }
+        return title(for: foreground, apps: apps)
+    }
 }
 
 /// Live typing: turns a change in a text field into what has to happen on the TV (Backspaces, then new text).

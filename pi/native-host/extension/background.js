@@ -183,9 +183,27 @@ function inspectFrame() {
     tracks: [...v.textTracks].map((t) => ({ kind: t.kind, label: t.label, lang: t.language, mode: t.mode })),
   }));
   const menu = document.querySelectorAll('li, [role^="menuitem"], [role="option"], [class*="item_"]');
+  // Players build menus from anything, so the frame with the video also lists its structure: tags, classes, attribute names
+  // and short labels, never an address. "~" marks what is not shown.
+  const skeleton = [];
+  const walk = (el, depth) => {
+    if (skeleton.length >= 600 || /^(script|style|svg|img|iframe|noscript)$/i.test(el.tagName)) return;
+    const own = cut([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
+    const cls = cut(el.getAttribute('class'));
+    const names = el.getAttributeNames().filter((n) => /^(data-|aria-|role$|id$)/.test(n)).map((n) => `[${n}]`).join(
+      '',
+    );
+    if (own || cls || names) {
+      const hidden = el.getClientRects().length ? '' : '~';
+      skeleton.push(`${depth} ${hidden}${el.tagName.toLowerCase()}${cls ? '.' + cls : ''}${names} | ${own}`);
+    }
+    for (const child of el.children) walk(child, depth + 1);
+  };
+  if (videos.length) walk(document.body, 0);
   return {
     host: location.hostname,
     videos,
+    skeleton,
     adapter: globalThis.PitvAdapters?.find(document)?.name ?? null,
     shadow_roots: [...document.querySelectorAll('*')].filter((e) => e.shadowRoot).length,
     menu_labels: [...menu].slice(0, 80).map((e) =>
@@ -203,7 +221,12 @@ async function dump() {
   });
   // Cut to fit one bridge message.
   const out = results.map((r) => ({ frame: r.frameId, ...r.result }));
-  while (JSON.stringify(out).length > 48_000 && out.length) out.pop();
+  while (JSON.stringify(out).length > 48_000 && out.length) {
+    const longest = out.reduce((a, b) => ((b.skeleton?.length ?? 0) > (a.skeleton?.length ?? 0) ? b : a));
+    if (longest.skeleton?.length > 20) {
+      longest.skeleton = longest.skeleton.slice(0, Math.floor(longest.skeleton.length * 0.8));
+    } else out.pop();
+  }
   return { frames: out };
 }
 

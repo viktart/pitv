@@ -66,6 +66,26 @@ struct SettingsButton: View {
     }
 }
 
+/// Closes whatever is in front on the TV (an app, the browser, the video). Not there on the home screen.
+struct CloseAppButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let title = model.closableTitle {
+            Button {
+                Haptics.tap(.medium)
+                model.closeFront()
+            } label: {
+                Image(systemName: "xmark").font(.body.weight(.semibold)).foregroundStyle(Theme.textSecondary)
+                    .frame(width: Theme.tapTarget, height: Theme.tapTarget).background(Theme.surface, in: Circle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Close \(title)")
+            .accessibilityIdentifier("close-app")
+        }
+    }
+}
+
 /// Shown while the hub is unreachable: says what is going on, offers Retry/Switch TV and the usual causes.
 /// `AppModel.offlineNoticeVisible` adds the short delay, so a normal connect at launch doesn't flash it.
 struct ConnectionBanner: View {

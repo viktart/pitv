@@ -547,20 +547,20 @@ class RealPiE2ETest {
     }
 
     @Test fun t15_confirmActionAsksFirstAndRunsOnThePi() {
-        assumeFalse("Brave is open on the TV; 'Restart browser' would close it", w.piProc("brave"))
         launchConnected()
         tap("dock-actions")
-        waitTag("action-restart-brave")
-        rule.onNodeWithTag("action-restart-brave").performScrollTo().performClick()
+        // tools/test-e2e.sh adds it for the run, unless the Pi has an actions.yaml of its own.
+        assumeTrue("the Pi has no e2e-confirm action", poll(5_000) { rule.onAllNodesWithTag("action-e2e-confirm").fetchSemanticsNodes().isNotEmpty() })
+        rule.onNodeWithTag("action-e2e-confirm").performScrollTo().performClick()
         waitText("Run this on the TV?")
         var c = w.cursor()
         rule.onNodeWithText("Cancel").performClick()
         assertNull("Cancel runs nothing", w.waitTv(mapOf("kind" to "hub.action_finished"), c, 3.0).first)
-        rule.onNodeWithTag("action-restart-brave").performClick()
+        rule.onNodeWithTag("action-e2e-confirm").performClick()
         waitText("Run this on the TV?")
         c = w.cursor()
         rule.onNodeWithText("Run").performClick()
-        expectTv("the action runs on the Pi", c, "kind" to "hub.action_finished", "data.id" to "restart-brave", timeoutS = 15.0)
+        expectTv("the action runs on the Pi", c, "kind" to "hub.action_finished", "data.id" to "e2e-confirm", timeoutS = 15.0)
     }
 
     @Test fun t16_airPlaySwitchStartsAndStopsTheReceiver() {

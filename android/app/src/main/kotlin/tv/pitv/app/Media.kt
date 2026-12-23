@@ -380,7 +380,10 @@ fun PlayerSheet(
 ) {
     val pb by vm.playback.collectAsState()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Pt.background) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Now playing", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (pb.hasMedia) {
@@ -392,6 +395,8 @@ fun PlayerSheet(
             }
             if (pb.hasMedia) PlayerPanel(vm) else Text("Nothing playing. Send a link from any app with Share → Pi TV.", color = Pt.textSecondary)
         }
+        // Always in reach, however far the player is scrolled.
+        if (pb.hasMedia) VolumeBar(vm, Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp))
     }
 }
 
