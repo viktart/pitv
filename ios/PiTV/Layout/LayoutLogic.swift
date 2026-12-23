@@ -62,6 +62,48 @@ enum TVContext: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// What fills the middle of the Adaptive center layout, and what its switch button offers instead.
+enum MainSurface: String, Sendable {
+    case player, dpad, trackpad
+
+    struct Pair: Equatable, Sendable { let main: MainSurface, other: MainSurface }
+
+    var title: String {
+        switch self {
+        case .player: "Player"
+        case .dpad: "D-pad"
+        case .trackpad: "Trackpad"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .player: "play.rectangle"
+        case .dpad: "dpad"
+        case .trackpad: "rectangle.and.hand.point.up.left"
+        }
+    }
+
+    static func pair(for context: TVContext, hasMedia: Bool) -> Pair {
+        switch context {
+        case .player where hasMedia: Pair(main: .player, other: .dpad)
+        case .browse: Pair(main: .trackpad, other: .dpad)
+        case .player, .launcher, .app: Pair(main: .dpad, other: .trackpad)
+        }
+    }
+}
+
+/// Which quick actions are shown where.
+enum QuickActionList {
+    /// Actions the hub ships that the TV tiles and the power section already cover.
+    private static let hiddenIDs: Set<String> = ["sys.restart-hub", "sys.reboot", "sys.shutdown", "sys.airplay-toggle"]
+
+    static func visible(_ actions: [QuickAction]) -> [QuickAction] { actions.filter { !hiddenIDs.contains($0.id) } }
+
+    /// The ones safe to start with a single tap in passing: those that ask first are left out.
+    static func shortcuts(_ actions: [QuickAction]) -> [QuickAction] { visible(actions).filter { !$0.confirm } }
+}
+
 /// Live typing: turns a change in a text field into what has to happen on the TV (Backspaces, then new text).
 enum LiveTyping {
     struct Edit: Equatable {

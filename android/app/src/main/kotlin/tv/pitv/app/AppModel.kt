@@ -332,6 +332,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun setVolume(level: Int) = volume("set", level.coerceIn(0, 100))
 
+    /** The TV's power button: HDMI-CEC knows whether it is on, infrared only toggles. */
+    fun toggleTv() {
+        val state = hubState.value?.tv
+        if (tvMethod(state) == TvControl.Method.INFRARED) {
+            notice.value = sendIr("power")
+        } else {
+            tv(if (state?.power == "on") "standby" else "wake")
+        }
+    }
+
     fun tv(op: String) {
         cmd("tv", buildJsonObject { put("op", op) })
     }

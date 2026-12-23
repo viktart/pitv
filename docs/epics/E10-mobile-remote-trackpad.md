@@ -385,6 +385,23 @@ Out of scope:
 - Local Push Connectivity (ADR-017).
 - A relay server.
 
+### E10-S15 — Adaptive center layout
+
+Platform status: iOS ☑ · Android ☑ _(both built and tested against the fake hub; `[phone]` check open)_
+
+Requirements: FR-APP-05, NFR-UX-01. Decision: ADR-013 (addition of 2026-12-23).
+
+**Story.** As the owner, I like that the Adaptive layout follows the TV, but the important features are too far away in it. I want a layout that mixes it with Control center, so that the main area still follows the TV and everything important stays one tap away.
+
+Acceptance criteria:
+
+- [x] A fourth layout, *Adaptive center* (`d`), can be chosen in Settings → Layout, from the app icon's menu, with the *Set Pi TV layout* intent (iOS) and with `SET_LAYOUT` (Android). The other layouts work as before. `[fake]`
+- [x] The main area shows the D-pad, the player or the trackpad by what is on the TV, and can be switched by hand. `[fake]`
+- [x] App and action shortcuts, TV power, Keyboard, D-pad/Trackpad, Controls, Back, Home, play/pause and volume are visible in every context and do not move between them. `[fake]`
+- [x] The D-pad does not move when a video starts. `[fake]`
+- [x] *Controls* opens the full control center: TV, input, output, AirPlay, volume slider, apps, all actions, system. `[fake]`
+- [ ] It follows the real TV (launcher, video, browser, app), and feels right in one hand. `[phone]`
+
 ## Android: open items and owner steps
 
 Android is built for every story here; what is left needs the owner's phone or is a gap shared with iOS.
@@ -494,3 +511,12 @@ _(append here)_
   - The player sheet has the volume bar pinned at the bottom (both apps), and the web player has the volume row.
   - A close button in every layout's header closes what is in front (`close_app` with no app).
   - E10-S10/S13: the Android notification had volume only as media-session custom actions, which Android 12 and older do not show; the owner's phone runs Android 12. It now has five notification actions, and the session's custom actions are volume −, volume +, back, forward, with no "next" so that they fit on 13+. Tests pass on the owner's phone; what the shade looks like there, and on an Android 13+ device, is not checked by eye.
+
+- **2026-12-23 · E10-S15 Adaptive center layout (iOS, Android).** Owner request: Adaptive mixed with Control center, because Adaptive lacks quick access to important features. See the addition to ADR-013.
+  - **New:** `AdaptiveCenterShell` in both apps; `MainSurface` and `QuickActionList` in both `LayoutLogic` files. No protocol change.
+  - **Shared instead of copied:** the header and paste row left Adaptive (`Components/Context.swift`, `Context.kt`), and Control center's Home became `ControlCenterSections`, used by layout C's tab and D's sheet.
+  - **Tests:** unit tests for the surface choice and the shortcut filter on both platforms; UI tests check that the controls stay at the same position in the launcher and browser contexts, that the D-pad stays put when a video starts, and that the control center and System open.
+  - **Bug found and fixed (iOS, all layouts):** *Stop playback* in the player sheet often did nothing while a video played: each position update (one a second) redrew the sheet, rebuilt the open menu and lost the tap, as with the track menus in E13-S11. That menu, the header's context menu and the audio output menu are now redrawn only when their entries change. `testAdaptiveCenterShowsWhatIsPlaying` lost the tap in 4 of 8 runs before the fix and in none of 4 after it. The other two menus have no such test of their own.
+  - **Not verified:** the layout with the real hub's `foreground` events (the fake hub always reports the launcher; the tests use the header menu), haptics and one-handed reach.
+  - **Screenshots:** every state was looked at on both platforms except the Android control center sheet, which the emulator capture did not show; its test opens it and scrolls to System.
+  - **Follow-up:** the web client has no layouts, so it is not affected.

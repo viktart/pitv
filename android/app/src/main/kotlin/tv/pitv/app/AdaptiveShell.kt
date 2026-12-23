@@ -18,17 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,13 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import tv.pitv.app.layout.DPadCaptions
@@ -73,13 +64,13 @@ fun AdaptiveShell(vm: AppModel) {
     val context = override ?: TvContext.resolve(state?.foreground, apps)
     LaunchedEffect(context) { alternate = false }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AdaptiveHeader(vm, context, override) { override = it }
+        ContextHeader(vm, context, override, showsClose = context != TvContext.App) { override = it } // the app layout has a full-width one
         ConnectionBanner(vm)
         ConnectionGate(vm, Modifier.weight(1f)) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (context) {
                     TvContext.Launcher -> {
-                        PasteRow(vm)
+                        PasteLinkRow(vm)
                         DpadArea(vm, Modifier.weight(1f), swipeCapable = true)
                         JumpTo(vm) { allApps = true }
                     }
@@ -132,89 +123,6 @@ fun AdaptiveShell(vm: AppModel) {
 }
 
 @Composable
-private fun AdaptiveHeader(
-    vm: AppModel,
-    context: TvContext,
-    override: TvContext?,
-    setOverride: (TvContext?) -> Unit,
-) {
-    val state by vm.hubState.collectAsState()
-    val apps by vm.apps.collectAsState()
-    val hub by vm.hub.collectAsState()
-    val hubs by vm.hubs.collectAsState()
-    val link by vm.link.collectAsState()
-    var open by remember { mutableStateOf(false) }
-    val title = if (override == null) TvContext.title(state?.foreground, apps) else context.title
-    val hubName = hub?.name ?: "Pi TV"
-    val caption = if (link != Link.Connected) link.pillText else if (override == null) "On $hubName" else "Manual · $hubName"
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.weight(1f)) {
-            Surface(
-                onClick = { open = true },
-                color = Color.Transparent,
-                modifier = Modifier.testTag("context-menu").semantics {
-                    contentDescription = "Connection: ${link.pillText}"
-                    stateDescription = "On the TV: ${TvContext.title(state?.foreground, apps)}"
-                },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pt.accentFill), contentAlignment = Alignment.Center) {
-                        Icon(context.icon(), null, tint = Pt.accentText)
-                    }
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.size(7.dp).background(link.color, CircleShape))
-                            Text(caption, style = MaterialTheme.typography.labelMedium, color = Pt.textTertiary)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Pt.textTertiary)
-                        }
-                    }
-                }
-            }
-            DropdownMenu(open, { open = false }) {
-                DropdownMenuItem(
-                    text = { Text("Follow the TV") },
-                    leadingIcon = { if (override == null) Icon(Icons.Filled.Check, null) },
-                    onClick = { open = false; setOverride(null) },
-                )
-                TvContext.entries.forEach { c ->
-                    DropdownMenuItem(
-                        text = { Text(c.title) },
-                        leadingIcon = { if (override == c) Icon(Icons.Filled.Check, null) else Icon(c.icon(), null) },
-                        onClick = { open = false; setOverride(c) },
-                    )
-                }
-                if (hubs.size > 1) {
-                    hubs.forEach { h ->
-                        DropdownMenuItem(
-                            text = { Text(h.name) },
-                            leadingIcon = { if (h.id == hub?.id) Icon(Icons.Filled.Check, null) },
-                            onClick = { open = false; vm.select(h) },
-                        )
-                    }
-                }
-            }
-        }
-        if (context != TvContext.App) CloseAppButton(vm) // the app layout has a full-width one
-        SettingsButton()
-    }
-}
-
-@Composable
-private fun PasteRow(vm: AppModel) {
-    val context = LocalContext.current
-    Surface(shape = RoundedCornerShape(16.dp), color = Pt.surface.copy(alpha = 0.6f), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Filled.Link, null, tint = Pt.accentText)
-            Text("Play a link from the clipboard", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Pt.textSecondary, maxLines = 1)
-            TextButton({ pasteLink(context, vm) }, Modifier.testTag("paste-link")) { Text("Paste", color = Pt.accentText) }
-        }
-    }
-}
-
-@Composable
 private fun JumpTo(
     vm: AppModel,
     onAll: () -> Unit,
@@ -260,38 +168,19 @@ private fun BottomBar(
     toggle: () -> Unit,
     openKeyboard: () -> Unit,
 ) {
-    val enabled = LocalControlsEnabled.current
-    val haptics = LocalHaptics.current
-
-    @Composable
-    fun Bar(
-        icon: ImageVector,
-        label: String,
-        tag: String,
-        action: () -> Unit,
-    ) = Surface(
-        onClick = {
-            haptics.tap()
-            action()
-        },
-        enabled = enabled,
-        shape = CircleShape,
-        color = Color.Transparent,
-        modifier = Modifier.size(52.dp).testTag(tag).semantics { contentDescription = label },
-    ) { Box(contentAlignment = Alignment.Center) { Icon(icon, null) } }
     Row(
         Modifier.fillMaxWidth().height(64.dp).clip(CircleShape).background(Pt.surface).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Bar(Icons.AutoMirrored.Filled.Undo, "Back", "bar-back") { vm.key("back", haptic = false) }
-        Bar(Icons.Filled.Home, "Home", "bar-home") { vm.nav("home") }
+        BarButton(Icons.AutoMirrored.Filled.Undo, "Back", "bar-back") { vm.key("back", haptic = false) }
+        BarButton(Icons.Filled.Home, "Home", "bar-home") { vm.nav("home") }
         when (context) {
             TvContext.Player ->
-                Bar(if (alternate) Icons.Filled.PlayCircle else Icons.Filled.Gamepad, if (alternate) "Show player" else "Show D-pad", "bar-toggle", toggle)
+                BarButton(if (alternate) Icons.Filled.PlayCircle else Icons.Filled.Gamepad, if (alternate) "Show player" else "Show D-pad", "bar-toggle", toggle)
             TvContext.Browse ->
-                Bar(if (alternate) Icons.Filled.Mouse else Icons.Filled.Gamepad, if (alternate) "Show trackpad" else "Show D-pad", "bar-toggle", toggle)
-            TvContext.Launcher, TvContext.App -> Bar(Icons.Filled.Keyboard, "Keyboard", "bar-keyboard", openKeyboard)
+                BarButton(if (alternate) Icons.Filled.Mouse else Icons.Filled.Gamepad, if (alternate) "Show trackpad" else "Show D-pad", "bar-toggle", toggle)
+            TvContext.Launcher, TvContext.App -> BarButton(Icons.Filled.Keyboard, "Keyboard", "bar-keyboard", openKeyboard)
         }
         Spacer(Modifier.weight(1f))
         VolumePill(vm)

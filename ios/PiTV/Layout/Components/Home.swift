@@ -71,12 +71,11 @@ struct TVTilesView: View {
 
     private var tv: TvState? { model.hubState?.tv }
     private var airplay: MirroringState.Airplay? { model.hubState?.mirroring.airplay }
-    private var tvOn: Bool { tv?.power == "on" }
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
             if model.tvControl == .cec {
-                tile(TileSpec(icon: "power", title: "TV", detail: tvDetail, active: tvOn, id: "tile-tv")) { model.tv(tvOn ? "standby" : "wake") }
+                tile(TileSpec(icon: "power", title: "TV", detail: tvDetail, active: model.tvIsOn, id: "tile-tv")) { model.toggleTV() }
                 tile(TileSpec(icon: "rectangle.on.rectangle", title: "Input", detail: inputDetail, active: false, id: "tile-input")) {
                     model.tv("activate_input")
                 }
@@ -95,7 +94,7 @@ struct TVTilesView: View {
     private var tvDetail: String {
         guard let tv else { return "Unknown" }
         if !tv.cecAvailable { return "No HDMI-CEC" }
-        return tvOn ? "On" : "Standby"
+        return model.tvIsOn ? "On" : "Standby"
     }
 
     private var airplayDetail: String {
@@ -107,13 +106,10 @@ struct TVTilesView: View {
     private var outputName: String { sinks.first(where: \.isDefault)?.name ?? model.hubState?.volume.sink?.name ?? "HDMI" }
 
     private var outputTile: some View {
-        Menu {
-            ForEach(sinks) { s in
-                Button { Task { await model.setSink(s.id); sinks = await model.loadSinks() } } label: {
-                    if s.isDefault { Label(s.name, systemImage: "checkmark") } else { Text(s.name) }
-                }
-            }
-        } label: { tileLabel(icon: "speaker.wave.2", title: "Output", detail: outputName, active: false, chevron: true) }
+        OutputMenu(sinks: sinks, name: outputName) { s in
+            Task { await model.setSink(s.id); sinks = await model.loadSinks() }
+        } face: { tileLabel(icon: "speaker.wave.2", title: "Output", detail: outputName, active: false, chevron: true) }
+        .equatable()
         .disabled(sinks.isEmpty)
         .accessibilityLabel("Audio output").accessibilityValue(outputName).accessibilityIdentifier("tile-output")
     }
@@ -150,17 +146,34 @@ struct TVTilesView: View {
     }
 }
 
+/// Equal while its entries are, so the position updates of a playing video do not rebuild the menu while it is open.
+private struct OutputMenu<Face: View>: View, Equatable {
+    let sinks: [AudioSink]
+    let name: String
+    let choose: (AudioSink) -> Void
+    @ViewBuilder let face: () -> Face
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.sinks == b.sinks && a.name == b.name }
+
+    var body: some View {
+        Menu {
+            ForEach(sinks) { s in
+                Button { choose(s) } label: {
+                    if s.isDefault { Label(s.name, systemImage: "checkmark") } else { Text(s.name) }
+                }
+            }
+        } label: { face() }
+    }
+}
+
 /// Quick actions from `actions.yaml`. Risky ones say so and ask before running.
 struct ActionTilesView: View {
     @Environment(AppModel.self) private var model
     @State private var confirming: QuickAction?
 
-    /// Actions the hub ships that the TV tiles and the power section already cover.
-    static let hiddenIDs: Set<String> = ["sys.restart-hub", "sys.reboot", "sys.shutdown", "sys.airplay-toggle"]
-
     private var confirmingBinding: Binding<Bool> { Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }) }
 
-    private var visible: [QuickAction] { model.actions.filter { !Self.hiddenIDs.contains($0.id) } }
+    private var visible: [QuickAction] { QuickActionList.visible(model.actions) }
 
     var body: some View {
         Group {
@@ -198,7 +211,21 @@ struct ActionTilesView: View {
         .confirmationDialog("Run this action?", isPresented: confirmingBinding, presenting: confirming) { a in
             Button(a.title, role: .destructive) { model.run(a, confirmed: true) }
         }
-        .sheet(item: Binding(get: { model.actionOutput }, set: { if $0 == nil { model.clearActionOutput() } })) { f in
+        .actionOutputSheet()
+    }
+}
+
+extension View {
+    /// Shows what an action with `output: sheet` printed. `enabled` is for a view that can sit behind another sheet.
+    func actionOutputSheet(enabled: Bool = true) -> some View { modifier(ActionOutputSheet(enabled: enabled)) }
+}
+
+private struct ActionOutputSheet: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding(get: { enabled ? model.actionOutput : nil }, set: { if $0 == nil { model.clearActionOutput() } })) { f in
             VStack(alignment: .leading, spacing: Theme.Space.m) {
                 Text("Exit code \(f.exitCode)").font(Theme.title)
                 ScrollView { Text(f.outputTail ?? "").font(.system(.footnote, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading) }
@@ -278,5 +305,63 @@ struct ControlSheet: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.large])
+    }
+}
+
+/// Control center's Home: TV, volume, apps, actions, system. A tab in Concept C, a sheet in Concept D.
+struct ControlCenterSections: View {
+    @Environment(AppModel.self) private var model
+    var onLaunch: (() -> Void)?
+    @State private var showSystem = false
+    @State private var systemSummary = SystemStatusRows.summary(nil)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            TVTilesView()
+            VolumeBar()
+            VStack(alignment: .leading, spacing: 10) { SectionLabel("Apps"); AppTilesView(onLaunch: onLaunch) }
+            VStack(alignment: .leading, spacing: 10) { SectionLabel("Quick actions"); ActionTilesView() }
+            systemRow
+        }
+        .gatedByConnection()
+        .task { systemSummary = SystemStatusRows.summary(try? await model.http?.systemStatus()) }
+        .sheet(isPresented: $showSystem) { SystemSheet() }
+    }
+
+    private var systemRow: some View {
+        Button { showSystem = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "thermometer.medium").foregroundStyle(Theme.textSecondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("System").font(.subheadline.weight(.semibold))
+                    Text(systemSummary).font(.caption).foregroundStyle(Theme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 56).background(Theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border, lineWidth: 1)).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).accessibilityIdentifier("system-row")
+    }
+}
+
+/// Concept D's control center: opens half way, pull up for the rest.
+struct ControlCenterSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                ControlCenterSections(onLaunch: { dismiss() }).padding(.horizontal, 20).padding(.vertical, 8)
+            }
+            .scrollIndicators(.hidden)
+            .refreshable { await model.refreshLists() }
+            .background(Theme.background)
+            .navigationTitle(model.current?.name ?? "Pi TV").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

@@ -355,7 +355,7 @@ private fun shareLabel(mode: String?) =
         else -> "Ask every time"
     }
 
-/** The four layouts as radio cards, each with the same little icon its launcher shortcut uses. */
+/** The layouts as radio cards, each with the same little icon its launcher shortcut uses. */
 @Composable
 fun LayoutPicker(vm: AppModel) {
     val current by vm.layouts.layout.collectAsState()

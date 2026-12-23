@@ -8,6 +8,7 @@ import org.junit.Test
 import tv.pitv.app.KeyValue
 import tv.pitv.core.AppTile
 import tv.pitv.core.Foreground
+import tv.pitv.core.QuickAction
 
 class MemoryKv : KeyValue {
     private val map = mutableMapOf<String, Any?>()
@@ -52,6 +53,8 @@ class RemoteLayoutTest {
         assertEquals(RemoteLayout.OneRemote, RemoteLayout.parse("One-Remote"))
         assertEquals(RemoteLayout.Adaptive, RemoteLayout.parse("b"))
         assertEquals(RemoteLayout.ControlCenter, RemoteLayout.parse("Control Center"))
+        assertEquals(RemoteLayout.AdaptiveCenter, RemoteLayout.parse("d"))
+        assertEquals(RemoteLayout.AdaptiveCenter, RemoteLayout.parse("Adaptive Center"))
         assertEquals(RemoteLayout.Classic, RemoteLayout.parse("classic"))
         assertNull(RemoteLayout.parse("zzz"))
     }
@@ -121,6 +124,35 @@ class TvContextTest {
         assertNull(TvContext.closableTitle(fg("launcher"), apps))
         assertNull(TvContext.closableTitle(Foreground("desktop", ""), apps))
         assertNull(TvContext.closableTitle(null, apps))
+    }
+}
+
+/** Adaptive center: what fills the middle, and which actions get a one-tap chip. */
+class AdaptiveCenterTest {
+    @Test fun theMiddleFollowsTheTv() {
+        assertEquals(MainSurface.Pair(MainSurface.Dpad, MainSurface.Trackpad), MainSurface.pair(TvContext.Launcher, hasMedia = false))
+        assertEquals(MainSurface.Pair(MainSurface.Dpad, MainSurface.Trackpad), MainSurface.pair(TvContext.App, hasMedia = false))
+        assertEquals(MainSurface.Pair(MainSurface.Trackpad, MainSurface.Dpad), MainSurface.pair(TvContext.Browse, hasMedia = false))
+        assertEquals(MainSurface.Pair(MainSurface.Player, MainSurface.Dpad), MainSurface.pair(TvContext.Player, hasMedia = true))
+    }
+
+    @Test fun thePlayerOnlyShowsWhenThereIsSomethingInIt() {
+        assertEquals(MainSurface.Pair(MainSurface.Dpad, MainSurface.Trackpad), MainSurface.pair(TvContext.Player, hasMedia = false))
+        // Playing behind the launcher or in a web page: the mini player shows it, the controls stay.
+        assertEquals(MainSurface.Dpad, MainSurface.pair(TvContext.Launcher, hasMedia = true).main)
+        assertEquals(MainSurface.Trackpad, MainSurface.pair(TvContext.Browse, hasMedia = true).main)
+    }
+
+    @Test fun actionsThatAskFirstGetNoChip() {
+        val actions =
+            listOf(
+                QuickAction(id = "update", title = "Update", icon = "bolt", confirm = false, output = "none"),
+                QuickAction(id = "wipe", title = "Wipe", icon = "bolt", confirm = true, output = "none"),
+                QuickAction(id = "sys.reboot", title = "Reboot", icon = "bolt", confirm = true, output = "none"),
+                QuickAction(id = "sys.airplay-toggle", title = "AirPlay", icon = "bolt", confirm = false, output = "none"),
+            )
+        assertEquals(listOf("update"), QuickActionList.shortcuts(actions).map { it.id })
+        assertEquals(listOf("update", "wipe"), QuickActionList.visible(actions).map { it.id })
     }
 }
 

@@ -251,6 +251,19 @@ struct PlayerPanel: View {
     }
 }
 
+/// Never redrawn: the position updates (one a second while playing) would rebuild the open menu, and a tap on it was lost.
+private struct PlayerMoreMenu: View, Equatable {
+    let stop: () -> Void
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+
+    var body: some View {
+        Menu {
+            Button("Stop playback", systemImage: "stop.fill", role: .destructive, action: stop)
+        } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("More")
+    }
+}
+
 /// The player in a sheet, for layouts where the mini player is the entry point.
 struct PlayerSheet: View {
     @Environment(AppModel.self) private var model
@@ -276,9 +289,7 @@ struct PlayerSheet: View {
             .navigationTitle("Now playing").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button("Stop playback", systemImage: "stop.fill", role: .destructive) { model.playback("stop"); dismiss() }
-                    } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("More")
+                    PlayerMoreMenu { model.playback("stop"); dismiss() }.equatable()
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
             }

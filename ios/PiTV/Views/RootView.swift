@@ -36,6 +36,7 @@ struct RootView: View {
         case .oneRemote: OneRemoteShell()
         case .adaptive: AdaptiveShell()
         case .controlCenter: ControlCenterShell()
+        case .adaptiveCenter: AdaptiveCenterShell()
         }
     }
 }

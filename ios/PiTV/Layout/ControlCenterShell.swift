@@ -20,8 +20,6 @@ struct ControlCenterShell: View {
     @State private var tab: Tab = .remote
     @State private var showKeyboard = false
     @State private var showPlayer = false
-    @State private var showSystem = false
-    @State private var systemSummary = SystemStatusRows.summary(nil)
 
     var body: some View {
         Group {
@@ -41,7 +39,6 @@ struct ControlCenterShell: View {
         }
         .sheet(isPresented: $showKeyboard) { KeyboardSheet() }
         .sheet(isPresented: $showPlayer) { PlayerSheet() }
-        .sheet(isPresented: $showSystem) { SystemSheet() }
     }
 
     // MARK: tabs
@@ -136,37 +133,12 @@ struct ControlCenterShell: View {
                     SettingsButton()
                 }
                 ConnectionBanner()
-                Group {
-                    TVTilesView()
-                    VolumeBar()
-                    VStack(alignment: .leading, spacing: 10) { SectionLabel("Apps"); AppTilesView() }
-                    VStack(alignment: .leading, spacing: 10) { SectionLabel("Quick actions"); ActionTilesView() }
-                    systemRow
-                }
-                .gatedByConnection()
+                ControlCenterSections()
             }
             .padding(.horizontal, 20).padding(.top, 8)
         }
         .scrollIndicators(.hidden)
         .refreshable { await model.refreshLists() }
-        .task { systemSummary = SystemStatusRows.summary(try? await model.http?.systemStatus()) }
-    }
-
-    private var systemRow: some View {
-        Button { showSystem = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "thermometer.medium").foregroundStyle(Theme.textSecondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("System").font(.subheadline.weight(.semibold))
-                    Text(systemSummary).font(.caption).foregroundStyle(Theme.textSecondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
-            }
-            .padding(.horizontal, 14).frame(minHeight: 56).background(Theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border, lineWidth: 1)).contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle()).accessibilityIdentifier("system-row")
     }
 
     // MARK: floating tab bar

@@ -2,6 +2,7 @@ package tv.pitv.app.layout
 
 import tv.pitv.core.AppTile
 import tv.pitv.core.Foreground
+import tv.pitv.core.QuickAction
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -60,6 +61,39 @@ enum class TvContext(val title: String) {
         ): String? =
             foreground?.takeIf { it.appId.isNotEmpty() && it.app != "launcher" }?.let { title(it, apps) }
     }
+}
+
+/** What fills the middle of the Adaptive center layout, and what its switch button offers instead. */
+enum class MainSurface(val title: String) {
+    Player("Player"),
+    Dpad("D-pad"),
+    Trackpad("Trackpad"),
+    ;
+
+    data class Pair(val main: MainSurface, val other: MainSurface)
+
+    companion object {
+        fun pair(
+            context: TvContext,
+            hasMedia: Boolean,
+        ): Pair =
+            when {
+                context == TvContext.Player && hasMedia -> Pair(Player, Dpad)
+                context == TvContext.Browse -> Pair(Trackpad, Dpad)
+                else -> Pair(Dpad, Trackpad)
+            }
+    }
+}
+
+/** Which quick actions are shown where. */
+object QuickActionList {
+    /** Actions the hub ships that the TV tiles and the power section already cover. */
+    private val hiddenIds = setOf("sys.restart-hub", "sys.reboot", "sys.shutdown", "sys.airplay-toggle")
+
+    fun visible(actions: List<QuickAction>): List<QuickAction> = actions.filter { it.id !in hiddenIds }
+
+    /** The ones safe to start with a single tap in passing: those that ask first are left out. */
+    fun shortcuts(actions: List<QuickAction>): List<QuickAction> = visible(actions).filter { !it.confirm }
 }
 
 /** How a held scroll button keeps scrolling: one full step on the press, then small ones often enough to look smooth. */

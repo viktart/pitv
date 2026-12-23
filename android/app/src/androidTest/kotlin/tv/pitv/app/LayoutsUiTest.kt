@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.content.Intent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
@@ -13,9 +14,11 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -163,6 +166,76 @@ class LayoutsUiTest {
         waitFor("app-youtube")
         rule.onNodeWithTag("system-row").assertExists()
         shot("c2-home")
+    }
+
+    // ---- D: Adaptive center
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    @Test fun adaptiveCenterKeepsTheImportantControlsInEveryContext() {
+        launch("d")
+        waitConnected()
+        waitFor("dpad-ok")
+        waitFor("chip-youtube")
+        waitFor("quick-tv")
+        val always = listOf("quick-tv", "quick-keyboard", "quick-surface", "quick-controls", "bar-back", "bar-home", "play-pause", "volume-up")
+        always.forEach { rule.onNodeWithTag(it).assertIsDisplayed() }
+        val before = always.map(::bounds)
+        shot("d1-launcher")
+        rule.onNodeWithTag("quick-surface").performClick()
+        waitFor("trackpad")
+        rule.onNodeWithTag("context-menu").performClick()
+        rule.onNodeWithText("Browser & desktop").performClick()
+        waitFor("trackpad")
+        rule.waitForIdle()
+        always.forEach { rule.onNodeWithTag(it).assertIsDisplayed() }
+        assertEquals("the controls must not move", before, always.map(::bounds))
+        shot("d2-browse")
+        rule.onNodeWithTag("quick-surface").performClick()
+        waitFor("dpad-ok")
+    }
+
+    @Test fun adaptiveCenterShowsWhatIsPlaying() {
+        val hub = HubFixture()
+        assumeTrue("needs pitvHost / pitvToken", hub.available)
+        hub.reset()
+        try {
+            launch("d")
+            waitConnected()
+            waitFor("paste-link")
+            val dpad = bounds("dpad-ok")
+            hub.play("https://example.com/adaptive-center.mp4")
+            waitFor("mini-player")
+            assertEquals("the D-pad must not move when a video starts", dpad, bounds("dpad-ok"))
+            rule.onNodeWithTag("context-menu").performClick()
+            rule.onNodeWithText("Player").performClick()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isEmpty() }
+            shot("d3-player")
+            rule.onNodeWithTag("quick-surface").performClick()
+            waitFor("dpad-ok")
+            rule.onNodeWithTag("mini-player").assertExists()
+        } finally {
+            hub.reset()
+        }
+    }
+
+    @Test fun adaptiveCenterOpensTheControlCenter() {
+        launch("d")
+        waitConnected()
+        waitFor("quick-controls")
+        rule.onNodeWithTag("quick-controls").performClick()
+        waitFor("tile-airplay")
+        shot("d4-controls")
+        rule.onNodeWithTag("system-row").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Press and hold to confirm.").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun adaptiveCenterKeyboardTile() {
+        launch("d")
+        waitConnected()
+        waitFor("quick-keyboard")
+        rule.onNodeWithTag("quick-keyboard").performClick()
+        waitFor("live-typing-field")
     }
 
     // ---- switching and connection loss

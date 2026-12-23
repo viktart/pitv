@@ -147,12 +147,7 @@ private fun ColumnScope.TrackpadTab(
     vm: AppModel,
     openKeyboard: () -> Unit,
 ) {
-    // The screen stays awake while you use the trackpad (FR-APP-08).
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn()
     ShellHeader(vm)
     ConnectionBanner(vm)
     ConnectionGate(vm, Modifier.weight(1f).padding(bottom = 8.dp)) {
@@ -172,9 +167,7 @@ private fun HomeTab(
 ) {
     val hub by vm.hub.collectAsState()
     val link by vm.link.collectAsState()
-    val st by vm.status2.collectAsState()
     val status = StatusLine(vm)
-    LaunchedEffect(link) { if (link == Link.Connected) vm.loadSettings() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -189,32 +182,55 @@ private fun HomeTab(
             SettingsButton()
         }
         ConnectionBanner(vm)
-        ConnectionGate(vm) {
-            TvTiles(vm)
-            VolumeBar(vm)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("Apps")
-                AppTiles(vm)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("Quick actions")
-                ActionTiles(vm)
-            }
-            val shape = RoundedCornerShape(16.dp)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).border(1.dp, Pt.border, shape).clickable(enabled = LocalControlsEnabled.current, onClick = openSystem)
-                    .padding(horizontal = 14.dp).testTag("system-row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(Icons.Filled.Thermostat, null, tint = Pt.textSecondary)
-                Column(Modifier.weight(1f)) {
-                    Text("System", style = MaterialTheme.typography.titleSmall)
-                    Text(systemSummary(st), style = MaterialTheme.typography.bodySmall, color = Pt.textSecondary)
-                }
-                Icon(Icons.Filled.ChevronRight, null, tint = Pt.textTertiary)
-            }
-            Spacer(Modifier.heightIn(min = 8.dp))
+        ControlCenterSections(vm, openSystem)
+    }
+}
+
+/** Control center's Home: TV, volume, apps, actions, system. A tab in Concept C, a sheet in Concept D. */
+@Composable
+fun ControlCenterSections(
+    vm: AppModel,
+    openSystem: () -> Unit,
+    onLaunch: () -> Unit = {},
+) {
+    val link by vm.link.collectAsState()
+    val st by vm.status2.collectAsState()
+    LaunchedEffect(link) { if (link == Link.Connected) vm.loadSettings() }
+    ConnectionGate(vm) {
+        TvTiles(vm)
+        VolumeBar(vm)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel("Apps")
+            AppTiles(vm, onLaunch = onLaunch)
         }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel("Quick actions")
+            ActionTiles(vm)
+        }
+        val shape = RoundedCornerShape(16.dp)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).border(1.dp, Pt.border, shape).clickable(enabled = LocalControlsEnabled.current, onClick = openSystem)
+                .padding(horizontal = 14.dp).testTag("system-row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Filled.Thermostat, null, tint = Pt.textSecondary)
+            Column(Modifier.weight(1f)) {
+                Text("System", style = MaterialTheme.typography.titleSmall)
+                Text(systemSummary(st), style = MaterialTheme.typography.bodySmall, color = Pt.textSecondary)
+            }
+            Icon(Icons.Filled.ChevronRight, null, tint = Pt.textTertiary)
+        }
+        Spacer(Modifier.heightIn(min = 8.dp))
+    }
+}
+
+/** The screen stays awake while you use the trackpad (FR-APP-08). */
+@Composable
+fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }

@@ -95,11 +95,12 @@ struct SendURLIntent: AppIntent {
 }
 
 enum LayoutOption: String, AppEnum {
-    case oneRemote, adaptive, controlCenter, classic
+    case oneRemote, adaptive, controlCenter, adaptiveCenter, classic
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Layout"
     static let caseDisplayRepresentations: [LayoutOption: DisplayRepresentation] = [
-        .oneRemote: "One remote", .adaptive: "Adaptive", .controlCenter: "Control center", .classic: "Classic",
+        .oneRemote: "One remote", .adaptive: "Adaptive", .controlCenter: "Control center",
+        .adaptiveCenter: "Adaptive center", .classic: "Classic",
     ]
 
     var remoteLayout: RemoteLayout {
@@ -107,6 +108,7 @@ enum LayoutOption: String, AppEnum {
         case .oneRemote: .oneRemote
         case .adaptive: .adaptive
         case .controlCenter: .controlCenter
+        case .adaptiveCenter: .adaptiveCenter
         case .classic: .classic
         }
     }

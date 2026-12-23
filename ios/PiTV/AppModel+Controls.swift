@@ -43,6 +43,8 @@ extension AppModel {
     func speed(_ value: Double) { playback("speed", value) }
 
     func tv(_ op: String) { Task { _ = await send("tv", .object(["op": .string(op)])) } }
+    var tvIsOn: Bool { hubState?.tv.power == "on" }
+    func toggleTV() { tv(tvIsOn ? "standby" : "wake") }
     func setAirPlay(_ on: Bool) { Task { _ = await send("mirror", .object(["op": .string(on ? "airplay_enable" : "airplay_disable")])) } }
     func system(_ op: String) { Task { _ = await send("system", .object(["op": .string(op), "confirm": true])) } }
 

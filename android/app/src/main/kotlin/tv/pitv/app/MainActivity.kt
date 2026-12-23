@@ -199,6 +199,7 @@ fun Root(vm: AppModel = viewModel()) {
                         RemoteLayout.OneRemote -> OneRemoteShell(vm)
                         RemoteLayout.Adaptive -> AdaptiveShell(vm)
                         RemoteLayout.ControlCenter -> ControlCenterShell(vm)
+                        RemoteLayout.AdaptiveCenter -> AdaptiveCenterShell(vm)
                     }
                     if (router.showSettings) SettingsScreen(vm) { router.showSettings = false }
                 }

@@ -1,17 +1,18 @@
 import Foundation
 import Observation
 
-/// The app's selectable layouts. `classic` is the original four-tab app, kept as a baseline while A, B and C are compared.
+/// The app's selectable layouts. `classic` is the original four-tab app, kept as a baseline while the others are compared.
 enum RemoteLayout: String, CaseIterable, Identifiable, Sendable {
     case classic
     case oneRemote = "a"
     case adaptive = "b"
     case controlCenter = "c"
+    case adaptiveCenter = "d"
 
     var id: String { rawValue }
 
-    /// The three redesign concepts, in the order the quick actions list them.
-    static let concepts: [RemoteLayout] = [.oneRemote, .adaptive, .controlCenter]
+    /// The redesign concepts, in the order the quick actions list them.
+    static let concepts: [RemoteLayout] = [.oneRemote, .adaptive, .controlCenter, .adaptiveCenter]
 
     var title: String {
         switch self {
@@ -19,6 +20,7 @@ enum RemoteLayout: String, CaseIterable, Identifiable, Sendable {
         case .oneRemote: "One remote"
         case .adaptive: "Adaptive"
         case .controlCenter: "Control center"
+        case .adaptiveCenter: "Adaptive center"
         }
     }
 
@@ -28,6 +30,7 @@ enum RemoteLayout: String, CaseIterable, Identifiable, Sendable {
         case .oneRemote: "Everything on one screen. D-pad, touch and trackpad share one surface."
         case .adaptive: "Follows the TV: launcher, player or browser each get their own controls."
         case .controlCenter: "Remote, Trackpad and Home tabs with a mini player and TV tiles."
+        case .adaptiveCenter: "Follows the TV like Adaptive. Apps, actions, TV power, keyboard and the control center stay one tap away."
         }
     }
 
@@ -38,6 +41,7 @@ enum RemoteLayout: String, CaseIterable, Identifiable, Sendable {
         case .oneRemote: "Everything on one screen"
         case .adaptive: "Follows what the TV shows"
         case .controlCenter: "Remote, Trackpad, Home"
+        case .adaptiveCenter: "Follows the TV, all controls near"
         }
     }
 
@@ -47,6 +51,7 @@ enum RemoteLayout: String, CaseIterable, Identifiable, Sendable {
         case .oneRemote: "dpad"
         case .adaptive: "rectangle.3.group"
         case .controlCenter: "square.grid.2x2"
+        case .adaptiveCenter: "switch.2"
         }
     }
 
@@ -58,6 +63,7 @@ enum RemoteLayout: String, CaseIterable, Identifiable, Sendable {
         case "a", "1", "oneremote", "one": self = .oneRemote
         case "b", "2", "adaptive": self = .adaptive
         case "c", "3", "controlcenter", "control": self = .controlCenter
+        case "d", "4", "adaptivecenter": self = .adaptiveCenter
         default: return nil
         }
     }

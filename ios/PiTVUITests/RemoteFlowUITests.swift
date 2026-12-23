@@ -21,6 +21,26 @@ final class RemoteFlowUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /// Kept in the result bundle, to look at after a run.
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    /// Starts a (fake) video on the hub, as the share sheet would.
+    private func play(_ url: String) async throws {
+        let env = ProcessInfo.processInfo.environment
+        var req = URLRequest(url: URL(string: "http://\(env["PITV_UI_HOST"] ?? "")/api/v1/play")!)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(env["PITV_UI_TOKEN"] ?? "")", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["url": url, "mode": "now"])
+        let (_, response) = try await URLSession.shared.data(for: req)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 202)
+    }
+
     // MARK: classic (the original screens)
 
     func testConnectsAndShowsTabs() throws {
@@ -120,6 +140,75 @@ final class RemoteFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "tile-airplay").waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "app-youtube").waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "system-row").exists)
+    }
+
+    // MARK: D: Adaptive center
+
+    func testAdaptiveCenterKeepsTheImportantControlsInEveryContext() throws {
+        let app = try launch(layout: "d")
+        XCTAssertTrue(connected(app))
+        XCTAssertTrue(element(app, "dpad-ok").waitForExistence(timeout: 5), "the fake hub reports the launcher")
+        XCTAssertTrue(element(app, "chip-youtube").waitForExistence(timeout: 10), "apps are one tap away")
+        let always = ["quick-tv", "quick-keyboard", "quick-surface", "quick-controls", "bar-back", "bar-home", "play-pause", "volume-up"]
+        let frames = always.map { element(app, $0).frame }
+        for id in always { XCTAssertTrue(element(app, id).isHittable, "\(id) in the launcher") }
+
+        element(app, "quick-surface").tap()
+        XCTAssertTrue(element(app, "trackpad").waitForExistence(timeout: 5), "the launcher can have a trackpad too")
+
+        element(app, "context-menu").tap()
+        app.buttons["Browser & desktop"].tap()
+        XCTAssertTrue(element(app, "trackpad").waitForExistence(timeout: 5))
+        for (id, frame) in zip(always, frames) {
+            XCTAssertTrue(element(app, id).isHittable, "\(id) in the browser")
+            XCTAssertEqual(element(app, id).frame, frame, "\(id) must not move")
+        }
+        shot(app, "d-browse")
+        element(app, "quick-surface").tap()
+        XCTAssertTrue(element(app, "dpad-ok").waitForExistence(timeout: 5))
+    }
+
+    func testAdaptiveCenterShowsWhatIsPlaying() async throws {
+        let app = try launch(layout: "d")
+        XCTAssertTrue(connected(app))
+        XCTAssertTrue(element(app, "paste-link").waitForExistence(timeout: 5))
+        let dpad = element(app, "dpad-ok").frame
+        try await play("https://example.com/adaptive-center.mp4")
+        XCTAssertTrue(element(app, "mini-player").waitForExistence(timeout: 10))
+        XCTAssertEqual(element(app, "dpad-ok").frame, dpad, "the D-pad must not move when a video starts")
+
+        element(app, "context-menu").tap()
+        app.buttons["Player"].tap()
+        XCTAssertTrue(app.sliders["Position"].waitForExistence(timeout: 5), "the full player")
+        XCTAssertFalse(element(app, "mini-player").exists, "not shown twice")
+        shot(app, "d-player")
+        element(app, "quick-surface").tap()
+        XCTAssertTrue(element(app, "dpad-ok").waitForExistence(timeout: 5))
+
+        // Stop it, so that the next test starts with nothing playing.
+        element(app, "mini-player").tap()
+        app.buttons["More"].tap()
+        try await Task.sleep(for: .seconds(2)) // regression: position updates redrew the open menu and the tap was lost
+        app.buttons["Stop playback"].tap()
+        XCTAssertTrue(element(app, "mini-player").waitForNonExistence(timeout: 10))
+    }
+
+    func testAdaptiveCenterOpensTheKeyboardAndTheControlCenter() throws {
+        let app = try launch(layout: "d")
+        XCTAssertTrue(connected(app))
+        element(app, "quick-keyboard").tap()
+        XCTAssertTrue(element(app, "live-typing-field").waitForExistence(timeout: 5))
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(element(app, "quick-controls").waitForExistence(timeout: 5))
+        element(app, "quick-controls").tap()
+        XCTAssertTrue(element(app, "tile-airplay").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "volume-slider").exists)
+        shot(app, "d-controls")
+        app.swipeUp()
+        app.swipeUp()
+        XCTAssertTrue(element(app, "system-row").waitForExistence(timeout: 5))
+        element(app, "system-row").tap()
+        XCTAssertTrue(app.navigationBars["System"].waitForExistence(timeout: 5), "a sheet on top of the sheet")
     }
 
     // MARK: switching

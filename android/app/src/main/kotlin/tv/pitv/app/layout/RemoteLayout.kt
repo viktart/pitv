@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import tv.pitv.app.KeyValue
 import tv.pitv.app.SharedPrefsKv
 
-/** The app's selectable layouts. [Classic] is the original tab bar, kept as a baseline while A, B and C are compared. */
+/** The app's selectable layouts. [Classic] is the original tab bar, kept as a baseline while the others are compared. */
 enum class RemoteLayout(val id: String, val title: String, val summary: String, val shortSummary: String) {
     Classic("classic", "Classic", "The original tabs: Remote, Trackpad, Apps, Actions, Settings.", "Remote, Trackpad, Apps, Actions"),
     OneRemote(
@@ -17,11 +17,17 @@ enum class RemoteLayout(val id: String, val title: String, val summary: String, 
     ),
     Adaptive("b", "Adaptive", "Follows the TV: launcher, player or browser each get their own controls.", "Follows what the TV shows"),
     ControlCenter("c", "Control center", "Remote, Trackpad and Home tabs with a mini player and TV tiles.", "Remote, Trackpad, Home"),
+    AdaptiveCenter(
+        "d",
+        "Adaptive center",
+        "Follows the TV like Adaptive. Apps, actions, TV power, keyboard and the control center stay one tap away.",
+        "Follows the TV, all controls near",
+    ),
     ;
 
     companion object {
-        /** The three redesign concepts, in the order the launcher shortcuts list them. */
-        val concepts = listOf(OneRemote, Adaptive, ControlCenter)
+        /** The redesign concepts, in the order the launcher shortcuts list them. */
+        val concepts = listOf(OneRemote, Adaptive, ControlCenter, AdaptiveCenter)
 
         fun fromId(id: String): RemoteLayout? = entries.firstOrNull { it.id == id }
 
@@ -32,6 +38,7 @@ enum class RemoteLayout(val id: String, val title: String, val summary: String, 
                 "a", "1", "oneremote", "one" -> OneRemote
                 "b", "2", "adaptive" -> Adaptive
                 "c", "3", "controlcenter", "control" -> ControlCenter
+                "d", "4", "adaptivecenter" -> AdaptiveCenter
                 else -> null
             }
     }

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tv.pitv.app.layout.QuickActionList
 import tv.pitv.core.TvControl
 import tv.pitv.core.QuickAction
 
@@ -163,7 +164,7 @@ fun TvTiles(vm: AppModel) {
             when (method) {
                 TvControl.Method.CEC ->
                     listOf(
-                        Tile("tile-tv", Icons.Filled.PowerSettingsNew, "TV", tvDetail, tvOn) { vm.tv(if (tvOn) "standby" else "wake") },
+                        Tile("tile-tv", Icons.Filled.PowerSettingsNew, "TV", tvDetail, tvOn) { vm.toggleTv() },
                         Tile("tile-input", Icons.Filled.SettingsInputHdmi, "Input", if (tv?.activeSource == true) "Pi TV is active" else "Switch TV to Pi", false) {
                             vm.tv("activate_input")
                         },
@@ -171,7 +172,7 @@ fun TvTiles(vm: AppModel) {
                 // Infrared is one-way: no on/off state, one Power tile, and Input only when the code set has a key for it.
                 TvControl.Method.INFRARED ->
                     listOfNotNull(
-                        Tile("tile-tv", Icons.Filled.PowerSettingsNew, "TV", tvDetail, false) { vm.notice.value = vm.sendIr("power") },
+                        Tile("tile-tv", Icons.Filled.PowerSettingsNew, "TV", tvDetail, false) { vm.toggleTv() },
                         if (vm.irHasInput(irSet)) {
                             Tile("tile-input", Icons.Filled.SettingsInputHdmi, "Input", "Infrared", false) { vm.notice.value = vm.sendIr("input") }
                         } else {
@@ -269,11 +270,10 @@ private fun TvTileSurface(
 fun ActionTiles(vm: AppModel) {
     val actions by vm.actions.collectAsState()
     val running by vm.runningActions.collectAsState()
-    val output by vm.actionOutput.collectAsState()
     val haptics = LocalHaptics.current
     val enabled = LocalControlsEnabled.current
     var confirming by remember { mutableStateOf<QuickAction?>(null) }
-    val visible = actions.filter { it.id !in hiddenActionIds }
+    val visible = QuickActionList.visible(actions)
     if (visible.isEmpty()) {
         Text("No actions yet", style = MaterialTheme.typography.bodyMedium, color = Pt.textSecondary, modifier = Modifier.padding(vertical = 16.dp))
     } else {
@@ -309,6 +309,13 @@ fun ActionTiles(vm: AppModel) {
             dismissButton = { TextButton({ confirming = null }) { Text("Cancel") } },
         )
     }
+    ActionOutputDialog(vm)
+}
+
+/** Shows what an action with `output: sheet` printed. */
+@Composable
+fun ActionOutputDialog(vm: AppModel) {
+    val output by vm.actionOutput.collectAsState()
     output?.let { f ->
         AlertDialog(
             onDismissRequest = { vm.actionOutput.value = null },
@@ -318,9 +325,6 @@ fun ActionTiles(vm: AppModel) {
         )
     }
 }
-
-/** Actions the hub ships that the TV tiles and the power section already cover. */
-val hiddenActionIds = setOf("sys.restart-hub", "sys.reboot", "sys.shutdown", "sys.airplay-toggle")
 
 /** Restart hub, reboot, shut down: hold to confirm. */
 @Composable

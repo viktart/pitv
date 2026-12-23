@@ -209,6 +209,17 @@ struct LayoutThumb: View {
                 RoundedRectangle(cornerRadius: 3).fill(Theme.accentFill).frame(height: 8)
                 Capsule().fill(Theme.surfaceHigh).frame(height: 9)
             }
+        case .adaptiveCenter:
+            VStack(spacing: 4) {
+                bar(5, 24).frame(maxWidth: .infinity, alignment: .leading)
+                disc.frame(width: 26, height: 26)
+                Spacer(minLength: 0)
+                HStack(spacing: 2) { ForEach(0..<3, id: \.self) { _ in Capsule().fill(Theme.accentFill).frame(height: 5) } }
+                HStack(spacing: 2) {
+                    ForEach(0..<4, id: \.self) { i in RoundedRectangle(cornerRadius: 2).fill(i == 0 ? Theme.accent : ink).frame(height: 8) }
+                }
+                Capsule().fill(Theme.surfaceHigh).frame(height: 8)
+            }
         }
     }
 }

@@ -16,15 +16,9 @@ struct AdaptiveShell: View {
     private var context: TVContext { override ?? auto }
     private var foregroundTitle: String { TVContext.title(for: model.hubState?.foreground, apps: model.apps) }
 
-    private var statusCaption: String {
-        guard model.connection == .connected else { return model.connection.pillText }
-        let hub = model.current?.name ?? "Pi TV"
-        return override == nil ? "On \(hub)" : "Manual · \(hub)"
-    }
-
     var body: some View {
         VStack(spacing: 14) {
-            header
+            ContextHeader(context: context, override: $override, showsClose: context != .app) // the app layout has a full-width one
             ConnectionBanner()
             Group {
                 switch context {
@@ -46,61 +40,11 @@ struct AdaptiveShell: View {
         .sheet(isPresented: $showPlayer) { PlayerSheet() }
     }
 
-    // MARK: header
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Menu {
-                Button { override = nil } label: {
-                    if override == nil { Label("Follow the TV", systemImage: "checkmark") } else { Text("Follow the TV") }
-                }
-                Divider()
-                ForEach(TVContext.allCases) { c in
-                    Button { override = c } label: {
-                        if override == c { Label(c.title, systemImage: "checkmark") } else { Label(c.title, systemImage: c.icon) }
-                    }
-                }
-                if model.hubs.count > 1 {
-                    Divider()
-                    ForEach(model.hubs) { hub in
-                        Button { model.select(hub: hub) } label: {
-                            if hub.id == model.current?.id { Label(hub.name, systemImage: "checkmark") } else { Text(hub.name) }
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: context.icon).foregroundStyle(Theme.accentText).frame(width: 40, height: 40)
-                        .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Circle().fill(model.connection.pillColor).frame(width: 7, height: 7)
-                            Text(statusCaption).font(.caption).foregroundStyle(Theme.textTertiary)
-                        }
-                        HStack(spacing: 4) {
-                            Text(override == nil ? foregroundTitle : context.title).font(.title3.weight(.bold)).lineLimit(1)
-                            Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.textTertiary)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(Color.primary).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Connection: \(model.connection.pillText)")
-            .accessibilityValue("On the TV: \(foregroundTitle)")
-            .accessibilityHint("Choose which controls to show")
-            .accessibilityIdentifier("context-menu")
-            if context != .app { CloseAppButton() } // the app layout has a full-width one
-            SettingsButton()
-        }
-        .frame(minHeight: 52)
-    }
-
     // MARK: contexts
 
     private var launcher: some View {
         VStack(spacing: 14) {
-            pasteRow
+            PasteLinkRow()
             dpad(captions: nil)
             jumpTo
         }
@@ -169,23 +113,6 @@ struct AdaptiveShell: View {
         }
     }
 
-    private var pasteRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "link").foregroundStyle(Theme.accentText)
-            Text("Play a link from the clipboard").font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(1)
-            Spacer(minLength: 0)
-            PasteButton(payloadType: String.self) { strings in
-                guard let url = strings.compactMap(ShareURL.extract(from:)).first else { model.showToast("No link on the clipboard"); return }
-                model.play(url: url)
-            }
-            .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Theme.accentFill).foregroundStyle(Theme.accentText)
-            .accessibilityIdentifier("paste-link")
-        }
-        .padding(.horizontal, 14).frame(minHeight: 52)
-        .background(Theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-    }
-
     private var jumpTo: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -218,33 +145,23 @@ struct AdaptiveShell: View {
 
     private var bottomBar: some View {
         HStack(spacing: 4) {
-            barButton("arrow.uturn.backward", "Back", id: "bar-back") { model.key("back") }
-            barButton("house", "Home", id: "bar-home") { model.nav("home") }
+            BarButton(icon: "arrow.uturn.backward", "Back", id: "bar-back") { model.key("back") }
+            BarButton(icon: "house", "Home", id: "bar-home") { model.nav("home") }
             switch context {
             case .player:
-                barButton(alternate ? "play.rectangle" : "dpad", alternate ? "Show player" : "Show D-pad", id: "bar-toggle") { alternate.toggle() }
+                BarButton(icon: alternate ? "play.rectangle" : "dpad", alternate ? "Show player" : "Show D-pad", id: "bar-toggle") { alternate.toggle() }
             case .browse:
-                barButton(alternate ? "rectangle.and.hand.point.up.left" : "dpad", alternate ? "Show trackpad" : "Show D-pad", id: "bar-toggle") {
+                BarButton(icon: alternate ? "rectangle.and.hand.point.up.left" : "dpad", alternate ? "Show trackpad" : "Show D-pad", id: "bar-toggle") {
                     alternate.toggle()
                 }
             case .launcher, .app:
-                barButton("keyboard", "Keyboard", id: "bar-keyboard") { showKeyboard = true }
+                BarButton(icon: "keyboard", "Keyboard", id: "bar-keyboard") { showKeyboard = true }
             }
             Spacer(minLength: 0)
             VolumePill()
         }
         .padding(.horizontal, 8).frame(height: 64)
         .background(Theme.surface, in: Capsule())
-    }
-
-    private func barButton(_ icon: String, _ label: String, id: String, _ action: @escaping () -> Void) -> some View {
-        Button {
-            Haptics.tap(.light)
-            action()
-        } label: {
-            Image(systemName: icon).font(.title3).frame(width: 52, height: 52).contentShape(Circle())
-        }
-        .buttonStyle(PressStyle()).accessibilityLabel(label).accessibilityIdentifier(id)
     }
 }
 

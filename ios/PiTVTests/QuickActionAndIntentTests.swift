@@ -11,8 +11,8 @@ final class QuickActionTests: XCTestCase {
 
     func testOneItemPerConceptAndTheCurrentOneIsMarked() {
         let items = QuickActions.items(current: .adaptive)
-        XCTAssertEqual(items.map(\.type), ["pitv.layout.a", "pitv.layout.b", "pitv.layout.c"])
-        XCTAssertEqual(items.map(\.localizedTitle), ["One remote", "Adaptive", "Control center"])
+        XCTAssertEqual(items.map(\.type), ["pitv.layout.a", "pitv.layout.b", "pitv.layout.c", "pitv.layout.d"])
+        XCTAssertEqual(items.map(\.localizedTitle), ["One remote", "Adaptive", "Control center", "Adaptive center"])
         XCTAssertEqual(items[1].localizedSubtitle, "Current layout")
         XCTAssertNotEqual(items[0].localizedSubtitle, "Current layout")
     }

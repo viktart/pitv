@@ -22,6 +22,7 @@ object LayoutShortcuts {
             RemoteLayout.OneRemote -> R.drawable.ic_layout_a
             RemoteLayout.Adaptive -> R.drawable.ic_layout_b
             RemoteLayout.ControlCenter, RemoteLayout.Classic -> R.drawable.ic_layout_c
+            RemoteLayout.AdaptiveCenter -> R.drawable.ic_layout_d
         }
 
     /** The label shown for a layout shortcut: marks the current one. */

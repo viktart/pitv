@@ -274,13 +274,24 @@ So Brave has no usable Widevine on this Pi (the Bitmovin DRM demo also reports "
 **Decision.**
 
 - All layouts are arrangements of the same shared components (`ios/PiTV/Layout/Components/`: D-pad, trackpad, keyboard, mini player, player panel, volume, TV tiles, apps, actions, power). A layout is a shell that arranges them: `OneRemoteShell`, `AdaptiveShell`, `ControlCenterShell`. `classic` keeps the original tabs as a baseline.
-- The choice (`RemoteLayout`, stored in `UserDefaults` key `remoteLayout`, default One remote) switches live: Settings → Layout, home-screen quick actions (dynamic items, a checkmark on the current one), the `Set Pi TV layout` App Intent, and `-uitest-layout a|b|c|classic` for tests (applies to that launch only, not saved).
+- The choice (`RemoteLayout`, stored in `UserDefaults` key `remoteLayout`, default One remote) switches live: Settings → Layout, home-screen quick actions (dynamic items, a checkmark on the current one), the `Set Pi TV layout` App Intent, and `-uitest-layout a|b|c|d|classic` for tests (applies to that launch only, not saved).
 - Adaptive follows `state.foreground` from the hub (`launcher`, `mpv`, `desktop`, `mirroring`, `unknown`, an `apps.yaml` id or a browser name) and can be overridden from its header menu.
 - Siri Shortcuts (FR-APP-10) use App Intents in the app target and a short-lived hub connection (`PiTVKit.OneShot`), so they work without the UI running.
 
 - Android has the same four layouts (`android/app/.../OneRemoteShell.kt`, `AdaptiveShell.kt`, `ControlCenterShell.kt`, and `ClassicShell.kt` for the original tabs) built from shared Compose components, with the same palette and behavior. Switching: Settings → Layout, launcher shortcuts (long-press the icon; the current layout is marked "(current)"), and `uitest_layout` for tests, which only debuggable builds honour. The Siri Shortcuts counterpart is `ActionActivity`: headless intent actions (`tv.pitv.app.action.PLAY_PAUSE`, `HOME`, `SEND_URL`, `SET_LAYOUT`) that talk to the hub over `tv.pitv.core.oneShot`, which Settings can pin to the home screen and automation apps or Assistant routines can call.
 
 **Consequences.** Both apps carry all four layouts until the owner chooses; then the others are deleted from both. The extra layouts cost no protocol change. `ActionActivity` is exported so automations can call it: it can only drive the TV the phone is already paired with, as the exported share target already can.
+
+**Added 2026-12-23 (E10-S15): a fourth concept, D Adaptive center.** The owner likes Adaptive but finds the important features too far away in it, and asked for a mix with Control center. `AdaptiveCenterShell` (id `d`, both apps) keeps Adaptive's middle and header and puts Control center within reach:
+
+- The middle follows the TV: D-pad, player or trackpad (`MainSurface.pair`).
+- Below it, in the same place in every context: a strip of app and action shortcuts, a row of tiles (TV power, Keyboard, D-pad/Trackpad, Controls), and a bar with Back, Home, play/pause and volume.
+- **Controls** opens Control center's Home as a sheet (`ControlCenterSections`, the same code as layout C's tab).
+- Actions that ask first (`confirm: true`) are not in the strip, so a scroll can't start one by accident. They are in the sheet.
+- The mini player takes the paste row's place, so the D-pad does not move when a video starts.
+- Adaptive's inline typing field is not carried over; the Keyboard tile opens the full keyboard, and the trackpad gets the room.
+
+A, B and C are unchanged. The default stays One remote.
 
 ## ADR-014 — Android playback notification: a foreground service with its own connection
 
