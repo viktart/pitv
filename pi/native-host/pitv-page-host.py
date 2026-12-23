@@ -13,12 +13,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import struct
 import sys
 from typing import BinaryIO
 
 from websockets.asyncio.client import ClientConnection, unix_connect
-from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.exceptions import ConnectionClosed, WebSocketException
 
 from pitv_hub import paths
 
@@ -29,7 +30,9 @@ CLOSE_REPLACED = 4409
 
 
 def log(text: str) -> None:
-    print(f"pitv-page-host: {text}", file=sys.stderr, flush=True)
+    # A Brave that the hub opened writes to a pipe of that hub, which a hub restart breaks: a line nobody reads is dropped.
+    with contextlib.suppress(OSError):
+        os.write(2, f"pitv-page-host: {text}\n".encode())  # unbuffered: nothing is left to fail again at exit
 
 
 def write_message(stream: BinaryIO, text: str) -> None:
@@ -93,7 +96,8 @@ class Relay:
                     if ws.close_code == CLOSE_REPLACED:
                         wait = REPLACED_WAIT_S
                 log("the hub closed the link")
-            except (OSError, ConnectionClosed, InvalidStatus, TimeoutError) as exc:
+            # Any failure is tried again: a hub on its way down or up can also hang up in the middle of the handshake.
+            except (OSError, WebSocketException, EOFError, TimeoutError) as exc:
                 if attempt == 0:
                     log(f"hub not reachable ({type(exc).__name__})")
             attempt += 1

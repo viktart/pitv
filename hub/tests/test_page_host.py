@@ -102,3 +102,45 @@ async def test_relays_both_ways_reconnects_and_exits_with_the_browser(setup: tup
     assert await asyncio.wait_for(proc.wait(), 5) == 0
     logged = (await proc.stderr.read()).decode()
     assert "secret-path" not in logged and TOKEN not in logged and "Traceback" not in logged
+
+
+async def test_a_hub_that_hangs_up_mid_handshake_is_tried_again(setup: tuple[Hub, asyncio.subprocess.Process]) -> None:
+    # Seen on the Pi 2026-12-23: after a hub restart the host stayed up but never connected again until Brave was restarted.
+    hub, proc = setup
+    assert proc.stdin is not None
+    hello = {"t": "hello", "ext_version": "0.3.0", "browser": "Brave/159"}
+    proc.stdin.write(frame(hello))
+    assert await asyncio.wait_for(hub.received.get(), 5) == hello
+    await hub.stop()
+
+    hung_up = asyncio.Event()
+
+    async def hang_up(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read(64)  # a hub on its way down accepts, then closes without answering
+        writer.close()
+        hung_up.set()
+
+    Path(hub.socket).unlink(missing_ok=True)
+    half = await asyncio.start_unix_server(hang_up, hub.socket)
+    await asyncio.wait_for(hung_up.wait(), 8)
+    half.close()
+    await half.wait_closed()
+    await hub.start()
+    assert await asyncio.wait_for(hub.received.get(), 8) == hello
+
+
+async def test_a_log_nobody_reads_any_more_does_not_stop_the_reconnecting(setup: tuple[Hub, asyncio.subprocess.Process]) -> None:
+    # Seen on the Pi 2026-12-23: Brave opened by the hub writes its log to a pipe of that hub. A hub restart breaks the pipe,
+    # the host's next line raised inside the retry loop, and it never connected again until Brave was restarted.
+    hub, proc = setup
+    assert proc.stdin is not None and proc.stderr is not None
+    hello = {"t": "hello", "ext_version": "0.3.0", "browser": "Brave/159"}
+    proc.stdin.write(frame(hello))
+    assert await asyncio.wait_for(hub.received.get(), 5) == hello
+    proc.stderr._transport.close()  # type: ignore[attr-defined]  # the reading end goes away
+    await hub.stop()
+    await asyncio.sleep(1.5)  # long enough to fail an attempt and log it
+    await hub.start()
+    assert await asyncio.wait_for(hub.received.get(), 8) == hello
+    proc.stdin.close()
+    assert await asyncio.wait_for(proc.wait(), 5) == 0
