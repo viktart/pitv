@@ -1,7 +1,7 @@
 # E13 — Browser, DRM, streaming apps & extras
 
 **Milestone:** M3 · **Depends on:** E06 · **Status:** In progress
-**Requirements:** FR-WEB-01…04, FR-STREAM-01…03, FR-PLAY-13, FR-PLAY-16, FR-PLAY-17, FR-PLAY-18, FR-SHARE-03, FR-TV-02
+**Requirements:** FR-WEB-01…04, FR-STREAM-01…03, FR-PLAY-13, FR-PLAY-16, FR-PLAY-17, FR-PLAY-18, FR-PLAY-19, FR-PLAY-20, FR-SHARE-03, FR-TV-02
 
 ## Goal
 
@@ -525,6 +525,111 @@ Browser status: iOS Safari ☐ · Android Chrome ☐ (built; not tried on a phon
 
 **Out of scope.** DRM players and the Chromium DRM tiles (FR-WEB-03): the extension is loaded only in Brave. Videos inside closed shadow roots (`play` events don't leave them; part A records whether any listed player uses one). Moving a page video into mpv by grabbing its stream (the streams seen are token-bound MSE; FR-PLAY-03 stays as it is). Choosing between several videos on one page from the phone. Chapters. Adapters for sites the owner has not named.
 
+### E13-S12 — YouTube app in Now Playing: title, seek, next/previous, subtitles on/off and speed steps from the phone
+
+Platform status: iOS ☐ · Android ☐
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+**Requirements:** FR-PLAY-19 (new), FR-PLAY-07, FR-PLAY-08, FR-APP-12, FR-SEC-06, NFR-PERF-05, NFR-PRIV-01. **Decisions:** ADR-024 (proposed; part A completes it), ADR-022. **Depends on:** E13-S10 (the app, `MediaSessionBackend`), E13-S11 (`player` in `state.playback`), E10-S11 (scrubbing), E10-S13 (lock screen), E15-S04+ (web Now Playing).
+
+**Story.** As the owner, when a video plays in the YouTube app on the TV, I want the phone to show it and control it, so that I don't have to steer YouTube's own seek bar with the D-pad.
+
+**Today.** Only `toggle` reaches the app (as the media key). With no mpv running, every other `playback` op except `stop` answers "Nothing is playing", and Now Playing is idle.
+
+**Design in short (ADR-024).**
+- The app's **MPRIS session** gives title, channel, artwork, position and length, and takes play, pause, seek, next and previous.
+- VacuumTube's **keyboard shortcuts** do what MPRIS does not: `C` subtitles on/off, `A`/`D` speed −/+ 0.25 (0.25 to 2), `P` between normal and the last other speed. The hub cannot read their result, so the phone shows buttons, never a state.
+- The D-pad stays the main surface, because YouTube needs it for browsing. The player is a strip next to it.
+
+#### Protocol (one commit: `api-protocol.md`, fixtures, pydantic, `PiTVKit`, `:core`, `web/app/core/`; optional fields, `api` is not bumped)
+
+- `player` gains the value `"app"`: the video of the app in front that has a media session. `item` is `{"id": "app", "url": "", "title", "thumbnail", "source": "app"}`, `queue` is `[]`, `tracks`, `page` and `subtitle_style` are null. If a client's parser needs a URL there, part B decides what to send and documents it.
+- New optional field `app_player`, only with `player: "app"`: `{"app": "<apps.yaml id>", "artist": "<channel>" | null, "controls": ["seek", "next", "previous", "subtitles", "speed_step"]}`. Clients show only the listed controls and ignore unknown names.
+- `speed` stays 1.0 and means "unknown" for this player. Clients hide the speed value and the presets.
+- New ops: `previous`, and `speed_step` with value `"down"`, `"up"` or `"toggle"`. With mpv or a page video both answer `not_implemented` in this story.
+- Ops with `player: "app"`: `toggle`, `play`, `pause`, `seek`, `seek_to`, `scrub`, `next`, `previous`, `subtitles`, `speed_step`. `stop` pauses and never closes the app. `speed`, `audio_track`, `select_track`, `subtitle_style` and `fill` answer `not_implemented`. When the session has gone away: `unavailable` with `details.reason` `gone`.
+- Fixtures: `evt_playback_app.json`, `evt_playback_app_minimal.json` (no artwork, no length, `controls: []`), `evt_playback_app_unknown_control.json`, `cmd_playback_previous.json`, `cmd_playback_speed_step.json`.
+
+#### A. Spike first (on the Pi, with the owner's OK, when nobody is watching; findings complete ADR-024)
+
+- [ ] `Seek`, `SetPosition`, `Next`, `Previous` and `Play` on the VacuumTube session: does the picture follow, how fast, and does YouTube's own bar agree? What do Next and Previous do for a single video, a playlist and the first video? *(Known 2026-12-28, read only: `CanSeek`, `CanGoNext` and `CanGoPrevious` are true, `mpris:length`, title, artist and artwork are present, `Position` was stable while paused, `MinimumRate` and `MaximumRate` are both 1.)* `[device]`
+- [ ] What the session reports on YouTube's home screen, after Back out of a video, during an ad, on a live stream and on a Short. This decides when `player: "app"` ends. `[device]`
+- [ ] `C`, `A`, `D` and `P` through the hub's virtual keyboard, during playback and with the player's controls shown. VacuumTube starts by assuming that subtitles are off, so check whether the first `C` does nothing when the account has them on. Check that the keys do no harm on the search screen (the hub must not send them when no video is open). `[device]`
+- [ ] Does `Rate` follow a speed change? If not, position must be read again rather than extrapolated at 1×. `[device]`
+- [ ] The cheapest way to follow the session: `busctl` reads at 1 Hz against one long-lived `busctl --user monitor` or `PropertiesChanged` match. Record the hub's CPU for each. `[device]`
+
+#### B. Hub
+
+- [ ] `MediaSessionBackend` gains a read of metadata, position and capabilities, and `play`, `seek`, `set_position`, `next`, `previous`. `busctl` gets argv lists with timeouts and only bus names with the MPRIS prefix. `FakeMedia` does the same, with a clock-driven position. `[fake]`
+- [ ] `apps.yaml` entries that have `url_args` get an optional `player_keys` map with the names `subtitles`, `speed_down`, `speed_up` and `speed_toggle`, each a single key validated at load. The `youtube` default is `c`, `a`, `d`, `p`. Leaving a name out removes its control. The network never sends a key name for these. `[fake]`
+- [ ] Which player is active: `app` while a link-opening app is in front and its session has a video (rule from part A), else the page or mpv as today. An mpv video paused behind the app comes back when mpv is in front. `[fake]`
+- [ ] All ops above work, `scrub` through a new target next to `PageTarget` with a seek at most every 250 ms. Shortcut keys go out only while the app is in front and has a video. `[fake]`
+- [ ] One player at a time stays true (ADR-022 decision 5): the E13-S10 tests pass unchanged. `[fake]`
+- [ ] The session is followed only while a client is connected and the app is in front. The hub stays within NFR-PERF-05 with the app paused in front for 10 minutes; recorded in `testing.md` §6. `[device]`
+- [ ] The log never has a video title or address. `[fake]`
+
+#### C. iOS, then Android (same behavior)
+
+- [ ] In all layouts, the YouTube app in front keeps the D-pad as the main surface and shows a strip with title, seek bar, −10 s, play/pause, +10 s, next, subtitles and speed −/+. The D-pad does not move when a video starts. `[fake]`
+- [ ] The full player shows artwork, title, channel, previous, and an "In YouTube" badge. It has no queue, speed value, track menus or Full screen switch. `[fake]`
+- [ ] Only the controls in `controls` are shown. An unknown one is ignored. `[fake]`
+- [ ] The touch surface keeps sending D-pad swipes while the app is in front (`TouchRules.scrubs` stays false). Scrubbing is on the seek bar. `[fake]`
+- [ ] The lock-screen card and the Android media notification show the video with progress, play/pause, ±10 s and volume. `[phone]`
+- [ ] Labels for VoiceOver and TalkBack on every new button. `[phone]`
+
+#### D. Web client
+
+- [ ] The same strip, player and rules. The first load stays ≤150 KB compressed. Deno tests use the fixtures, and Playwright checks the strip on WebKit and Chromium against the fake hub. `[fake]`
+
+#### E. Verification and docs
+
+- [ ] On the Pi: open a YouTube link with `mode: app`, then `seek_to`, `seek`, `next`, `subtitles` and `speed_step` with `tools/wsclient.py`. Each one is seen in a TV screenshot or in the reported position. Then Home, and Play now with another link: only one player sounds. `[device]`
+- [ ] E17: a test in both suites (`testNN_YouTubeAppControls` / `tNN_youTubeAppControls`): open the clip in the app, seek to 120 s, and read a position within 5 s of it. `--guided` gains the step `youtube-app-controls`. `[phone]`
+- [ ] The owner uses it for an evening and says whether the strip is in the right place. `[manual]`
+- [ ] `api-protocol.md`, `architecture.md` (backend table, `apps.yaml` example), `testing.md`, `user-guide.md` (the app's controls, and that speed and subtitle state are only seen on the TV).
+
+**Out of scope.** Menus for subtitles, audio and quality, and an exact speed (E13-S13). YouTube's "Up next" list. Likes and subscriptions. YouTube's Lounge API: it goes through Google (NFR-PRIV-01, ADR-024). Other apps with a media session.
+
+### E13-S13 — Could: YouTube app menus: subtitles, audio, quality and exact speed (spike first, needs the owner's approval)
+
+Platform status: iOS ☐ · Android ☐
+Browser status: iOS Safari ☐ · Android Chrome ☐
+
+**Requirements:** FR-PLAY-20 (new), FR-PLAY-13, FR-SEC-06, NFR-PRIV-01, NFR-PERF-05. **Decisions:** ADR-025 (proposed; the owner decides after part A), which would amend ADR-022 decision 6. **Depends on:** E13-S12.
+
+**Story.** As the owner, I want the phone's Subtitles, Audio and Quality menus and the speed presets to work for a video in the YouTube app, as they do for a video in a web page.
+
+**Design in short (ADR-025).** The hub starts VacuumTube with `--remote-debugging-pipe`: a private pair of file descriptors (3 and 4) between the hub and the app. Unlike `--remote-debugging-port`, no port is opened. Over the pipe the hub runs a fixed set of scripts from its own source, which call YouTube's player object in the page.
+
+**What is known (2026-12-28).**
+- Electron 45.7.0's source starts the pipe handler for that switch. The installed VacuumTube 2.1.1 is Electron 45.3.2 and its binary contains the switch. **Not tried** with VacuumTube.
+- `youtube.com/tv` in headless Chromium on the Mac, with a VacuumTube-like user agent and no account, one video: the player object has methods for the quality list, audio tracks, options (subtitles), speed and seek. The quality list was filled, and `setPlaybackRate(1.5)` worked. The subtitle `tracklist` was empty although the current audio track listed a generated English track.
+- **Not shown:** that quality, subtitles or audio can be set. After a seek and a quality change in the same step, the video read 0 s and no picture 6 s later. Two other videos never started.
+
+#### A. Spike (on the Pi, with the owner's OK; nothing is kept in the default configuration)
+
+- [ ] A throwaway script starts VacuumTube with the pipe on descriptors 3 and 4 and gets an answer to `Browser.getVersion`. `ss -ltnp` shows no DevTools port. `[device]`
+- [ ] Which processes can reach the pipe: the descriptors are not inherited by the app's child processes, or it is recorded that they are. `[device]`
+- [ ] A second launch with `--deeplink` still hands its link to the running app, and the pipe stays usable. `[device]`
+- [ ] When the hub stops or restarts, what happens to the app? Electron has a handler for a closed pipe, so expect it to quit, and compare with today, when a deploy closes it too. `[device]`
+- [ ] Each on its own, checked on the TV: seek, speed, quality (does `videoHeight` change?), subtitles on, off and by language, audio track on a video that has several. Record the calls that worked and where the lists come from. `[device]`
+- [ ] The same with the owner's account signed in, and with VacuumTube's current release. `[device]`
+- [ ] CPU and memory of the app and the hub with the pipe open, against E13-S10's numbers. `[device]`
+- [ ] Findings go into ADR-025. **Stop here: the owner accepts or rejects ADR-025.** If it is rejected, or if neither subtitles nor quality can be set, the story is closed and E13-S12 stays as it is. `[manual]`
+
+#### B. Build (only after the owner accepts ADR-025; details follow the spike)
+
+- [ ] An app-page backend with a fake (ADR-011) owns the pipe. Its interface has operations and values only, never script text. Values are checked against the lists the app reported and passed as JSON arguments, never joined into a script. `[fake]`
+- [ ] `state.playback` with `player: "app"` fills `tracks` (subtitles, audio, quality) and the real `speed`. `select_track`, `speed`, `subtitles` and `audio_track` work. `controls` gains `speed`, and `speed_step` goes when `speed` is there. Fixtures and all five parsers in the same commit. `[fake]`
+- [ ] Without the pipe (an app started outside the hub, or a YouTube change that breaks a call) the E13-S12 controls stay, and the menu that cannot be read is hidden. Nothing is guessed. `[fake]`
+- [ ] The existing menus of iOS, Android and the web client show the tracks. They stay open while the position updates. `[fake]`
+- [ ] `pitvctl doctor` says whether the pipe is connected. The log never has a title, an address or page content. `[fake]`
+- [ ] A Playwright test of the scripts against a saved fake player, and one opt-in check against the real `youtube.com/tv`, so a change at YouTube is found quickly. `[fake]`
+- [ ] Subtitle language, quality and speed switch from the iPhone, the Android phone and the web client. `[phone]`
+- [ ] `api-protocol.md`, `architecture.md`, `testing.md` and `user-guide.md`. ADR-022 decision 6 and its rule about debugging get a pointer to ADR-025.
+
+**Out of scope.** Reading the owner's account, history or recommendations through the pipe. Changing VacuumTube's settings. A debugging port. Patching or forking VacuumTube.
+
 ### E13-S08 — Backlog (Won't v1): YouTube cast receiver
 
 - Document only: yt-cast-receiver (Node) with an mpv-backed player would add the Pi to the YouTube app's Cast button. The project calls itself work-in-progress. Revisit after v1.
@@ -607,3 +712,5 @@ _(append here)_
   - "Fill screen" became "Full screen" and now also puts the browser window in full screen.
   - Found on the way, with tests: the hub sent the old subtitle look back to a page that had just taken the new one; the native host never reconnected after a hub restart.
   - Checked on the Pi with the test page: extension 0.3.x, subtitles at 200 %, yellow and raised, Full screen on and off, close. Screenshots looked at.
+
+- **2026-12-28 · E13-S12 and E13-S13 specified (docs only, no code).** The owner asked for more convenient controls for a video in the YouTube app. S12 uses the app's MPRIS session and its own shortcuts (ADR-024, FR-PLAY-19). S13 is the menus over a private DevTools pipe (ADR-025, FR-PLAY-20): spike first, then the owner decides. The research was read-only on the Pi, because a video was open; no seek or shortcut was sent to the app. What was and was not shown is in both stories.

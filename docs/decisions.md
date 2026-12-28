@@ -659,3 +659,47 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
   - The player adapters are tested against a saved page structure in a real Chromium (`hub/tests/page_video/`), not in Deno, which has no DOM.
   - The extension test runs on the Mac with Playwright's Chromium in a temporary home, where it finds the native-messaging manifest; nothing touches a real profile.
 - **Not covered, owner steps:** players A and C inside the real page, the ad iframe and Brave's ad blocking, "next episode" for series, and the further sites. `tmp/page-video/spike/pi/dump_frames.py` (git-ignored; it prints every frame's video, text tracks, shadow-root count and menu labels, through the measurement DevTools port) is ready to run on the Pi while the owner has the real page open and has passed the check on the TV.
+
+## ADR-024 — The YouTube app as a third player: MPRIS and the app's own shortcuts
+
+**Status.** Proposed 2026-12-28 (owner request). It becomes Accepted when the spike in E13-S12 part A has run.
+
+**Context.** ADR-022 left the YouTube app (VacuumTube) without now-playing data: the phone has a play/pause toggle and the D-pad. The owner wants more convenient controls. Read-only checks on the Pi (VacuumTube 2.1.1, 2026-12-28) showed that the app's MPRIS session has the title, artist, artwork, length and position, and reports that it can seek and go to the next and previous video. Its minimum and maximum rate are both 1, so MPRIS offers no speed. VacuumTube's source has shortcuts for subtitles (`C`) and speed (`A`, `D`, `P`).
+
+**Decision.**
+1. **`state.playback` gets a third player, `app`**, active while a link-opening app is in front and its session has a video.
+2. **MPRIS carries what it can:** state, position, play, pause, seek, next, previous.
+3. **The app's shortcuts carry subtitles on/off and speed steps.** The keys are data in `apps.yaml` (`player_keys`). The phone names an operation, never a key (FR-SEC-06).
+4. **The hub says which controls exist** (`app_player.controls`), and clients show only those. State the hub cannot read (speed, subtitles) is not shown.
+5. **The D-pad stays the main surface** in front of the app, with the player as a strip.
+
+**Consequences.** Nothing new is installed and nothing new listens on the network. Speed and subtitles are blind toggles, seen only on the TV. A VacuumTube update can change its shortcuts, which `apps.yaml` can follow. The hub has one more thing to poll, limited to the time the app is in front and a client is connected.
+
+**Alternatives considered.**
+- *YouTube's Lounge API* (the protocol behind casting; the `pyytlounge` library has seek, speed, subtitles and skip ad): commands go through `www.youtube.com/api/lounge`, so this breaks NFR-PRIV-01 for the hub. It is also undocumented, and that library has no quality or audio choice. Rejected.
+- *Cast from the phone's own YouTube app:* needs no code. The app's discovery is on and answers on the Pi itself. Not tested from a phone. It stays available next to this.
+- *Reading the page through DevTools:* ADR-025.
+
+## ADR-025 — A private DevTools pipe to the YouTube app, for its subtitle, audio and quality menus
+
+**Status.** Proposed 2026-12-28. **Not approved.** The spike in E13-S13 part A runs first, then the owner decides. Until then ADR-022 decision 6 stands in full.
+
+**Context.** Neither MPRIS nor VacuumTube's shortcuts can list or choose subtitles, audio tracks or quality. YouTube's player object in the page has methods for them. ADR-022 decision 6 and ADR-023 decision 4 rule out `--remote-debugging-port`, because any local process could then drive the browser and read its cookies. Chromium's `--remote-debugging-pipe` uses two inherited file descriptors instead of a port. Electron's source supports it.
+
+**Proposed decision.**
+1. The hub starts the YouTube app with `--remote-debugging-pipe` and keeps the only other end. No port is opened. The ban on the port stays, and Brave is not affected.
+2. The hub runs only scripts from its own source. The network sends operation names and values. Values are checked against the lists the app reported.
+3. The hub reads only the state of the player. It never reads cookies, storage or account data.
+4. Without the pipe, everything of ADR-024 still works.
+
+**Consequences.**
+- The hub process could technically do anything in the signed-in YouTube page. This is the price the owner has to accept: a flaw in the hub would reach the owner's YouTube session.
+- The player object is not a public interface. YouTube can change it at any time.
+- The app's life is tied to the hub's: when the pipe closes, the app is expected to quit (to be checked).
+
+**Open questions for the spike.** Whether VacuumTube works with the pipe at all, whether subtitles, audio and quality can really be set, and what a hub restart does. The Mac test showed the methods, a quality list and a working speed change, and nothing more.
+
+**Alternatives considered.**
+- *Stay with ADR-024:* the menus are still reachable with the D-pad on the TV. This is the fallback.
+- *A fork or patch of VacuumTube with its own local interface:* no DevTools, but a build to maintain for every release.
+- *Driving YouTube's on-screen menus with key presses:* blind, and it breaks with every layout change.
