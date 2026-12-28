@@ -42,7 +42,9 @@ struct AdaptiveCenterShell: View {
 
     /// What is playing takes the paste row's place, so the D-pad does not move when a video starts.
     @ViewBuilder private var topSlot: some View {
-        if model.hasMedia {
+        if model.showsAppStrip && surface != .player {
+            AppStripSlot(onOpen: { showPlayer = true })
+        } else if model.hasMedia {
             if surface != .player { MiniPlayer(onOpen: { showPlayer = true }) } // the full player shows the same
         } else if context == .launcher {
             PasteLinkRow().frame(height: 60)

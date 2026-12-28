@@ -131,7 +131,7 @@ hub/src/pitv_hub/
 | `AudioBackend` | `volume()`, `set_volume(pct)`, `step(delta)`, `set_mute(bool)`, `sinks()`, `set_default_sink(id)` |
 | `CecBackend` | `power_status()`, `wake()`, `standby()`, `make_active_source()`; events: `remote_key(key)` |
 | `ProcessBackend` | `spawn(argv, env, name)`, `is_running(name)`, `available(executable)` (`shutil.which`; the fake says yes unless told a program is missing), `terminate(name)`; events: `exited(name, code)` |
-| `MediaSessionBackend` | `players()` (MPRIS players on the session bus: bus name, program, `Playing`/`Paused`/`Stopped`), `pause(bus_name)` (idempotent). Real: `busctl --user`, `backends/mpris.py`. Used to silence the YouTube app (E13-S10, ADR-022) |
+| `MediaSessionBackend` | `players()` (MPRIS players on the session bus: bus name, program, `Playing`/`Paused`/`Stopped`), `read(bus_name)` (status, position, length, title, artist, artwork, capabilities), `artwork(url)`, `pause` (idempotent), `play`, `seek`, `set_position`, `next`, `previous`. Real, `backends/mpris.py`: listing and commands through `busctl --user`; `read` over one open D-Bus connection (`dbus-fast`, in the `linux` extra), because a `busctl` process a second cost about 1 % of a core. Silences the YouTube app (E13-S10, ADR-022) and shows and controls its video (E13-S12, ADR-024) |
 | `OverlayBackend` | `toast(text, level, ms)`, `volume(pct, muted)`, `loading(text)`, `pairing_code(code, seconds)`, `qr(rows, caption, seconds)` (E15-S12: the modules as rows of `0`/`1`, drawn centred by the overlay; the hub encodes it in `qr.py`, so the Pi needs no QR library), `clear()` |
 | `MirrorBackend` | `airplay_set(enabled)`, `airplay_status()`, `android_pair(host, port, code)`, `android_connect(host, port)`, `android_start(serial)`, `android_stop()` |
 | `SystemBackend` | `reboot()`, `shutdown()`, `status()` |
@@ -239,7 +239,8 @@ web:
 # ~/.config/pitv/apps.yaml
 apps:
   - { id: youtube,   title: "YouTube",    icon: smart_display, kind: command, command: ["vacuumtube", "--ozone-platform=wayland", "--fullscreen"], app_id: "rocks.shy.VacuumTube", single_instance: true,
-      open_urls: ["https://www.youtube.com/watch?", "https://www.youtube.com/playlist?"], url_args: ["--deeplink", "{url}"] }
+      open_urls: ["https://www.youtube.com/watch?", "https://www.youtube.com/playlist?"], url_args: ["--deeplink", "{url}"],
+      player_keys: { subtitles: c, speed_down: a, speed_up: d, speed_toggle: p } }
   - { id: browser,   title: "Browser",    icon: public,        kind: browser, single_instance: true }
   - { id: steamlink, title: "Steam Link", icon: sports_esports,kind: command, command: ["steamlink"] }
   - { id: desktop,   title: "Desktop",    icon: desktop_windows,kind: builtin, builtin: desktop }
@@ -315,6 +316,8 @@ The phone accelerates and coalesces touch deltas and sends `{"t":"m","dx":…,"d
 
 ## 5. Playback design
 
+**One `state.playback`, three players** (`services/playback.py`): the video of an app while that app is in front and its media session has a video (§5.7), else a page video while the browser is in front (§5.6), else mpv.
+
 ### 5.1 URL routing
 
 1. Extract the first `https?://` URL from shared text and trim trailing punctuation.
@@ -376,6 +379,15 @@ A video in a web page stays in the browser; the phone controls it there.
 - `background.js` picks the playing (else last played) video of the focused window's visible tab (`select.js`) and keeps one native port.
 - In the hub, `page_bridge` holds the report and sends operations; `page_player` turns it into `state.playback` (`player: "page"`) while the browser is in front. `PlaybackService` sends each `playback` op to whichever player that is, and pauses the page video before mpv starts or resumes and on Home.
 - "Fill" is CSS only: the video's frame chain is stretched over the window (a script cannot ask for full-screen without a click). F11 does the rest.
+
+### 5.7 The YouTube app's video (E13-S12, ADR-024)
+
+`services/app_player.py` reads the media session of the link-opening app once a second, only while that app is in front and a client is connected. A command from a phone looks at the foreground and the session again first, so it works for HTTP clients too.
+
+- **Session:** the MPRIS player whose program is the entry's `command[0]`. It has a video when its status is not `Stopped` and it has a title and artwork: between two videos VacuumTube shows the page's own title, "YouTube on TV", with no artwork. The last video stays for up to 4 s over that moment. Sessions are listed at most every 3 s while there is none.
+- **Controls:** `seek` (`CanSeek`, a length and a track id), `next`, `previous` (the session's own), `subtitles` and `speed_step` (the keys in `player_keys`, sent through the virtual keyboard, only while the app is in front with a video). The phone never names a key.
+- **Artwork:** Chromium gives a `file://` path. The hub reads it only if it is a small PNG or JPEG of its own user under `/tmp` or `$XDG_RUNTIME_DIR`, and serves it at `GET /api/v1/artwork/{id}` with the usual auth.
+- Titles and addresses are never logged.
 
 ## 6. Input design
 

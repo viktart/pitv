@@ -16,8 +16,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Linux-only: real uinput backend (imported lazily, never on macOS/fake mode).
-linux = ["evdev>=1.7"]
+# Linux-only: the real uinput backend and the session-bus reader (imported lazily, never on macOS/fake mode).
+linux = ["evdev>=1.7", "dbus-fast>=2.21"]
 
 [project.scripts]
 pitv-hub = "pitv_hub.__main__:main"
@@ -57,7 +57,7 @@ plugins = ["pydantic.mypy"]
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["evdev.*", "zeroconf.*", "yt_dlp.*"]
+module = ["evdev.*", "zeroconf.*", "yt_dlp.*", "dbus_fast.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

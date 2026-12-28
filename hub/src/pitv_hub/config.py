@@ -164,6 +164,29 @@ _ID_PATTERN = r"^[a-z0-9][a-z0-9._-]*$"
 URL_PLACEHOLDER = "{url}"
 
 
+class PlayerKeys(_Strict):
+    """The shortcuts of an app's own player, for what its media session cannot do (E13-S12, ADR-024): one key each."""
+
+    subtitles: str | None = None
+    speed_down: str | None = None
+    speed_up: str | None = None
+    speed_toggle: str | None = None
+
+    @model_validator(mode="after")
+    def _single_keys(self) -> PlayerKeys:
+        from .api.models import ApiError  # here: the input service and the models must not be imported while config loads
+        from .services.input import resolve_key
+
+        for name, key in self:
+            if key is None:
+                continue
+            try:
+                resolve_key(key)
+            except ApiError as exc:
+                raise ValueError(f"'{name}' must be a single key, such as \"c\": {exc.message}") from exc
+        return self
+
+
 class AppEntry(_Strict):
     id: str = Field(pattern=_ID_PATTERN)
     title: str
@@ -181,9 +204,12 @@ class AppEntry(_Strict):
     # after ``command`` when one is opened. Exactly one item of ``url_args`` is the whole string "{url}".
     open_urls: list[str] | None = None
     url_args: list[str] | None = None
+    player_keys: PlayerKeys | None = None  # only with url_args (E13-S12): leaving a name out removes its control on the phone
 
     @model_validator(mode="after")
     def _open_urls(self) -> AppEntry:
+        if self.player_keys is not None and self.url_args is None:
+            raise ValueError("'player_keys' is only for an app that opens links ('open_urls' and 'url_args')")
         if self.open_urls is None and self.url_args is None:
             return self
         if self.open_urls is None or self.url_args is None:
@@ -235,6 +261,8 @@ def default_apps() -> list[AppEntry]:
             # /watch covers youtu.be, Shorts and live links after the router's normalization; /playlist and watch?...&list= work too.
             open_urls=["https://www.youtube.com/watch?", "https://www.youtube.com/playlist?"],
             url_args=["--deeplink", URL_PLACEHOLDER],
+            # VacuumTube's own shortcuts, for what its media session cannot do (E13-S12): C subtitles, A/D speed, P normal speed.
+            player_keys=PlayerKeys(subtitles="c", speed_down="a", speed_up="d", speed_toggle="p"),
         ),
         AppEntry(id="browser", title="Browser", icon="public", kind="browser", single_instance=True),
         AppEntry(id="steamlink", title="Steam Link", icon="sports_esports", kind="command", command=["steamlink"]),

@@ -87,6 +87,7 @@ Record results in the table in §6 with the date and commit.
 - [ ] YouTube app → Share → Send to Pi TV → plays.
 - [ ] Safari / Chrome → Share → plays.
 - [ ] YouTube app → Share → Send to Pi TV: "Open in YouTube" is the **first** button; tapping it opens the video in the YouTube app on the TV (full-screen, at that video), and the YouTube app on the phone stays in front (E13-S10).
+- [ ] A video in the YouTube app (E13-S12): the phone shows title and position next to the D-pad; −10/+10, the seek bar, next, subtitles and slower/faster change what the TV shows; the lock screen shows the video.
 - [ ] A link that is not YouTube (e.g. vimeo.com): no "Open in YouTube"; the buttons are Play now, Add to queue, Open in browser, in that order.
 - [ ] Non-video page with mode auto → opens in Brave on the Pi.
 - [ ] Share while playing → "Add to queue" → plays after the current item.

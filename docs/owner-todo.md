@@ -1,6 +1,13 @@
 # Owner TODO: things that need you
 
-## START HERE: 2026-12-22, page video (E13-S11) is built
+## START HERE: 2026-12-28, YouTube app controls (E13-S12) are built, not yet on the Pi
+
+1. **Tell Claude when the TV is free** (nobody watching, about 20 minutes, someone able to look at it). Claude then runs the rest of the spike (seek, next, previous, and the `C`/`A`/`D`/`P` keys, during a video, an ad, a live stream, a Short and on the home screen), deploys the hub and checks it with `wsclient.py`. A deploy closes the YouTube app.
+2. **Put the new apps on your phones** after that: Android `./gradlew :app:installDebug`; iPhone from Xcode (`cd ios && xcodegen generate`).
+3. **Check** (`testing.md` 5.3): the strip, the full player, the lock-screen card and Android notification, VoiceOver/TalkBack on the new buttons. `tools/test-e2e.sh --ios --only test06c_YouTubeAppControls`, `tools/test-e2e.sh --android --only t09c_youTubeAppControls`, `tools/test-e2e.sh --guided --only youtube-app-controls`.
+4. **Use it for an evening** and say whether the strip is in the right place.
+
+## Earlier: 2026-12-22, page video (E13-S11) is built
 
 Checked on the Pi with the test page, not on a real film page or a phone. In order:
 

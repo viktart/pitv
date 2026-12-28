@@ -23,15 +23,18 @@ export const CLOSE_SLOW_CLIENT = 4429;
  * @property {boolean} live
  * @property {QueueItem[]} queue
  * @property {{ code: string, message: string } | null} error
- * @property {string} player mpv | page (a video in a web page, E13-S11); an older hub does not say: mpv
+ * @property {string} player mpv | page (a video in a web page, E13-S11) | app (the YouTube app's video, E13-S12); an older
+ *   hub does not say: mpv
  * @property {Tracks | null} tracks
  * @property {PageInfo | null} page
  * @property {SubtitleStyle | null} subtitle_style null: no subtitles to style
+ * @property {AppPlayer | null} app_player only with player `app`
  */
 /** @typedef {{ id: string, label: string, lang: string | null, selected: boolean }} Track `id` is opaque: it goes back in select_track */
 /** @typedef {{ subtitles: Track[] | null, audio: Track[] | null, quality: Track[] | null, season?: Track[], episode?: Track[] }} Tracks null: the player cannot switch that kind */
 /** @typedef {{ size: number, lift: number, background: string, yellow: boolean, delay: number }} SubtitleStyle */
 /** @typedef {{ origin: string, top_host: string, fill: boolean, adapter: string | null }} PageInfo */
+/** @typedef {{ app: string, artist: string | null, controls: string[] }} AppPlayer the video of the YouTube app (E13-S12) */
 /** @typedef {{ address: string, name: string, audio: boolean, paired: boolean, connected: boolean, trusted: boolean }} BluetoothDevice */
 /** @typedef {{ available: boolean, scanning: boolean, pairing: string | null, devices: BluetoothDevice[] }} BluetoothState */
 /** @typedef {{ start_volume: number | null, max_volume: number, delay_ms: Record<string, number>, volumes: Record<string, number> }} AudioSettings */
@@ -155,6 +158,16 @@ function parsePage(v) {
   return { origin: str(v.origin), top_host: str(v.top_host), fill: bool(v.fill), adapter: strOrNull(v.adapter) };
 }
 
+/** @param {unknown} v @returns {AppPlayer | null} */
+function parseAppPlayer(v) {
+  if (!isObject(v)) return null;
+  return {
+    app: str(v.app),
+    artist: strOrNull(v.artist),
+    controls: arr(v.controls).filter((c) => typeof c === 'string'),
+  };
+}
+
 /** @param {unknown} v @returns {Playback} */
 export function parsePlayback(v) {
   const o = obj(v);
@@ -173,6 +186,7 @@ export function parsePlayback(v) {
     tracks: parseTracks(o.tracks),
     page: parsePage(o.page),
     subtitle_style: parseSubtitleStyle(o.subtitle_style),
+    app_player: parseAppPlayer(o.app_player),
   };
 }
 

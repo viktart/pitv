@@ -89,6 +89,9 @@ class OkHttpTransport(private val client: OkHttpClient = defaultOkHttp()) : HubT
     }
 }
 
+/** Whether `item.thumbnail` is a picture the hub itself serves (the YouTube app's, E13-S12) and not a web address. */
+fun isHubPicture(thumbnail: String) = thumbnail.startsWith("/api/v1/artwork/")
+
 /**
  * REST helpers (pairing, play, apps, actions, devices, status).
  *
@@ -109,6 +112,16 @@ class HubHttp(
             .build()
 
     private fun url(path: String) = base.trimEnd('/') + "/" + path.trimStart('/')
+
+    /** A picture at a path on the hub, fetched with this phone's token. Only artwork paths: the token goes nowhere else. */
+    suspend fun picture(path: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            require(isHubPicture(path)) { "not an artwork path" }
+            client.newCall(builder(path).get().build()).execute().use {
+                if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
+                it.body?.bytes() ?: throw IOException("no picture")
+            }
+        }
 
     private suspend fun call(req: Request): String =
         withContext(Dispatchers.IO) {

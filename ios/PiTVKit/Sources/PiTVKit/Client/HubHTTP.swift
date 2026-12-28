@@ -44,6 +44,19 @@ public struct HubHTTP: Sendable {
 
     public struct EmptyBody: Codable, Sendable {}
 
+    /// Whether `item.thumbnail` is a picture the hub itself serves (the YouTube app's, E13-S12) and not a web address.
+    public static func isHubPicture(_ thumbnail: String) -> Bool { thumbnail.hasPrefix("/api/v1/artwork/") }
+
+    /// A picture at a path on the hub, fetched with this phone's token. Only artwork paths: the token goes nowhere else.
+    public func picture(_ path: String) async throws -> Data {
+        guard Self.isHubPicture(path) else { throw URLError(.badURL) }
+        var req = URLRequest(url: base.appending(path: String(path.dropFirst())), timeoutInterval: 8)
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, http) = try await fetch(req)
+        guard (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        return data
+    }
+
     public func state() async throws -> HubState { try await get("api/v1/state", as: HubState.self) }
     public func info() async throws -> HubInfo { try await get("api/v1/info", as: HubInfo.self) }
     public func apps() async throws -> [AppTile] { try await get("api/v1/apps", as: AppsResponse.self).apps }

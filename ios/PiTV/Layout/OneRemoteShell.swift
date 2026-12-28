@@ -21,7 +21,11 @@ struct OneRemoteShell: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack { ConnectionChip(); Spacer(); CloseAppButton(); SettingsButton() }.frame(minHeight: 44)
-            OnTVSlot(onOpenPlayer: { showPlayer = true })
+            if model.showsAppStrip {
+                AppStripSlot(onOpen: { showPlayer = true })
+            } else {
+                OnTVSlot(onOpenPlayer: { showPlayer = true })
+            }
             ConnectionBanner()
             controls.gatedByConnection()
         }

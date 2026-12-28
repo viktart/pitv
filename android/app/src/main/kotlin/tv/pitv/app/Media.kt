@@ -86,21 +86,32 @@ import tv.pitv.app.layout.TvContext
 import tv.pitv.core.PlayMode
 import tv.pitv.core.PlaybackState
 import tv.pitv.core.ShareUrl
+import tv.pitv.core.isHubPicture
 import tv.pitv.core.defaultOkHttp
 import java.util.concurrent.TimeUnit
 
-/** Tiny thumbnail loader: the hub hands out plain http(s) image URLs and the app has no image library. */
+/**
+ * Tiny thumbnail loader (the app has no image library): a web address is fetched as it is; a path on the hub (the YouTube
+ * app's picture) through [hubPicture], which sends this phone's token.
+ */
 object ImageCache {
     private val cache = LruCache<String, ImageBitmap>(24)
     private val client: OkHttpClient = defaultOkHttp().newBuilder().readTimeout(8, TimeUnit.SECONDS).build()
 
-    suspend fun load(url: String): ImageBitmap? {
+    suspend fun load(
+        url: String,
+        hubPicture: (suspend (String) -> ByteArray?)? = null,
+    ): ImageBitmap? {
         cache.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
-                client.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                    r.body.bytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
-                }
+                val bytes =
+                    if (isHubPicture(url)) {
+                        hubPicture?.invoke(url)
+                    } else {
+                        client.newCall(Request.Builder().url(url).build()).execute().use { it.body?.bytes() }
+                    }
+                bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
             }.getOrNull()
         }?.also { cache.put(url, it) }
     }
@@ -110,8 +121,9 @@ object ImageCache {
 fun Artwork(
     url: String?,
     modifier: Modifier = Modifier,
+    hubPicture: (suspend (String) -> ByteArray?)? = null,
 ) {
-    val bitmap by produceState<ImageBitmap?>(null, url) { value = url?.let { ImageCache.load(it) } }
+    val bitmap by produceState<ImageBitmap?>(null, url) { value = url?.let { ImageCache.load(it, hubPicture) } }
     Box(modifier.background(Pt.accentFill).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             ?: Icon(Icons.Filled.PlayArrow, null, tint = Pt.accentText)
@@ -211,7 +223,7 @@ fun MiniPlayer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Artwork(p.item?.thumbnail, Modifier.size(64.dp, 40.dp).clip(RoundedCornerShape(9.dp)))
+                Artwork(p.item?.thumbnail, Modifier.size(64.dp, 40.dp).clip(RoundedCornerShape(9.dp)), vm::picture)
                 Column(Modifier.weight(1f)) {
                     Text(p.item?.title ?: p.item?.url ?: "Loading…", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line =
@@ -260,6 +272,10 @@ fun PlayerPanel(
     val pb by vm.playback.collectAsState()
     val p = pb ?: return
     if (!pb.hasMedia) return
+    if (p.isApp) {
+        AppPlayerPanel(vm, p, modifier)
+        return
+    }
     var queueOpen by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Artwork(p.item?.thumbnail, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).border(1.dp, Pt.border, RoundedCornerShape(20.dp)))

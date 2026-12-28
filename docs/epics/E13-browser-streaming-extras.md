@@ -552,41 +552,41 @@ Browser status: iOS Safari ☐ · Android Chrome ☐
 
 #### A. Spike first (on the Pi, with the owner's OK, when nobody is watching; findings complete ADR-024)
 
-- [ ] `Seek`, `SetPosition`, `Next`, `Previous` and `Play` on the VacuumTube session: does the picture follow, how fast, and does YouTube's own bar agree? What do Next and Previous do for a single video, a playlist and the first video? *(Known 2026-12-28, read only: `CanSeek`, `CanGoNext` and `CanGoPrevious` are true, `mpris:length`, title, artist and artwork are present, `Position` was stable while paused, `MinimumRate` and `MaximumRate` are both 1.)* `[device]`
-- [ ] What the session reports on YouTube's home screen, after Back out of a video, during an ad, on a live stream and on a Short. This decides when `player: "app"` ends. `[device]`
-- [ ] `C`, `A`, `D` and `P` through the hub's virtual keyboard, during playback and with the player's controls shown. VacuumTube starts by assuming that subtitles are off, so check whether the first `C` does nothing when the account has them on. Check that the keys do no harm on the search screen (the hub must not send them when no video is open). `[device]`
-- [ ] Does `Rate` follow a speed change? If not, position must be read again rather than extrapolated at 1×. `[device]`
-- [ ] The cheapest way to follow the session: `busctl` reads at 1 Hz against one long-lived `busctl --user monitor` or `PropertiesChanged` match. Record the hub's CPU for each. `[device]`
+- [ ] `Seek`, `SetPosition`, `Next`, `Previous` and `Play` on the VacuumTube session: does the picture follow, how fast, and does YouTube's own bar agree? What do Next and Previous do for a single video, a playlist and the first video? *(Known 2026-12-28, read only: `CanSeek`, `CanGoNext` and `CanGoPrevious` are true, `mpris:length`, title, artist and artwork are present, `Position` was stable while paused, `MinimumRate` and `MaximumRate` are both 1.)* `[device]` *(2026-12-28: not run; a video was playing. Only the end of a video was watched, see item 2.)*
+- [ ] What the session reports on YouTube's home screen, after Back out of a video, during an ad, on a live stream and on a Short. This decides when `player: "app"` ends. `[device]` *(2026-12-28, partly: at the end of a video the next one starts without `Stopped`, with the page's title and no artwork in between. Home screen, Back, ad, live and Short are open.)*
+- [ ] `C`, `A`, `D` and `P` through the hub's virtual keyboard, during playback and with the player's controls shown. VacuumTube starts by assuming that subtitles are off, so check whether the first `C` does nothing when the account has them on. Check that the keys do no harm on the search screen (the hub must not send them when no video is open). `[device]` *(open)*
+- [ ] Does `Rate` follow a speed change? If not, position must be read again rather than extrapolated at 1×. `[device]` *(open)*
+- [x] The cheapest way to follow the session: `busctl` reads at 1 Hz against one long-lived `busctl --user monitor` or `PropertiesChanged` match. Record the hub's CPU for each. `[device]` *(2026-12-28, ADR-024: the CPU of the reading process, measured outside the hub: `busctl` at 1 Hz 0.97 % of a core, `busctl monitor` 0.00 % but no position, one `dbus-fast` connection 0.06 %. The hub uses `dbus-fast`.)*
 
 #### B. Hub
 
-- [ ] `MediaSessionBackend` gains a read of metadata, position and capabilities, and `play`, `seek`, `set_position`, `next`, `previous`. `busctl` gets argv lists with timeouts and only bus names with the MPRIS prefix. `FakeMedia` does the same, with a clock-driven position. `[fake]`
-- [ ] `apps.yaml` entries that have `url_args` get an optional `player_keys` map with the names `subtitles`, `speed_down`, `speed_up` and `speed_toggle`, each a single key validated at load. The `youtube` default is `c`, `a`, `d`, `p`. Leaving a name out removes its control. The network never sends a key name for these. `[fake]`
-- [ ] Which player is active: `app` while a link-opening app is in front and its session has a video (rule from part A), else the page or mpv as today. An mpv video paused behind the app comes back when mpv is in front. `[fake]`
-- [ ] All ops above work, `scrub` through a new target next to `PageTarget` with a seek at most every 250 ms. Shortcut keys go out only while the app is in front and has a video. `[fake]`
-- [ ] One player at a time stays true (ADR-022 decision 5): the E13-S10 tests pass unchanged. `[fake]`
-- [ ] The session is followed only while a client is connected and the app is in front. The hub stays within NFR-PERF-05 with the app paused in front for 10 minutes; recorded in `testing.md` §6. `[device]`
-- [ ] The log never has a video title or address. `[fake]`
+- [x] `MediaSessionBackend` gains a read of metadata, position and capabilities, and `play`, `seek`, `set_position`, `next`, `previous`. `busctl` gets argv lists with timeouts and only bus names with the MPRIS prefix. `FakeMedia` does the same, with a clock-driven position. `[fake]`
+- [x] `apps.yaml` entries that have `url_args` get an optional `player_keys` map with the names `subtitles`, `speed_down`, `speed_up` and `speed_toggle`, each a single key validated at load. The `youtube` default is `c`, `a`, `d`, `p`. Leaving a name out removes its control. The network never sends a key name for these. `[fake]`
+- [x] Which player is active: `app` while a link-opening app is in front and its session has a video (rule from part A), else the page or mpv as today. An mpv video paused behind the app comes back when mpv is in front. `[fake]` *(a video is a session that is not `Stopped` and has a title and artwork; the rest of part A may change the rule)*
+- [x] All ops above work, `scrub` through a new target next to `PageTarget` with a seek at most every 250 ms. Shortcut keys go out only while the app is in front and has a video. `[fake]`
+- [x] One player at a time stays true (ADR-022 decision 5): the E13-S10 tests pass unchanged. `[fake]`
+- [ ] The session is followed only while a client is connected and the app is in front. The hub stays within NFR-PERF-05 with the app paused in front for 10 minutes; recorded in `testing.md` §6. `[device]` *(built and tested with fakes; the CPU run on the Pi is open)*
+- [x] The log never has a video title or address. `[fake]`
 
 #### C. iOS, then Android (same behavior)
 
-- [ ] In all layouts, the YouTube app in front keeps the D-pad as the main surface and shows a strip with title, seek bar, −10 s, play/pause, +10 s, next, subtitles and speed −/+. The D-pad does not move when a video starts. `[fake]`
-- [ ] The full player shows artwork, title, channel, previous, and an "In YouTube" badge. It has no queue, speed value, track menus or Full screen switch. `[fake]`
-- [ ] Only the controls in `controls` are shown. An unknown one is ignored. `[fake]`
-- [ ] The touch surface keeps sending D-pad swipes while the app is in front (`TouchRules.scrubs` stays false). Scrubbing is on the seek bar. `[fake]`
+- [x] In all layouts, the YouTube app in front keeps the D-pad as the main surface and shows a strip with title, seek bar, −10 s, play/pause, +10 s, next, subtitles and speed −/+. The D-pad does not move when a video starts. `[fake]` *(iOS and Android UI tests, layouts A to D; the classic layout has the same strip, not tested)*
+- [x] The full player shows artwork, title, channel, previous, and an "In YouTube" badge. It has no queue, speed value, track menus or Full screen switch. `[fake]`
+- [x] Only the controls in `controls` are shown. An unknown one is ignored. `[fake]` *(the web client has a browser test; on the phones the model tests cover the list)*
+- [x] The touch surface keeps sending D-pad swipes while the app is in front (`TouchRules.scrubs` stays false). Scrubbing is on the seek bar. `[fake]` *(the existing `TouchRules.scrubs` rule: mpv in front only)*
 - [ ] The lock-screen card and the Android media notification show the video with progress, play/pause, ±10 s and volume. `[phone]`
 - [ ] Labels for VoiceOver and TalkBack on every new button. `[phone]`
 
 #### D. Web client
 
-- [ ] The same strip, player and rules. The first load stays ≤150 KB compressed. Deno tests use the fixtures, and Playwright checks the strip on WebKit and Chromium against the fake hub. `[fake]`
+- [x] The same strip, player and rules. The first load stays ≤150 KB compressed. Deno tests use the fixtures, and Playwright checks the strip on WebKit and Chromium against the fake hub. `[fake]`
 
 #### E. Verification and docs
 
-- [ ] On the Pi: open a YouTube link with `mode: app`, then `seek_to`, `seek`, `next`, `subtitles` and `speed_step` with `tools/wsclient.py`. Each one is seen in a TV screenshot or in the reported position. Then Home, and Play now with another link: only one player sounds. `[device]`
-- [ ] E17: a test in both suites (`testNN_YouTubeAppControls` / `tNN_youTubeAppControls`): open the clip in the app, seek to 120 s, and read a position within 5 s of it. `--guided` gains the step `youtube-app-controls`. `[phone]`
+- [ ] On the Pi: open a YouTube link with `mode: app`, then `seek_to`, `seek`, `next`, `subtitles` and `speed_step` with `tools/wsclient.py`. Each one is seen in a TV screenshot or in the reported position. Then Home, and Play now with another link: only one player sounds. `[device]` *(open. The hub's new reading code was run read-only against the app: title, position, length, the five controls and the artwork.)*
+- [ ] E17: a test in both suites (`testNN_YouTubeAppControls` / `tNN_youTubeAppControls`): open the clip in the app, seek to 120 s, and read a position within 5 s of it. `--guided` gains the step `youtube-app-controls`. `[phone]` *(written, `test06c_YouTubeAppControls` and `t09c_youTubeAppControls`, guided step `youtube-app-controls`; compiled, not run)*
 - [ ] The owner uses it for an evening and says whether the strip is in the right place. `[manual]`
-- [ ] `api-protocol.md`, `architecture.md` (backend table, `apps.yaml` example), `testing.md`, `user-guide.md` (the app's controls, and that speed and subtitle state are only seen on the TV).
+- [x] `api-protocol.md`, `architecture.md` (backend table, `apps.yaml` example), `testing.md`, `user-guide.md` (the app's controls, and that speed and subtitle state are only seen on the TV).
 
 **Out of scope.** Menus for subtitles, audio and quality, and an exact speed (E13-S13). YouTube's "Up next" list. Likes and subscriptions. YouTube's Lounge API: it goes through Google (NFR-PRIV-01, ADR-024). Other apps with a media session.
 
@@ -714,3 +714,6 @@ _(append here)_
   - Checked on the Pi with the test page: extension 0.3.x, subtitles at 200 %, yellow and raised, Full screen on and off, close. Screenshots looked at.
 
 - **2026-12-28 · E13-S12 and E13-S13 specified (docs only, no code).** The owner asked for more convenient controls for a video in the YouTube app. S12 uses the app's MPRIS session and its own shortcuts (ADR-024, FR-PLAY-19). S13 is the menus over a private DevTools pipe (ADR-025, FR-PLAY-20): spike first, then the owner decides. The research was read-only on the Pi, because a video was open; no seek or shortcut was sent to the app. What was and was not shown is in both stories.
+
+- **2026-12-28 · E13-S12 built with fakes; the on-device part is open.** A video was playing on the Pi the whole time, so nothing was sent to the app and nothing was deployed (a deploy closes the app). Built: `MediaSessionBackend` reads and commands, `services/app_player.py`, `player: "app"`, `app_player`, ops `previous` and `speed_step`, `player_keys`, `GET /api/v1/artwork/{id}`; the strip and full player on iOS (`AppPlayer.swift`), Android (`AppPlayer.kt`) and the web client (`ui/app-player.js`). Choices not in the story: (1) `dbus-fast` for the 1 Hz read (ADR-024 findings); (2) `item.thumbnail` is a path on the hub, fetched with the token, because the app's artwork is a file on the Pi; (3) `item.url` is `""`; (4) a video needs artwork and the last one is held for 4 s (seen on the Pi); (5) the strip's place is kept while the app with id `youtube` is in front, with or without a video. The full player has no middle button for `speed_step` `toggle` (the story lists only −/+). Tests: hub 922, `swift test` 91, iOS UI tests (two new), Android unit tests and the emulator run (37, 3 older skips), Deno 189, Playwright 70. The Android emulator cannot capture bottom sheets, so the full player was looked at in the "Player" view. Follow-ups: run part A with the owner's OK; then deploy, the `[device]` boxes and E17.
+

@@ -480,6 +480,92 @@ label {
   right: 1.5rem;
 }
 
+/* The YouTube app's video (E13-S12). One height whatever is in it: the D-pad below must not move when a video starts. */
+.app-strip {
+  height: 10.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.app-strip[hidden] {
+  display: none;
+}
+
+.app-strip-video {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.app-strip-video[hidden] {
+  display: none;
+}
+
+.app-strip .app-strip-title {
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+
+.app-strip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.app-seek {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-seek[hidden] {
+  display: none;
+}
+
+.app-seek .scrubber {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-strip-buttons {
+  display: flex;
+  gap: 0.125rem;
+}
+
+.app-strip-buttons .btn {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  gap: 0.125rem;
+}
+
+.app-strip-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.sign {
+  font-weight: 700;
+}
+
+.app-controls .btn {
+  min-width: 0;
+  padding: 0.25rem 0;
+}
+
 .transport {
   display: flex;
   align-items: center;

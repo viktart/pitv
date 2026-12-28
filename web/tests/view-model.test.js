@@ -1,21 +1,25 @@
 import {
+  appName,
+  appOffers,
   closableName,
   connectionBanner,
   connectionLabel,
   formatCountdown,
   formatUptime,
   hostOf,
+  isAppVideo,
   onTvSummary,
   queueLabel,
   relativeTime,
+  showsAppStrip,
   speedLabel,
   SPEEDS,
   subtitleStep,
   systemFacts,
   trackMenus,
 } from '../app/core/view-model.js';
-import { parseServerMessage } from '../app/core/protocol.js';
-import { assertEquals } from './helpers.js';
+import { parsePlayback, parseServerMessage } from '../app/core/protocol.js';
+import { assert, assertEquals } from './helpers.js';
 
 Deno.test('the status pill says Connected, Connecting…, Reconnecting… or Offline', () => {
   assertEquals(connectionLabel('connected'), { label: 'Connected', tone: 'ok' });
@@ -175,4 +179,23 @@ Deno.test('Close app names what is in front, and is not offered on the home scre
 Deno.test('subtitle steps stay inside what the hub accepts', () => {
   assertEquals([subtitleStep.size(100, 1), subtitleStep.size(250, 1), subtitleStep.size(50, -1)], [125, 250, 50]);
   assertEquals([subtitleStep.lift(0, -1), subtitleStep.delay(0.5, -2)], [0, -0.5]);
+});
+
+Deno.test('the YouTube app strip: its video, its controls, and its place while the app is in front (E13-S12)', () => {
+  const read = (/** @type {string} */ name) =>
+    parsePlayback(JSON.parse(Deno.readTextFileSync(new URL(`../../protocol/fixtures/${name}`, import.meta.url))).data);
+  const full = read('evt_playback_app.json');
+  assert(isAppVideo(full));
+  assert(['seek', 'next', 'previous', 'subtitles', 'speed_step'].every((c) => appOffers(full, c)));
+  assertEquals(read('evt_playback_app_minimal.json').app_player?.controls, []);
+  const unknown = read('evt_playback_app_unknown_control.json');
+  assert(appOffers(unknown, 'subtitles') && !appOffers(unknown, 'next'));
+
+  const youtube = { app: 'youtube', app_id: 'rocks.shy.VacuumTube' };
+  const launcher = { app: 'launcher', app_id: 'pitv-launcher' };
+  const idle = parsePlayback({ status: 'idle' });
+  assert(showsAppStrip({ foreground: youtube, playback: idle }), 'the place is kept without a video');
+  assert(!showsAppStrip({ foreground: launcher, playback: idle }));
+  assert(!isAppVideo(idle) && !isAppVideo(null) && !appOffers(null, 'seek'));
+  assertEquals([appName('youtube'), appName('peertube')], ['YouTube', 'Peertube']);
 });

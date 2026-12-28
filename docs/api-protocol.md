@@ -177,7 +177,7 @@ Response `202`:
 
 - A link that no installed, visible app opens (`open_urls` is a list of URL prefixes in `apps.yaml`) behaves like `auto`, and `result` says what happened (`starting` or `opened_in_browser`). A remembered "always open in the YouTube app" therefore still works for other links.
 - `422 invalid_args` when `app` is given but is not an app that opens links, is hidden, does not open this link or is not installed.
-- Opening a link in the app pauses mpv (like Home does) and the app plays on its own: the hub has no title, position or seek for it. mpv and the app never play at once: Play now, the phone's Play for the paused mpv, and Home all pause the app.
+- Opening a link in the app pauses mpv (like Home does) and the app plays on its own; the hub shows and controls it as `player: "app"` while it is in front (see "Which player"). mpv and the app never play at once: Play now, the phone's Play for the paused mpv, and Home all pause the app.
 - A client that does not know `app` or `opened_in_app` must not send or expect them: ask `GET /api/v1/play/options` first.
 
 ### `GET /api/v1/play/options?url=<text>`
@@ -198,6 +198,7 @@ The choices to offer for a link, in the order to show them (ADR-022). Starts not
 
 | Method & path | Body | Response |
 |---|---|---|
+| `GET /api/v1/artwork/{id}` | — | The picture (`image/png` or `image/jpeg`) of the video in the YouTube app, at the path `state.playback.item.thumbnail` gives (E13-S12). Same auth as every route. `404` once a few newer pictures have taken its place |
 | `GET /api/v1/bluetooth` | — | `BluetoothState` (§3.4) |
 | `GET /api/v1/apps` | — | `{"apps": [App]}` |
 | `POST /api/v1/apps/{id}/launch` | — | `202 {"result": "launched" \| "focused"}` |
@@ -291,9 +292,12 @@ Events:
 
 Position updates arrive as `playback` events at 1 Hz while playing.
 
-**Which player, and its menus** (E13-S11, ADR-023). `state.playback` and `evt playback` gain four optional fields:
+**Which player, and its menus** (E13-S11, ADR-023; E13-S12, ADR-024). `state.playback` and `evt playback` gain optional fields:
 
-- `player`: `"mpv"` or `"page"`; absent means `mpv`. `"page"` is a video in a web page, reported by the hub's browser extension. It is what "now playing" means only while the browser is in the foreground; otherwise the state describes mpv as before. A page video has `item.id` `"page"`, `item.source` `"browser"`, `item.url` the page's address, `queue` `[]`, and `status` `loading`, `playing` or `paused`.
+- `player`: `"mpv"`, `"page"` or `"app"`; absent means `mpv`. `"page"` is a video in a web page, reported by the hub's browser extension. It is what "now playing" means only while the browser is in the foreground; otherwise the state describes mpv as before. A page video has `item.id` `"page"`, `item.source` `"browser"`, `item.url` the page's address, `queue` `[]`, and `status` `loading`, `playing` or `paused`.
+  `"app"` is the video of an app that opens links (the YouTube app), read from its media session. It is what "now playing" means only while that app is in front and its session has a video. It has `item` = `{"id": "app", "url": "", "title", "thumbnail", "source": "app"}`, `queue` `[]`, `status` `playing` or `paused`, `position` and `duration` or `null`, `live` `false`, and `tracks`, `page` and `subtitle_style` `null`. `speed` is always `1.0` and means "unknown": clients show no speed value or presets for it.
+- `item.thumbnail` is an `http(s)` address, or a path on this hub that starts with `/api/v1/artwork/`. A client fetches a path from the hub it is paired with, with its token.
+- `app_player` (only with `player: "app"`): `{"app": "<apps.yaml id>", "artist": "<channel>" | null, "controls": [...]}`. `controls` names what works for this video: `"seek"` (`seek`, `seek_to`, `scrub`), `"next"`, `"previous"`, `"subtitles"`, `"speed_step"`. Clients show only the listed controls and ignore names they do not know. Play and pause always work.
 - `tracks`: `{"subtitles": [Track] | null, "audio": [Track] | null, "quality": [Track] | null, "season": [Track] | null, "episode": [Track] | null}` or `null`. `Track` = `{"id", "label", "lang", "selected"}`. `id` is opaque: a client only sends it back. `null` for a kind means that the player cannot tell or cannot switch it. At most 50 entries per kind, labels at most 80 characters. mpv fills `subtitles` and `audio`; the other three are always `null` for it. `season` and `episode` are the menus of a series in a web page.
 - `page` (only with `player: "page"`): `{"origin": "<host of the frame with the video>", "top_host": "<host of the page>", "fill": false, "adapter": "<name>" | null}`.
 - `subtitle_style`: `{"size": 100, "lift": 0, "background": "default" | "on" | "off", "yellow": false, "delay": 0.0}`, or `null` when the video has no subtitle tracks (clients hide the control). `size` is a percentage of the player's own size (50 to 250), `lift` is how many text lines the subtitles are raised (0 to 10), `delay` is in seconds (−60 to 60, positive shows them later). The hub remembers everything except `delay`, which belongs to one video, and applies it to both players. The defaults leave the player's own look alone.
@@ -341,7 +345,7 @@ Rate limits per connection:
 | `text` | `{"text": "zażółć gęślą jaźń"}` (≤4096 bytes) | `{}` |
 | `nav` | `{"to": "home" \| "desktop" \| "tv"}` | `{"foreground": "…"}` |
 | `play` | Same as `POST /api/v1/play` body | Same as its response |
-| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "subtitles" \| "audio_track" \| "select_track" \| "fill" \| "subtitle_style", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0. `select_track`, `fill` and `subtitle_style`: see below | `{}` |
+| `playback` | `{"op": "toggle" \| "play" \| "pause" \| "stop" \| "seek" \| "seek_to" \| "scrub" \| "speed" \| "next" \| "previous" \| "subtitles" \| "audio_track" \| "select_track" \| "fill" \| "subtitle_style" \| "speed_step", "value": …}`. `seek` value: relative seconds (default ± `seek_step_s`). `seek_to`: absolute seconds. `scrub`: see below. `speed`: 0.25–3.0. `select_track`, `fill` and `subtitle_style`: see below | `{}` |
 | `queue` | `{"op": "list" \| "remove" \| "clear" \| "move", "item_id": "…", "index": 2}` | `{"queue": [Item]}` |
 | `volume` | `{"op": "set" \| "step" \| "mute" \| "unmute" \| "toggle_mute", "value": 50}`. `step` value ± percent, default 5. With `tv.volume_target: cec` in the hub's config, `step` (one press, whatever its size) and the mute ops press the TV's buttons over HDMI-CEC, `level` and `muted` stay the Pi's, `set` still sets the Pi, and a TV that does not answer gives `unavailable` | `{"level", "muted"}` |
 | `audio_output` | `{"op": "list" \| "set", "sink_id": "…"}` | `{"sinks": [{"id", "name", "default"}]}` |
@@ -367,6 +371,14 @@ Rate limits per connection:
 - With `player: "page"`, `toggle`, `play`, `pause`, `stop` (pause and fill off), `seek`, `seek_to`, `scrub` and `speed` act on the page video. `next` presses the player's own "next episode" and answers `not_implemented` when the page has none. `subtitles` and `audio_track` still cycle.
 - Errors from the page: `unavailable` with `details.reason` `gone` (the video or the extension went away), `blocked_by_browser` (the browser wants a tap first; the hub also sends that connection a `toast`) or `unsupported`; `timeout` when the browser does not answer within 1.5 s.
 - **One player at a time:** `play` (and anything else that starts or resumes mpv) pauses a playing page video first, and Home pauses it (unless `playback.home_behavior` is `background`).
+
+**`playback` with a video in an app** (E13-S12, optional: `api` is not bumped).
+
+- New ops: `previous`, and `speed_step` with `value` `"down"`, `"up"` or `"toggle"` (between normal speed and the last other one). With mpv or a page video both answer `not_implemented`.
+- With `player: "app"`: `toggle`, `play`, `pause`, `seek`, `seek_to`, `scrub`, `next`, `previous`, `subtitles` (on/off) and `speed_step`. `stop` pauses and never closes the app. `speed`, `audio_track`, `select_track`, `subtitle_style` and `fill` answer `not_implemented`, and so does an op whose control is not listed.
+- `subtitles` and `speed_step` press the app's own shortcuts (`player_keys` in `apps.yaml`). The hub cannot read what they did. The network names an operation, never a key.
+- `unavailable` with `details.reason` `gone`: the app is still in front but the video it played has gone.
+- `play` pauses mpv and a page video first (one player at a time).
 
 **`playback` op `scrub`** (E10-S11, optional: `api` is not bumped). `value` is `{"phase": "begin" | "move" | "end" | "cancel", "position": <absolute seconds>}`. It lets the touch surface move through a video like the Apple TV remote:
 

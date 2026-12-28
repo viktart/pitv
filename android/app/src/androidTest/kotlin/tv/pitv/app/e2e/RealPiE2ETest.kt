@@ -378,6 +378,30 @@ class RealPiE2ETest {
         w.hubCmd("close_app", JSONObject().put("app", "youtube"))
     }
 
+    /**
+     * E13-S12: the video of the YouTube app is in Now Playing: the phone's strip pauses and plays it, and a seek lands. An ad at
+     * the start of the clip can make this fail; run it again.
+     */
+    @Test fun t09c_youTubeAppControls() {
+        launchConnected()
+        w.hubCmd("playback", JSONObject().put("op", "stop"))
+        w.hubCmd("play", JSONObject().put("url", w.videoUrl).put("mode", "app").put("source", "e2e"))
+        expectHub("the app's video is what plays", "playback.player", "equals" to "app", timeoutS = 60.0)
+        expectHub("and it is playing", "playback.status", "equals" to "playing", timeoutS = 30.0)
+        waitTag("app-strip-title")
+        w.step(testName.methodName, "info", "the strip is up", screenshot = true)
+        rule.onNodeWithTag("app-play").performClick()
+        assertTrue("the strip paused the app", poll(5_000) { w.piMedia("vacuumtube") == "Paused" })
+        w.hubCmd("playback", JSONObject().put("op", "seek_to").put("value", 120))
+        expectHub("the position is at 2:00", "playback.position", "gt" to "115", timeoutS = 10.0)
+        expectHub("and not past it", "playback.position", "lt" to "125", timeoutS = 5.0)
+        rule.onNodeWithTag("app-play").performClick()
+        assertTrue("and plays again", poll(5_000) { w.piMedia("vacuumtube") == "Playing" })
+        w.hubCmd("nav", JSONObject().put("to", "home"))
+        expectHub("Home brings the launcher back", "foreground.app", "equals" to "launcher", timeoutS = 10.0)
+        w.hubCmd("close_app", JSONObject().put("app", "youtube"))
+    }
+
     // ---- 11 trackpad
 
     @Test fun t10_trackpadMovesScrollsClicksAndRightClicks() {

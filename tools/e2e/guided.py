@@ -83,6 +83,11 @@ STEPS = [
                "Open the YouTube app on the phone, pick any video, Share → Pi TV. Check that 'Open in YouTube' is the FIRST button, "
                "then tap it. The video should open in the YouTube app on the TV, and the YouTube app on the phone stays in front.",
                hub_until("foreground.app", lambda v: v == "youtube", 90), stop_playback),
+    GuidedStep("youtube-app-controls", "both", "Controls for a video in the YouTube app (E13-S12)",
+               "With a video playing in the YouTube app on the TV, look at the app on the phone: title, seek bar, −10/+10, next, "
+               "subtitles and slower/faster next to the D-pad. Press each and watch the TV. Open the full player ('In YouTube'), "
+               "then lock the phone: the card shows the video with progress.",
+               hub_until("playback.player", lambda v: v == "app", 120), None),
     GuidedStep("share-browser", "both", "Share sheet from the browser",
                "In Safari (iOS) or Chrome (Android) open a YouTube video page, Share → Pi TV → play.", playing(), stop_playback),
     GuidedStep("share-queue", "both", "Add to queue while playing",

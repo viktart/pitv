@@ -1,4 +1,5 @@
-"""Pure helpers for the two players behind one ``state.playback`` (E13-S11, ADR-023)."""
+"""Pure helpers for the players behind one ``state.playback``: mpv, a video in a web page (E13-S11, ADR-023) and an app's
+(E13-S12, ADR-024, whose state is in ``app_player``)."""
 
 from __future__ import annotations
 
@@ -9,14 +10,17 @@ from urllib.parse import urlsplit
 from ..api import models as m
 from ..api.bridge import PageVideo
 
-Player = Literal["mpv", "page"]
+Player = Literal["mpv", "page", "app"]
 
 
-def active_player(page: PageVideo | None, foreground_app_id: str, browser_app_id: str) -> Player:
-    """The page video is what the phone controls only while the browser that holds it is in front.
+def active_player(page: PageVideo | None, foreground_app_id: str, browser_app_id: str, app_window: str | None = None) -> Player:
+    """The page video is what the phone controls only while the browser that holds it is in front, and an app's video (whose
+    window is ``app_window``) only while that app is.
 
-    Otherwise mpv: a video paused behind the browser is kept and comes back when mpv is in front again.
+    Otherwise mpv: a video paused behind them is kept and comes back when mpv is in front again.
     """
+    if app_window and foreground_app_id == app_window:
+        return "app"
     if page is not None and browser_app_id and foreground_app_id == browser_app_id:
         return "page"
     return "mpv"

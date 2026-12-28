@@ -5,7 +5,7 @@
 // E15-S06…S08 plug in.
 
 import { hasMedia } from '../core/remote.js';
-import { closableName, connectionBanner, connectionLabel, onTvSummary } from '../core/view-model.js';
+import { closableName, connectionBanner, connectionLabel, onTvSummary, showsAppStrip } from '../core/view-model.js';
 import { h } from './dom.js';
 
 /**
@@ -57,20 +57,24 @@ export function createShell({ store, closeFront = () => {} }) {
   /** @param {string} name @param {string} aria */
   const slot = (name, aria) =>
     h('section', { class: 'slot placeholder', 'data-slot': name, 'aria-label': aria }, h('p', { class: 'dim' }, aria));
+  const strip = h('section', { class: 'app-strip', 'aria-label': 'YouTube video', hidden: true });
   const slots = {
+    strip,
     surface: slot('surface', 'Control surface'),
     controls: slot('controls', 'Back, Home, Desktop and transport'),
     volume: slot('volume', 'Volume'),
   };
   const controls = h('div', { class: 'controls' }, slots.surface, slots.controls, slots.volume);
 
+  const card = h('section', { class: 'card', 'aria-label': 'On the TV' }, h('h2', {}, 'On the TV'), onTv, player);
   const element = h(
     'div',
     { class: 'screen shell', dataset: { connection: 'offline' } },
     h('header', { class: 'topbar' }, pill, close, sheetButton('settings', 'Settings', 'quiet')),
     banner,
     notice,
-    h('section', { class: 'card', 'aria-label': 'On the TV' }, h('h2', {}, 'On the TV'), onTv, player),
+    card,
+    strip,
     controls,
     toast,
     h(
@@ -93,6 +97,9 @@ export function createShell({ store, closeFront = () => {} }) {
     banner.hidden = text === '';
     onTv.textContent = onTvSummary(state);
     player.hidden = !hasMedia(state.playback);
+    strip.hidden = !showsAppStrip(state); // the YouTube app's strip takes the card's place
+    card.hidden = !strip.hidden;
+    strip.inert = state.connection !== 'connected';
     const name = closableName(state.foreground);
     close.hidden = name === null || state.connection !== 'connected';
     close.setAttribute('aria-label', name === null ? 'Close app' : `Close ${name}`);

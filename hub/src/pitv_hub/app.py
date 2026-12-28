@@ -197,6 +197,8 @@ class HubContext:
             self.windows_service.start()
         if self.audio_service is not None:
             self.audio_service.start()
+        if self.playback is not None:
+            self.playback.app_player.start()
 
     def _launcher_paths(self) -> tuple[Path, Path]:
         base = Path.home() / ".config" / "flex-launcher"
@@ -236,6 +238,8 @@ class HubContext:
         self.background.clear()
         if self.input is not None:
             await self.input.stop()
+        if self.playback is not None:
+            await self.playback.app_player.stop()
         if self.windows_service is not None:
             await self.windows_service.stop()
         if self.audio_service is not None:
@@ -303,6 +307,11 @@ def build_context(
     cm.on_reload = ctx._on_reload
     devices.on_revoked = ctx._on_device_revoked
     register_core_commands(ctx)
+    if fake:
+        from .backends.fake import FakeMedia
+
+        if isinstance(backends.media, FakeMedia):
+            backends.media.clock = clock.monotonic  # its videos run on the hub's clock
     if fake and os.environ.get("PITV_FAKE_APP_WINDOWS"):
         _wire_fake_app_windows(ctx)
     return ctx
@@ -310,8 +319,9 @@ def build_context(
 
 def _wire_fake_app_windows(ctx: HubContext) -> None:
     """The fake hub (opt-in, ``PITV_FAKE_APP_WINDOWS=1``): starting an app opens its window, so the foreground follows it, and an app
-    that opens links gets a playing media session, like VacuumTube on the Pi. Client tests use it (E13-S10)."""
-    from .backends.fake import FakeMedia, FakeProcess, FakeWindows
+    that opens links gets a playing media session with a video, like VacuumTube on the Pi. Client tests use it (E13-S10, S12)."""
+    from .backends.fake import FakeMedia, FakeProcess, FakeVideo, FakeWindows
+    from .icons import render_icon
 
     process, windows, media = ctx.backends.process, ctx.backends.windows, ctx.backends.media
     if not (isinstance(process, FakeProcess) and isinstance(windows, FakeWindows) and isinstance(media, FakeMedia)):
@@ -328,21 +338,26 @@ def _wire_fake_app_windows(ctx: HubContext) -> None:
             return
         windows.close_window(entry.app_id)  # a second launch of a single-instance app raises its one window again
         windows.open(entry.app_id, entry.title)
-        if entry.url_args:
+        if entry.url_args and any(a.startswith("https://") for a in argv):  # opened with a link: it plays that video
             program = os.path.basename(argv[0])
             media.found = {k: v for k, v in media.found.items() if v.process != program}
-            media.add(program, "Playing")
+            bus = media.add(program, "Playing")
+            art = "file:///tmp/fake-artwork"
+            media.pictures[art] = render_icon("video_library", 256)
+            media.set_video(bus, FakeVideo(title="Big Buck Bunny", artist="Blender", art_url=art))
 
     process.on_spawn = opened
 
     close = windows.close
 
     async def close_and_exit(app_id: str) -> bool:
-        """A real app ends with its window."""
+        """A real app ends with its window, and its media session with it."""
         found = await close(app_id)
         for a in ctx.config.bundle.apps:
             if found and a.app_id == app_id:
                 process.exit(f"app:{a.id}")
+                if a.url_args and a.command:
+                    media.found = {k: v for k, v in media.found.items() if v.process != os.path.basename(a.command[0])}
         return found
 
     windows.close = close_and_exit  # type: ignore[method-assign]

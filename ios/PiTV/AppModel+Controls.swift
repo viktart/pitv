@@ -20,6 +20,12 @@ extension AppModel {
     }
     var isPlaying: Bool { playback.map { $0.status == "playing" && !$0.paused } ?? false }
 
+    /// The video of the YouTube app in front (E13-S12).
+    var appVideo: PlaybackState? { hasMedia && playback?.isApp == true ? playback : nil }
+    /// The layouts keep the strip's place while the YouTube app is in front, with or without a video, so that the D-pad does
+    /// not move when one starts. "youtube" is the id of the one app the hub ships that has a video to show.
+    var showsAppStrip: Bool { appVideo != nil || hubState?.foreground.app == "youtube" }
+
     func play(url: URL, mode: PlayMode = .now) {
         Task {
             let r = await send("play", .object(["url": .string(url.absoluteString), "mode": .string(mode.rawValue), "source": "app-ios"]))

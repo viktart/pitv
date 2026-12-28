@@ -6,6 +6,8 @@ import { browserTimers } from '../core/client.js';
 import { hasMedia, isPlaying } from '../core/remote.js';
 import { SwipeMachine } from '../core/swipe.js';
 import { clockText, deltaText, scrubs, SkipAccumulator, TouchGesture } from '../core/touch.js';
+import { appOffers } from '../core/view-model.js';
+import { mountAppStrip } from './app-player.js';
 import { h } from './dom.js';
 import { bindPress } from './press.js';
 import { icon } from './svg.js';
@@ -221,6 +223,7 @@ export function createTransport({ store, remote, haptics }) {
     play.replaceChildren(icon(media ? (playing ? 'pause' : 'play') : 'play'));
     play.setAttribute('aria-label', media ? (playing ? 'Pause' : 'Play') : 'Play/Pause');
     back.disabled = forward.disabled = !media; // nothing to seek in when nothing is loaded
+    back.hidden = forward.hidden = state.playback?.player === 'app' && !appOffers(state.playback, 'seek');
   });
   return {
     element: h('div', { class: 'transport', role: 'group', 'aria-label': 'Playback' }, back, play, forward),
@@ -272,10 +275,10 @@ export function createVolume({ store, remote, haptics }) {
 
 /**
  * @param {object} options
- * @param {{ slots: { surface: HTMLElement, controls: HTMLElement, volume: HTMLElement }, openSheet: (id: string) => void }} options.shell
+ * @param {{ slots: { strip: HTMLElement, surface: HTMLElement, controls: HTMLElement, volume: HTMLElement }, openSheet: (id: string) => void }} options.shell
  * @param {Parameters<typeof createTrackpad>[0]['client']} options.client the hub client (pointer channel)
  * @param {{ supported: boolean, acquire: () => Promise<void>, release: () => Promise<void> }} options.wakeLock
- * @param {Parameters<typeof createTransport>[0]['store']} options.store
+ * @param {Parameters<typeof createTransport>[0]['store'] & { get: () => import('../core/store.js').AppState }} options.store
  * @param {ReturnType<typeof import('../core/remote.js').createRemote>} options.remote
  * @param {ReturnType<typeof import('../core/prefs.js').createPrefs>} options.prefs
  * @param {{ tap: (ms?: number) => void }} options.haptics
@@ -360,6 +363,16 @@ export function mountRemote({ shell, store, remote, client, wakeLock, prefs, hap
   const transport = createTransport({ store, remote, haptics });
   controls.replaceChildren(nav, transport.element);
 
+  // --- the YouTube app's video, next to the D-pad
+  const disposeStrip = mountAppStrip({
+    element: shell.slots.strip,
+    store,
+    remote,
+    haptics,
+    timers,
+    openPlayer: () => shell.openSheet('player'),
+  });
+
   // --- volume: − · mute · +
   const volumeRow = createVolume({ store, remote, haptics });
   volume.replaceChildren(volumeRow.element);
@@ -371,6 +384,7 @@ export function mountRemote({ shell, store, remote, client, wakeLock, prefs, hap
       void wakeLock.release();
       transport.dispose();
       volumeRow.dispose();
+      disposeStrip();
     },
   };
 }

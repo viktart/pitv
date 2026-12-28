@@ -166,6 +166,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun http(): HubHttp? =
         hub.value?.let { h -> store.token(h.id)?.let { HubHttp(h.httpBase, it, Pinning.pinnedClient(defaultOkHttp(), h.tlsFingerprint)) } }
 
+    /** The picture of the YouTube app's video, which only the hub has (E13-S12). Null when it cannot be had. */
+    suspend fun picture(path: String): ByteArray? = runCatching { http()?.picture(path) }.getOrNull()
+
     fun refreshLists() =
         viewModelScope.launch {
             val h = http() ?: return@launch
@@ -294,6 +297,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         value: Double,
     ) {
         cmd("playback", buildJsonObject { put("op", op); put("value", value) })
+    }
+
+    /**
+     * A control of the YouTube app's video (E13-S12): "next", "previous", "subtitles", or "speed_step" with "down" or "up".
+     * The hub can refuse it: its answer shows.
+     */
+    fun appControl(
+        op: String,
+        value: String? = null,
+    ) {
+        cmd("playback", buildJsonObject { put("op", op); value?.let { put("value", it) } })
     }
 
     /** Play/pause: the player when media is loaded, else the media key (YouTube in a browser, etc.). */

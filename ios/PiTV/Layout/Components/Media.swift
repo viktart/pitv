@@ -8,16 +8,42 @@ enum TimeFormat {
     }
 }
 
+/// The picture of what plays: a web address, or a path on the hub (the YouTube app's), which needs this phone's token.
 struct Artwork: View {
+    @Environment(AppModel.self) private var model
     let url: String?
+    @State private var hubPicture: (path: String, image: UIImage)?
+    private static let cache = NSCache<NSString, UIImage>()
+
     var body: some View {
-        AsyncImage(url: url.flatMap(URL.init(string:))) { phase in
-            switch phase {
-            case .success(let image): image.resizable().aspectRatio(16 / 9, contentMode: .fill)
-            default: Theme.accentFill.overlay(Image(systemName: "play.fill").foregroundStyle(Theme.accentText))
+        Group {
+            if let url, HubHTTP.isHubPicture(url) {
+                if let hubPicture, hubPicture.path == url { fill(Image(uiImage: hubPicture.image)) } else { placeholder }
+            } else {
+                AsyncImage(url: url.flatMap(URL.init(string:))) { phase in
+                    switch phase {
+                    case .success(let image): fill(image)
+                    default: placeholder
+                    }
+                }
             }
         }
+        .task(id: url) { await load() }
         .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View { Theme.accentFill.overlay(Image(systemName: "play.fill").foregroundStyle(Theme.accentText)) }
+
+    private func fill(_ image: Image) -> some View { image.resizable().aspectRatio(16 / 9, contentMode: .fill) }
+
+    private func load() async {
+        guard let url, HubHTTP.isHubPicture(url), let http = model.http else { return }
+        let key = "\(http.base.absoluteString)\(url)" as NSString
+        var image = Self.cache.object(forKey: key)
+        if image == nil, let data = try? await http.picture(url) { image = UIImage(data: data) }
+        guard let image else { return }
+        Self.cache.setObject(image, forKey: key)
+        hubPicture = (url, image)
     }
 }
 
@@ -161,7 +187,9 @@ struct PlayerPanel: View {
     private let speeds: [Double] = [1, 1.25, 1.5, 2]
 
     var body: some View {
-        if let pb = model.playback, model.hasMedia {
+        if let pb = model.playback, pb.isApp, model.hasMedia {
+            AppPlayerPanel(playback: pb)
+        } else if let pb = model.playback, model.hasMedia {
             VStack(spacing: 14) {
                 Artwork(url: pb.item?.thumbnail).frame(maxWidth: .infinity).aspectRatio(16 / 9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.border, lineWidth: 1))

@@ -1,0 +1,32 @@
+{
+  "t": "evt",
+  "evt": "playback",
+  "data": {
+    "status": "playing",
+    "item": {
+      "id": "app",
+      "url": "",
+      "title": "A Video",
+      "thumbnail": "/api/v1/artwork/0123456789abcdef0123456789abcdef",
+      "source": "app"
+    },
+    "position": 613.5,
+    "duration": 1800.0,
+    "paused": false,
+    "speed": 1.0,
+    "live": false,
+    "queue": [],
+    "player": "app",
+    "app_player": {
+      "app": "youtube",
+      "artist": "A Channel",
+      "controls": [
+        "seek",
+        "next",
+        "previous",
+        "subtitles",
+        "speed_step"
+      ]
+    }
+  }
+}

@@ -63,13 +63,20 @@ fun RemoteScreen(vm: AppModel) {
 @Composable
 fun DPad(vm: AppModel) {
     val pb by vm.playback.collectAsState()
+    val state by vm.hubState.collectAsState()
     var url by remember { mutableStateOf("") }
+    var player by remember { mutableStateOf(false) }
     val btn = Modifier.heightIn(min = 56.dp)
-    pb?.item?.let { Text(it.title ?: it.url, style = MaterialTheme.typography.bodyLarge) }
-    pb?.let { p ->
-        if (p.isPage) InBrowserBadge()
-        ScrubBar(vm, p)
-        PlayerExtras(vm, p)
+    if (state.showsAppStrip) {
+        AppStripSlot(vm, { player = true })
+        if (player) PlayerSheet(vm) { player = false }
+    } else {
+        pb?.item?.let { Text(it.title ?: it.url, style = MaterialTheme.typography.bodyLarge) }
+        pb?.let { p ->
+            if (p.isPage) InBrowserBadge()
+            ScrubBar(vm, p)
+            PlayerExtras(vm, p)
+        }
     }
     pb?.queue?.takeIf { it.isNotEmpty() }?.let { q ->
         Text("Up next (${q.size})", style = MaterialTheme.typography.titleSmall)

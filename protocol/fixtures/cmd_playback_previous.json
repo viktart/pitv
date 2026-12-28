@@ -1,0 +1,8 @@
+{
+  "t": "cmd",
+  "id": 41,
+  "cmd": "playback",
+  "args": {
+    "op": "previous"
+  }
+}

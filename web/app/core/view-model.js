@@ -77,6 +77,31 @@ export function speedLabel(factor) {
   return `${Number(factor.toFixed(2))}×`;
 }
 
+/** The video of the YouTube app is what plays (E13-S12). @param {import('./protocol.js').Playback | null} playback */
+export function isAppVideo(playback) {
+  return playback !== null && playback.player === 'app' &&
+    (playback.status === 'playing' || playback.status === 'paused');
+}
+
+/** Whether the app's video offers a control. @param {import('./protocol.js').Playback | null} playback @param {string} control */
+export function appOffers(playback, control) {
+  return playback?.app_player?.controls.includes(control) ?? false;
+}
+
+/**
+ * The strip keeps its place while the YouTube app is in front, with or without a video, so that the D-pad does not move
+ * when one starts. `youtube` is the id of the one app the hub ships that has a video to show.
+ * @param {{ foreground: import('./protocol.js').Foreground | null, playback: import('./protocol.js').Playback | null }} state
+ */
+export function showsAppStrip(state) {
+  return isAppVideo(state.playback) || state.foreground?.app === 'youtube';
+}
+
+/** "YouTube" for its apps.yaml id, else the id with a capital. @param {string} app */
+export function appName(app) {
+  return app === 'youtube' ? 'YouTube' : app.charAt(0).toUpperCase() + app.slice(1);
+}
+
 /** Speeds offered as chips (hub accepts 0.25 to 3.0). */
 export const SPEEDS = Object.freeze([1, 1.25, 1.5, 2]);
 

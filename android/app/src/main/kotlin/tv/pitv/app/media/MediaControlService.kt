@@ -37,6 +37,8 @@ import tv.pitv.app.SecureStore
 import tv.pitv.core.ConnectionState
 import tv.pitv.core.HubClient
 import tv.pitv.core.HubEvent
+import tv.pitv.core.HubHttp
+import tv.pitv.core.isHubPicture
 import tv.pitv.core.OkHttpTransport
 import tv.pitv.core.Pinning
 import tv.pitv.core.defaultOkHttp
@@ -53,6 +55,7 @@ import tv.pitv.core.defaultOkHttp
  */
 class MediaControlService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var pictures: HubHttp? = null
     private var client: HubClient? = null
     private var session: MediaSession? = null
     private var hubName = "Pi TV"
@@ -150,6 +153,7 @@ class MediaControlService : Service() {
             return false
         }
         hubName = hub.name
+        pictures = HubHttp(hub.httpBase, token, Pinning.pinnedClient(defaultOkHttp(), hub.tlsFingerprint))
         val c = HubClient(scope, OkHttpTransport(Pinning.pinnedClient(defaultOkHttp(), hub.tlsFingerprint)), hub.wsUrl, token)
         client = c
         c.start()
@@ -360,9 +364,16 @@ class MediaControlService : Service() {
                 val bitmap =
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            defaultOkHttp().newCall(Request.Builder().url(url).build()).execute().use { r ->
-                                if (r.isSuccessful) r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } else null
-                            }
+                            // A path on the hub (the YouTube app's picture) needs the token; a web address is fetched as it is.
+                            val bytes =
+                                if (isHubPicture(url)) {
+                                    pictures?.picture(url)
+                                } else {
+                                    defaultOkHttp().newCall(Request.Builder().url(url).build()).execute().use { r ->
+                                        if (r.isSuccessful) r.body?.bytes() else null
+                                    }
+                                }
+                            bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                         }.getOrNull()
                     }
                 if (bitmap != null && artUrl == url) {

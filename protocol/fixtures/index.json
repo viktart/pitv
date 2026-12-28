@@ -242,6 +242,21 @@
     },
     "cmd_playback_subtitle_style.json": {
       "kind": "ws.client.cmd"
+    },
+    "evt_playback_app.json": {
+      "kind": "ws.evt"
+    },
+    "evt_playback_app_minimal.json": {
+      "kind": "ws.evt"
+    },
+    "evt_playback_app_unknown_control.json": {
+      "kind": "ws.evt"
+    },
+    "cmd_playback_previous.json": {
+      "kind": "ws.client.cmd"
+    },
+    "cmd_playback_speed_step.json": {
+      "kind": "ws.client.cmd"
     }
   }
 }

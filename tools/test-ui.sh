@@ -36,3 +36,7 @@ run_ui PiTVUITests
 "${root}/hub/.venv/bin/python" "${root}/tools/fake-page-video.py" --series >"${work}/page.log" 2>&1 &
 page_pid=$!
 TEST_RUNNER_PITV_UI_PAGE=1 run_ui PiTVUITests/PageVideoUITests
+kill "${page_pid}" 2>/dev/null || true
+
+# E13-S12: the video of the YouTube app (the fake hub gives an opened app a window and a media session)
+TEST_RUNNER_PITV_UI_APP=1 run_ui PiTVUITests/AppVideoUITests

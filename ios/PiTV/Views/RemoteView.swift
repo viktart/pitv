@@ -4,12 +4,13 @@ import SwiftUI
 struct RemoteView: View {
     @Environment(AppModel.self) private var model
     @State private var typing = false
+    @State private var showPlayer = false
     @State private var text = ""
 
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.Space.l) {
-                NowPlayingCard()
+                if model.showsAppStrip { AppStripSlot(onOpen: { showPlayer = true }) } else { NowPlayingCard() }
                 DPad()
                 HStack(spacing: Theme.Space.m) {
                     RemoteButton("Back", "chevron.backward") { model.key("back") }
@@ -34,6 +35,7 @@ struct RemoteView: View {
             .padding(Theme.Space.m)
         }
         .sheet(isPresented: $typing) { KeyboardSheet() }
+        .sheet(isPresented: $showPlayer) { PlayerSheet() }
     }
 }
 
@@ -131,7 +133,7 @@ struct NowPlayingCard: View {
         if let pb = model.hubState?.playback, pb.status != "idle" {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 HStack(spacing: Theme.Space.m) {
-                    AsyncImage(url: pb.item?.thumbnail.flatMap(URL.init(string:))) { $0.resizable().aspectRatio(16 / 9, contentMode: .fill) } placeholder: { Theme.background }
+                    Artwork(url: pb.item?.thumbnail)
                         .frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 8))
                     VStack(alignment: .leading) {
                         Text(pb.item?.title ?? pb.item?.url ?? "Loading…").font(Theme.body).lineLimit(2)

@@ -62,6 +62,11 @@ export function createRemote({ client, playback, onError = () => {} }) {
     /** @param {number} factor */
     speed: (factor) => run('playback', { op: 'speed', value: factor }),
     stop: () => run('playback', { op: 'stop' }),
+    /**
+     * A control of the YouTube app's video (E13-S12): `next`, `previous`, `subtitles`, or `speed_step` with `down`/`up`.
+     * @param {string} op @param {string} [value]
+     */
+    appControl: (op, value) => run('playback', value === undefined ? { op } : { op, value }),
     /** Choose a menu entry; `id` null turns subtitles off. @param {'subtitles' | 'audio' | 'quality' | 'season' | 'episode'} kind @param {string | null} id */
     selectTrack: (kind, id) => run('playback', { op: 'select_track', value: { kind, id } }),
     /** Full screen for a video in a web page, or back. @param {boolean} on */

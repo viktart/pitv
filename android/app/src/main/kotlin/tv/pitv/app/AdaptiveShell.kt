@@ -89,7 +89,8 @@ fun AdaptiveShell(vm: AppModel) {
                                 }
                             }
                         }
-                        JumpTo(vm) { allApps = true }
+                        // The YouTube app's video has its strip where "Jump to" is, below the D-pad, which so stays put.
+                        if (state.showsAppStrip) AppStripSlot(vm, { player = true }) else JumpTo(vm) { allApps = true }
                     }
                     TvContext.Player ->
                         if (pb.hasMedia && !alternate) {

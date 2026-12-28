@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .. import API_VERSION, MIN_CLIENT_API
 from ..logsetup import request_id
 from ..services import system as system_service
+from ..services.app_player import picture_type
 from . import bridge
 from . import models as m
 from .auth import (
@@ -193,6 +194,18 @@ def create_app(hub: HubContext, channel: Channel = "lan") -> FastAPI:
         """The choices to offer for a link, in the order to show them (E13-S10, ADR-022). Starts nothing, needs no network."""
         assert hub.playback is not None
         return (await hub.playback.play_options(url)).model_dump(mode="json")
+
+    @app.get("/api/v1/artwork/{art_id}")
+    async def artwork(art_id: str, _p: Principal = Auth) -> Response:
+        """The picture of the video in the YouTube app (E13-S12): the app only offers it as a file on the Pi."""
+        data = hub.playback.app_player.artworks.get(art_id) if hub.playback is not None else None
+        if data is None:
+            raise m.ApiError("not_found", "No such picture")
+        return Response(
+            content=data,
+            media_type=picture_type(data),
+            headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+        )
 
     @app.get("/api/v1/bluetooth")
     async def get_bluetooth(request: Request, p: Principal = Auth) -> dict[str, Any]:

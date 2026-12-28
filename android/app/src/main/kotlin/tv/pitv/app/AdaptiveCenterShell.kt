@@ -96,7 +96,9 @@ fun AdaptiveCenterShell(vm: AppModel) {
         }
         ConnectionGate(vm, Modifier.weight(1f)) {
             // What is playing takes the paste row's place, so the D-pad does not move when a video starts.
-            if (pb.hasMedia) {
+            if (state.showsAppStrip && surface != MainSurface.Player) {
+                AppStripSlot(vm, { player = true }, side)
+            } else if (pb.hasMedia) {
                 if (surface != MainSurface.Player) MiniPlayer(vm, { player = true }, side) // the full player shows the same
             } else if (context == TvContext.Launcher) {
                 PasteLinkRow(vm, side.height(60.dp))

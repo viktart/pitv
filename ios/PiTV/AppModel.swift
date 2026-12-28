@@ -293,6 +293,13 @@ final class AppModel {
         if let value { args["value"] = .number(value) }
         Task { _ = await send("playback", .object(args)) }
     }
+    /// A control of the YouTube app's video (E13-S12): "next", "previous", "subtitles", or "speed_step" with "down" or "up".
+    /// The hub can refuse it, so its answer is shown.
+    func appControl(_ op: String, _ value: String? = nil) {
+        var args: [String: JSONValue] = ["op": .string(op)]
+        if let value { args["value"] = .string(value) }
+        report("playback", .object(args))
+    }
     /// Choose a subtitle, audio or quality entry (`id` nil turns subtitles off), or stretch a page video over the browser
     /// window. Both can be refused by the player, so the hub's answer is shown.
     func selectTrack(_ kind: TrackMenu.Kind, _ id: String?) {

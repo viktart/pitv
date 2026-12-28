@@ -300,6 +300,18 @@ public struct PageInfo: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey { case origin, topHost = "top_host", fill, adapter }
 }
 
+/// The video of an app such as the YouTube TV app (`player == "app"` only; E13-S12, ADR-024).
+public struct AppPlayerInfo: Codable, Equatable, Sendable {
+    /// An apps.yaml id.
+    public var app: String
+    /// The channel.
+    public var artist: String?
+    /// The controls that work ("seek", "next", "previous", "subtitles", "speed_step"); names not known are ignored.
+    public var controls: [String]
+    public init(app: String, artist: String? = nil, controls: [String] = []) { self.app = app; self.artist = artist; self.controls = controls }
+    public func offers(_ control: String) -> Bool { controls.contains(control) }
+}
+
 public struct PlaybackState: Codable, Equatable, Sendable {
     public var status: String
     public var item: PlaybackItem?
@@ -311,15 +323,18 @@ public struct PlaybackState: Codable, Equatable, Sendable {
     public var queue: [PlaybackItem]
     public var error: PlaybackError?
     public var resumeFrom: Double?
-    /// "mpv" or "page" (a video in a web page, controlled through the browser extension); absent from an older hub means mpv.
+    /// "mpv", "page" (a video in a web page, controlled through the browser extension) or "app" (the video of the YouTube app in
+    /// front); absent from an older hub means mpv.
     public var player: String?
     public var tracks: Tracks?
     public var page: PageInfo?
     public var subtitleStyle: SubtitleStyle?
+    public var appPlayer: AppPlayerInfo?
     public var isPage: Bool { player == "page" }
+    public var isApp: Bool { player == "app" }
     enum CodingKeys: String, CodingKey {
         case status, item, position, duration, paused, speed, live, queue, error, resumeFrom = "resume_from", player, tracks, page
-        case subtitleStyle = "subtitle_style"
+        case subtitleStyle = "subtitle_style", appPlayer = "app_player"
     }
 }
 

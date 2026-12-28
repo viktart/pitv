@@ -220,13 +220,45 @@ class MediaPlayer:
     status: Literal["Playing", "Paused", "Stopped"]
 
 
+@dataclass(frozen=True)
+class MediaInfo:
+    """What a media session says about itself (E13-S12, ADR-024). Times are in seconds."""
+
+    status: Literal["Playing", "Paused", "Stopped"]
+    position: float | None = None
+    length: float | None = None
+    title: str = ""
+    artist: str | None = None
+    art_url: str | None = None
+    track_id: str | None = None
+    can_seek: bool = False
+    can_go_next: bool = False
+    can_go_previous: bool = False
+
+
 class MediaSessionBackend(Protocol):
-    """MPRIS over the session bus (E13-S10, ADR-022): lets the hub silence an app that plays on its own."""
+    """MPRIS over the session bus (E13-S10 and S12, ADR-022/024): silences an app that plays on its own, and reads and controls it.
+
+    The commands answer False when the session did not take them (it has gone away)."""
 
     async def players(self) -> list[MediaPlayer]: ...
-    async def pause(self, bus_name: str) -> None:
+    async def read(self, bus_name: str) -> MediaInfo | None:
+        """None when the session is gone or cannot be read."""
+        ...
+
+    async def artwork(self, art_url: str) -> bytes | None:
+        """The bytes of a ``file://`` picture the session published (PNG or JPEG), or None if it may not or cannot be read."""
+        ...
+
+    async def pause(self, bus_name: str) -> bool:
         """Idempotent: pausing a paused player changes nothing (unlike the media key, which toggles)."""
         ...
+
+    async def play(self, bus_name: str) -> bool: ...
+    async def seek(self, bus_name: str, offset: float) -> bool: ...
+    async def set_position(self, bus_name: str, track_id: str, position: float) -> bool: ...
+    async def next(self, bus_name: str) -> bool: ...
+    async def previous(self, bus_name: str) -> bool: ...
 
 
 # ------------------------------------------------------------------ overlay

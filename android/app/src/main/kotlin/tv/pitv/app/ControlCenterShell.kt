@@ -64,12 +64,18 @@ fun ControlCenterShell(vm: AppModel) {
     var player by remember { mutableStateOf(false) }
     var system by remember { mutableStateOf(false) }
     val pb by vm.playback.collectAsState()
+    val state by vm.hubState.collectAsState()
     Scaffold(
         containerColor = Pt.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             Column {
-                if (pb.hasMedia) MiniPlayer(vm, { player = true }, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                val bar = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                if (tab == CcTab.Remote && state.showsAppStrip) {
+                    AppStripSlot(vm, { player = true }, bar)
+                } else if (pb.hasMedia) {
+                    MiniPlayer(vm, { player = true }, bar)
+                }
                 NavigationBar(containerColor = Pt.surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
                     CcTab.entries.forEach { t ->
                         NavigationBarItem(

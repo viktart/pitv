@@ -61,7 +61,8 @@ struct AdaptiveShell: View {
                 }
                 .buttonStyle(PressStyle()).accessibilityIdentifier("close-app")
             }
-            jumpTo
+            // The YouTube app's video has its strip where "Jump to" is, below the D-pad, which so stays put.
+            if model.showsAppStrip { AppStripSlot(onOpen: { showPlayer = true }) } else { jumpTo }
         }
     }
 

@@ -662,7 +662,7 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 
 ## ADR-024 — The YouTube app as a third player: MPRIS and the app's own shortcuts
 
-**Status.** Proposed 2026-12-28 (owner request). It becomes Accepted when the spike in E13-S12 part A has run.
+**Status.** Proposed 2026-12-28 (owner request). Built with fakes the same day (E13-S12). It becomes Accepted when the spike in E13-S12 part A has run: only its read-only part has, because a video was playing.
 
 **Context.** ADR-022 left the YouTube app (VacuumTube) without now-playing data: the phone has a play/pause toggle and the D-pad. The owner wants more convenient controls. Read-only checks on the Pi (VacuumTube 2.1.1, 2026-12-28) showed that the app's MPRIS session has the title, artist, artwork, length and position, and reports that it can seek and go to the next and previous video. Its minimum and maximum rate are both 1, so MPRIS offers no speed. VacuumTube's source has shortcuts for subtitles (`C`) and speed (`A`, `D`, `P`).
 
@@ -674,6 +674,12 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 5. **The D-pad stays the main surface** in front of the app, with the player as a strip.
 
 **Consequences.** Nothing new is installed and nothing new listens on the network. Speed and subtitles are blind toggles, seen only on the TV. A VacuumTube update can change its shortcuts, which `apps.yaml` can follow. The hub has one more thing to poll, limited to the time the app is in front and a client is connected.
+
+**Findings so far (Pi 5, VacuumTube 2.1.1, 2026-12-28, read only).**
+- **Reading the session.** `GetAll` once a second: a `busctl` process per read cost 0.97 % of one core (the hub's whole idle budget, NFR-PERF-05); a long-lived `busctl monitor` cost 0.00 % but has no position (6 `PropertiesChanged` in 60 s); one open D-Bus connection with `dbus-fast` cost 0.06 %, and 0.05 % through the hub's own backend. **So the hub reads over `dbus-fast`** (new in the `linux` extra) and keeps `busctl` for commands.
+- **Artwork** is a `file:///tmp/.org.chromium.Chromium.*` PNG, 150x112, about 27 KB, mode 0600. A phone cannot open it, so the hub serves it (authenticated, `GET /api/v1/artwork/{id}`). It is small, so it looks soft in the full player.
+- **End of a video:** YouTube goes on to the next one and the session never says `Stopped`. For a second or two it shows the title "YouTube on TV" (the page's), no artwork, position 0 and already the next length. So a video needs artwork too, and the last one is held for 4 s.
+- **Position** advanced correctly while playing. `Rate`, `MinimumRate` and `MaximumRate` were 1.
 
 **Alternatives considered.**
 - *YouTube's Lounge API* (the protocol behind casting; the `pyytlounge` library has seek, speed, subtitles and skip ad): commands go through `www.youtube.com/api/lounge`, so this breaks NFR-PRIV-01 for the hub. It is also undocumented, and that library has no quality or audio choice. Rejected.

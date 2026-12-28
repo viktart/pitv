@@ -2,7 +2,8 @@
 
 The phone sends ``playback scrub`` with ``begin`` / ``move`` / ``end`` / ``cancel``. While a scrub runs the video is paused, an
 OSD line shows the target time, and (when previews are on) mpv seeks to the nearest keyframe so the picture follows the thumb.
-A video in a web page is scrubbed the same way (E13-S11): the overlay shows the line, and it gets at most 4 seeks a second.
+A video in a web page is scrubbed the same way (E13-S11): the overlay shows the line, and it gets at most 4 seeks a second. So
+is the video of an app such as the YouTube TV app (E13-S12), through its media session.
 Seeks are coalesced: at most one is in flight and only the latest target is sent next. A scrub ends by itself, as ``end`` at the
 last target, when its client disconnects or sends nothing for ``SCRUB_IDLE_S`` (like held keys, FR-INPUT-08).
 """
@@ -19,6 +20,7 @@ from ..api import models as m
 
 if TYPE_CHECKING:
     from ..app import HubContext
+    from .app_player import AppPlayer, AppVideo
     from .playback import PlaybackService
 
 log = logging.getLogger("pitv.scrub")
@@ -120,6 +122,54 @@ class PageTarget:
 
     async def seek(self, position: float) -> None:
         await self._command("seek_to", position)
+
+    async def show(self, text: str) -> None:
+        await self.hub.backends.overlay.toast(text, "info", OSD_MS)
+
+    async def show_result(self, position: float, duration: float) -> None:
+        await self.show(f"{clock_text(position)} / {clock_text(duration)}")
+
+
+class AppTarget:
+    """The video of an app in front (E13-S12). It is bound to the video it was made for: a next video is not seeked."""
+
+    seek_gap_s = PAGE_SEEK_GAP_S
+
+    def __init__(self, hub: HubContext, player: AppPlayer) -> None:
+        self.hub = hub
+        self.player = player
+        self._track = player.video.info.track_id if player.video else None
+
+    def _video(self) -> AppVideo | None:
+        v = self.player.video
+        return v if v is not None and v.info.track_id == self._track else None
+
+    @property
+    def alive(self) -> bool:
+        return self._video() is not None
+
+    def seekable(self) -> tuple[float | None, bool, float] | None:
+        v = self._video()
+        if v is None or "seek" not in v.controls or not v.info.length:
+            return None
+        return v.info.position, v.info.status != "Playing", v.info.length
+
+    def preview_wanted(self) -> bool:
+        return True
+
+    async def pause(self, paused: bool) -> None:
+        v = self._video()
+        if v is not None:
+            media = self.hub.backends.media
+            await (media.pause(v.bus_name) if paused else media.play(v.bus_name))
+
+    async def preview(self, position: float) -> None:
+        await self.seek(position)
+
+    async def seek(self, position: float) -> None:
+        v = self._video()
+        if v is not None and v.info.track_id is not None:
+            await self.hub.backends.media.set_position(v.bus_name, v.info.track_id, position)
 
     async def show(self, text: str) -> None:
         await self.hub.backends.overlay.toast(text, "info", OSD_MS)
@@ -284,6 +334,9 @@ class Scrubber:
 
     def page_gone(self) -> None:
         self._drop(PageTarget)
+
+    def app_gone(self) -> None:
+        self._drop(AppTarget)
 
     def _drop(self, kind: type) -> None:
         cur = self._cur

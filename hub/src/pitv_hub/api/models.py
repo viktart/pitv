@@ -280,6 +280,16 @@ class PageInfo(Msg):
     adapter: str | None = None
 
 
+class AppPlayerInfo(Msg):
+    """The video of an app such as the YouTube TV app (``player: "app"`` only; E13-S12, ADR-024)."""
+
+    app: str  # an apps.yaml id
+    artist: str | None = None  # the channel
+    # The controls that work, so that a phone shows no other: "seek", "next", "previous", "subtitles", "speed_step". Clients
+    # ignore names they do not know.
+    controls: list[str] = Field(default_factory=list)
+
+
 class PlaybackState(Msg):
     status: PlaybackStatus = "idle"
     item: PlaybackItem | None = None
@@ -291,10 +301,11 @@ class PlaybackState(Msg):
     queue: list[PlaybackItem] = Field(default_factory=list)
     error: PlaybackError | None = None
     resume_from: float | None = None
-    player: Literal["mpv", "page"] | None = None  # None = "mpv" (older hubs do not send it)
+    player: Literal["mpv", "page", "app"] | None = None  # None = "mpv" (older hubs do not send it)
     tracks: Tracks | None = None
     page: PageInfo | None = None
     subtitle_style: SubtitleStyle | None = None  # None: this video has no subtitles to style
+    app_player: AppPlayerInfo | None = None
 
 
 class SinkRef(Msg):
@@ -582,6 +593,8 @@ PlaybackOp = Literal[
     "select_track",
     "fill",
     "subtitle_style",
+    "previous",
+    "speed_step",
 ]
 ScrubPhase = Literal["begin", "move", "end", "cancel"]
 

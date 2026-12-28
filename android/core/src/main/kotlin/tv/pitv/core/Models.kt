@@ -289,6 +289,19 @@ data class PageInfo(
     val adapter: String? = null,
 )
 
+/** The video of an app such as the YouTube TV app (`player == "app"` only; E13-S12, ADR-024). */
+@Serializable
+data class AppPlayerInfo(
+    /** An apps.yaml id. */
+    val app: String,
+    /** The channel. */
+    val artist: String? = null,
+    /** The controls that work ("seek", "next", "previous", "subtitles", "speed_step"); names not known are ignored. */
+    val controls: List<String> = emptyList(),
+) {
+    fun offers(control: String) = control in controls
+}
+
 @Serializable
 data class PlaybackState(
     val status: String,
@@ -301,13 +314,18 @@ data class PlaybackState(
     val queue: List<PlaybackItem> = emptyList(),
     val error: PlaybackError? = null,
     @SerialName("resume_from") val resumeFrom: Double? = null,
-    /** "mpv" or "page" (a video in a web page, controlled through the browser extension); absent from an older hub means mpv. */
+    /**
+     * "mpv", "page" (a video in a web page, controlled through the browser extension) or "app" (the video of the YouTube app in
+     * front); absent from an older hub means mpv.
+     */
     val player: String? = null,
     val tracks: Tracks? = null,
     val page: PageInfo? = null,
     @SerialName("subtitle_style") val subtitleStyle: SubtitleStyle? = null,
+    @SerialName("app_player") val appPlayer: AppPlayerInfo? = null,
 ) {
     val isPage get() = player == "page"
+    val isApp get() = player == "app"
 }
 
 @Serializable

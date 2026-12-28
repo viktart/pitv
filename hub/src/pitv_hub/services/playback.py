@@ -28,6 +28,7 @@ from ..api.commands import CommandContext
 from ..backends.base import PlayerEnded, PlayerEvent, PlayerLog, PlayerOptions, PropertyChanged, ToastLevel
 from ..formats import build_ytdl_format
 from . import url_router
+from .app_player import AppPlayer, app_state
 from .apps import browser_argv
 from .input import resolve_key
 from .page_player import (
@@ -45,7 +46,7 @@ from .page_player import (
     track_label,
     tracks_of,
 )
-from .scrub import PageTarget, Scrubber
+from .scrub import AppTarget, PageTarget, Scrubber
 
 if TYPE_CHECKING:
     from ..app import HubContext
@@ -129,6 +130,7 @@ class PlaybackService:
         self.app_quick_exit_s = 5.0  # an app process that fails this soon after starting did not open either
         self._app_started: dict[str, float] = {}
         self.scrubber = Scrubber(hub, self)
+        self.app_player = AppPlayer(hub, self.on_app_changed)  # the YouTube app's video (E13-S12)
         self._page_key: tuple[int, int, str] | None = None  # the page video on screen, for one log line per change
         self._style_file = self._resume_file.with_name("subtitle_style.json")
         self._look = self._load_style()  # how subtitles look, for both players; the delay is per video
@@ -200,20 +202,29 @@ class PlaybackService:
         self._note_page_video(state.player == "page")
         self.hub.state.set_playback(state, droppable=droppable)
 
-    # ------------------------------------------------ the page video (E13-S11)
+    # ------------------------------------------------ the page video (E13-S11) and an app's (E13-S12)
     @property
     def page(self) -> PageVideo | None:
         return self.hub.page_bridge.video if self.hub.page_bridge is not None else None
 
-    def _page_active(self) -> bool:
+    def _active(self) -> str:
         cfg = self.hub.config.bundle.config.browser
-        return active_player(self.page, self.hub.state.state.foreground.app_id, cfg.browsers[cfg.default].app_id) == "page"
+        app = self.app_player.video
+        return active_player(
+            self.page, self.hub.state.state.foreground.app_id, cfg.browsers[cfg.default].app_id, app.app_id if app else None
+        )
+
+    def _page_active(self) -> bool:
+        return self._active() == "page"
 
     def _current_state(self) -> m.PlaybackState:
-        """One ``state.playback``, two players: the page video while the browser is in front, else mpv."""
-        video = self.page
-        if video is not None and self._page_active():
-            return page_state(video, self._look)
+        """One ``state.playback``, three players: the app's video while the app is in front, the page video while the browser is,
+        else mpv."""
+        active = self._active()
+        if active == "app" and self.app_player.video is not None:
+            return app_state(self.app_player.video)
+        if active == "page" and self.page is not None:
+            return page_state(self.page, self._look)
         return self._state(self._status())
 
     def _note_page_video(self, on_screen: bool) -> None:
@@ -235,10 +246,21 @@ class PlaybackService:
             return
         self._publish(droppable=state.model_copy(update={"position": old.position}) == old)
 
-    def on_foreground_changed(self) -> None:
+    def on_app_changed(self) -> None:
+        """The app's media session was read and differs: publish (a moved position alone may be dropped)."""
+        if self.app_player.video is None:
+            self.scrubber.app_gone()
         old = self.hub.state.state.playback
         state = self._current_state()
-        if state != old and (state.player == "page" or old.player == "page"):
+        if state == old or (state.player != "app" and old.player != "app"):
+            return
+        self._publish(droppable=state.model_copy(update={"position": old.position}) == old)
+
+    def on_foreground_changed(self) -> None:
+        self.app_player.wake()
+        old = self.hub.state.state.playback
+        state = self._current_state()
+        if state != old and (state.player != "mpv" or old.player in ("page", "app")):
             self._publish()
 
     # ------------------------------------------------------- subtitle settings
@@ -341,6 +363,8 @@ class PlaybackService:
             if number is None:
                 raise m.ApiError("invalid_args", "speed needs a number between 0.25 and 3.0")
             await bridge.command("speed", clamp_speed(number))
+        elif op in ("previous", "speed_step"):
+            raise m.ApiError("not_implemented", "Not for a video in a web page")
         elif op == "next":
             try:
                 await bridge.command("next")
@@ -764,16 +788,86 @@ class PlaybackService:
         if not self.hub.backends.player.running:
             raise m.ApiError("not_found", "Nothing is playing")
 
+    async def _control_app(self, a: m.PlaybackArgs) -> None:
+        """The YouTube app in front (E13-S12, ADR-024): its media session, and its own shortcuts for what that cannot do."""
+        if self.scrubber.active:
+            await self.scrubber.finish(cancel=False)
+        video = self.app_player.video
+        assert video is not None
+        media, bus, info = self.hub.backends.media, video.bus_name, video.info
+        op = a.op
+        if op == "toggle":
+            op = "pause" if info.status == "Playing" else "play"
+        needs = {"seek": "seek", "seek_to": "seek", "next": "next", "previous": "previous", "subtitles": "subtitles", "speed_step": "speed_step"}
+        if op in needs and needs[op] not in video.controls:
+            raise m.ApiError("not_implemented", "This video cannot do that")
+        if op == "play":
+            await self._pause_mpv()  # one player at a time
+            await self._pause_page()
+            done = await media.play(bus)
+        elif op in ("pause", "stop"):  # stop never closes the app
+            done = await media.pause(bus)
+        elif op == "seek":
+            number = a.number()
+            if a.value is not None and number is None:
+                raise m.ApiError("invalid_args", "seek needs seconds")
+            done = await media.seek(bus, number if number is not None else float(self.cfg.seek_step_s))
+        elif op == "seek_to":
+            number = a.number()
+            if number is None:
+                raise m.ApiError("invalid_args", "seek_to needs a position in seconds")
+            assert info.length is not None and info.track_id is not None  # "seek" is in controls
+            done = await media.set_position(bus, info.track_id, max(0.0, min(number, info.length - 1.0)))
+        elif op == "next":
+            done = await media.next(bus)
+        elif op == "previous":
+            done = await media.previous(bus)
+        elif op in ("subtitles", "speed_step"):
+            await self._app_key(video.app, op, a.value)
+            done = True
+        else:
+            raise m.ApiError("not_implemented", "The YouTube app cannot be told that from here")
+        if not done:
+            raise m.ApiError("unavailable", "The video in the app has gone away", details={"reason": "gone"})
+        await self.app_player.refresh()
+
+    async def _app_key(self, app: str, op: str, value: Any) -> None:
+        """A shortcut of the app, named by apps.yaml. The phone names an operation, never a key (FR-SEC-06)."""
+        entry = next(a for a in self.hub.config.bundle.apps if a.id == app)
+        keys = entry.player_keys
+        assert keys is not None  # the op is in controls
+        if op == "subtitles":
+            key = keys.subtitles
+        else:
+            steps = {"down": keys.speed_down, "up": keys.speed_up, "toggle": keys.speed_toggle}
+            if not isinstance(value, str) or value not in steps:
+                raise m.ApiError("invalid_args", "speed_step needs down, up or toggle")
+            key = steps[value]
+        if key is None:
+            raise m.ApiError("not_implemented", "apps.yaml names no key for this")
+        await self.hub.backends.input.key(resolve_key(key), "tap")
+
     async def control(self, ctx: CommandContext, a: m.PlaybackArgs) -> dict[str, Any]:
         p = self.hub.backends.player
-        if self.page is not None and self.hub.windows_service is not None:
+        shown = self.hub.state.state.playback.player  # what the phones were told before this command
+        fresh = a.op != "scrub" or a.scrub().phase == "begin"  # a scrub stays on the video it began with: no look per move
+        if fresh and self.hub.windows_service is not None and (self.page is not None or self._link_apps()):
             await self.hub.windows_service.poll_once()  # which player is on screen; nobody may be polling the foreground
+            await self.app_player.refresh(force=True)
         if a.op == "scrub":
             await self._scrub(ctx, a.scrub())
             return {}
         if self._page_active():
             await self._control_page(ctx, a)
             return {}
+        if self._active() == "app":
+            await self._control_app(a)
+            return {}
+        app_in_front = self.app_player.front() is not None
+        if app_in_front and (a.op in ("previous", "speed_step") or (shown == "app" and a.op != "toggle")):
+            raise m.ApiError("unavailable", "The video in the app has gone away", details={"reason": "gone"})
+        if a.op in ("previous", "speed_step"):
+            raise m.ApiError("not_implemented", "Only for a video in the YouTube app")
         if a.op == "fill":
             raise m.ApiError("invalid_args", "Fill works only with a video in a web page")
         if a.op == "stop":
@@ -840,7 +934,8 @@ class PlaybackService:
         return {}
 
     async def _scrub(self, ctx: CommandContext, value: m.ScrubValue) -> None:
-        on = PageTarget(self.hub) if self._page_active() else None
+        active = self._active()
+        on = PageTarget(self.hub) if active == "page" else AppTarget(self.hub, self.app_player) if active == "app" else None
         if on is None and not (value.phase != "begin" and self.scrubber.active):
             self._require_running()
         await self.scrubber.handle(ctx.session, value, on)

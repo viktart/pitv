@@ -1,0 +1,9 @@
+{
+  "t": "cmd",
+  "id": 42,
+  "cmd": "playback",
+  "args": {
+    "op": "speed_step",
+    "value": "up"
+  }
+}

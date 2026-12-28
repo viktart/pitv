@@ -1,0 +1,26 @@
+{
+  "t": "evt",
+  "evt": "playback",
+  "data": {
+    "status": "paused",
+    "item": {
+      "id": "app",
+      "url": "",
+      "title": "A Video",
+      "thumbnail": null,
+      "source": "app"
+    },
+    "position": null,
+    "duration": null,
+    "paused": true,
+    "speed": 1.0,
+    "live": false,
+    "queue": [],
+    "player": "app",
+    "app_player": {
+      "app": "youtube",
+      "artist": null,
+      "controls": []
+    }
+  }
+}

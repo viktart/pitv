@@ -138,6 +138,27 @@ final class RealPiE2ETests: RealPiE2EBase {
         witness.hubCmd("close_app", ["app": "youtube"])
     }
 
+    /// E13-S12: the video of the YouTube app is in Now Playing: the phone's strip pauses and plays it, and a seek lands. An ad at
+    /// the start of the clip can make this fail; run it again.
+    func test06c_YouTubeAppControls() {
+        let app = launchConnected()
+        witness.hubCmd("playback", ["op": "stop"])
+        witness.hubCmd("play", ["url": witness.videoURL, "mode": "app", "source": "e2e"])
+        expectHub("playback.player", ["equals": "app"], timeout: 60, "the app's video is what plays")
+        expectHub("playback.status", ["equals": "playing"], timeout: 30, "and it is playing")
+        XCTAssertTrue(el("app-strip-title").waitForExistence(timeout: 10), "the strip shows the video\n\(app.debugDescription)")
+        witness.step("youtube-app-strip", "info", "the strip is up", screenshot: true)
+        tap("app-play")
+        XCTAssertTrue(poll(5) { witness.piMedia("vacuumtube") == "Paused" }, "the strip paused the app")
+        witness.hubCmd("playback", ["op": "seek_to", "value": 120])
+        XCTAssertTrue(poll(10) { abs((witness.hubDouble("playback.position") ?? 0) - 120) <= 5 }, "the position is at 2:00")
+        tap("app-play")
+        XCTAssertTrue(poll(5) { witness.piMedia("vacuumtube") == "Playing" }, "and plays again")
+        witness.hubCmd("nav", ["to": "home"])
+        expectHub("foreground.app", ["equals": "launcher"], timeout: 10, "Home brings the launcher back")
+        witness.hubCmd("close_app", ["app": "youtube"])
+    }
+
     func test07_NowPlayingControlsRealMpv() throws {
         ensurePlaying()
         let app = launchConnected()

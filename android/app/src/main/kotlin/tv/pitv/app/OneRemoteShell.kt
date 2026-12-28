@@ -119,7 +119,7 @@ fun OneRemoteShell(vm: AppModel) {
     val captions = if (state?.foreground?.app == "mpv") DPadCaptions.video else null
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ShellHeader(vm)
-        OnTvSlot(vm, onOpenPlayer = { player = true })
+        if (state.showsAppStrip) AppStripSlot(vm, { player = true }) else OnTvSlot(vm, onOpenPlayer = { player = true })
         ConnectionBanner(vm)
         ConnectionGate(vm, Modifier.weight(1f)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("surface-picker")) {

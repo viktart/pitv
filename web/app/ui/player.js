@@ -5,7 +5,17 @@
 import { browserTimers } from '../core/client.js';
 import { displayPosition, formatClock } from '../core/position.js';
 import { hasMedia } from '../core/remote.js';
-import { hostOf, queueLabel, speedLabel, SPEEDS, subtitleStep, trackMenus } from '../core/view-model.js';
+import {
+  appName,
+  appOffers,
+  hostOf,
+  queueLabel,
+  speedLabel,
+  SPEEDS,
+  subtitleStep,
+  trackMenus,
+} from '../core/view-model.js';
+import { createAppControls } from './app-player.js';
 import { h } from './dom.js';
 import { bindPress } from './press.js';
 import { icon } from './svg.js';
@@ -149,6 +159,8 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           haptics,
         });
         const queueButton = h('button', { class: 'btn', type: 'button', onClick: () => context.openSheet('queue') });
+        const appControls = createAppControls(remote, haptics);
+        const speeds = h('div', { class: 'chips', role: 'group', 'aria-label': 'Speed' }, ...chips);
         const idle = h('p', { class: 'dim' }, 'Nothing is playing.');
         const content = h(
           'div',
@@ -159,7 +171,8 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           range,
           times,
           transport.element,
-          h('div', { class: 'chips', role: 'group', 'aria-label': 'Speed' }, ...chips),
+          appControls.element,
+          speeds,
           menus,
           style.element,
           fill,
@@ -222,14 +235,18 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           content.hidden = !media;
           idle.hidden = media;
           if (!media || pb === null) return;
+          const app = pb.player === 'app';
           title.textContent = pb.item?.title || pb.item?.url || 'Loading…';
-          host.textContent = pb.page?.top_host ?? hostOf(pb.item?.url ?? '');
-          badge.hidden = pb.player !== 'page';
+          host.textContent = app ? (pb.app_player?.artist ?? '') : (pb.page?.top_host ?? hostOf(pb.item?.url ?? ''));
+          badge.hidden = pb.player !== 'page' && !app;
+          badge.textContent = app ? `In ${appName(pb.app_player?.app ?? '')}` : 'In browser';
+          appControls.update(pb);
+          speeds.hidden = app; // the app's speed cannot be read
           drawMenus(pb);
           fill.hidden = pb.page === null;
           style.update(pb.subtitle_style);
           fillBox.checked = pb.page?.fill ?? false;
-          queueButton.hidden = pb.player === 'page'; // the queue is the TV player's
+          queueButton.hidden = pb.player === 'page' || app; // the queue is the TV player's
           live.hidden = !pb.live;
           const thumb = pb.item?.thumbnail ?? '';
           if (artwork.dataset.src !== thumb) {
@@ -244,6 +261,7 @@ export function createPlayerSheets({ store, remote, haptics, timers = browserTim
           }
           const seekable = pb.duration !== null && !pb.live;
           range.hidden = times.hidden = !seekable;
+          range.disabled = app && !appOffers(pb, 'seek');
           if (seekable && pb.duration !== null) range.max = String(Math.max(1, Math.floor(pb.duration)));
           chips.forEach((chip, i) => chip.setAttribute('aria-pressed', String(Math.abs(pb.speed - SPEEDS[i]) < 0.01)));
           queueButton.textContent = queueLabel(pb.queue.length);

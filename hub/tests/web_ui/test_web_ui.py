@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 
+from pitv_hub.backends.fake import FakeMedia, FakeVideo
+
 from .conftest import Web
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "fixtures"
@@ -640,3 +642,76 @@ async def test_the_player_has_volume_subtitle_settings_and_close_app(web: Web) -
     assert asked[-1]["op"] == "subtitle_style" and asked[-1]["value"]["size"] == 125
     assert await page.eval("!!document.querySelector('.sheet .volume [aria-label=\"Volume up\"]')")
     disconnect()
+
+
+# ------------------------------------------------------------------------------------------------ the YouTube app (E13-S12)
+
+
+APP_ID = "rocks.shy.VacuumTube"
+STRIP_BUTTONS = (
+    "[...document.querySelectorAll('.app-strip-buttons button')].filter(b => b.offsetParent).map(b => b.getAttribute('aria-label'))"
+)
+DPAD_TOP = "document.querySelector('.dpad-ok').getBoundingClientRect().top"
+
+
+def app_video(web: Web, **kw: Any) -> str:
+    media = web.live.hub.backends.media
+    assert isinstance(media, FakeMedia)
+    bus = media.add("vacuumtube", "Playing")
+    media.set_video(bus, FakeVideo(**{"title": "Big Buck Bunny", "artist": "Blender", **kw}))
+    return bus
+
+
+async def test_the_youtube_app_has_a_strip_that_does_not_move_the_dpad(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.open_remote()
+    hub.backends.windows.open(APP_ID)  # type: ignore[attr-defined]
+    await page.wait_text("Controls for a video in YouTube show here.")
+    top = await page.eval(DPAD_TOP)
+
+    bus = app_video(web)
+    await page.wait_text("Big Buck Bunny")
+    assert await page.eval(DPAD_TOP) == top, "the D-pad moved when the video started"
+    assert await page.eval(STRIP_BUTTONS) == [
+        "Back 10 seconds", "Pause", "Forward 10 seconds", "Next video", "Subtitles on or off", "Slower", "Faster"
+    ]  # fmt: skip
+    assert await page.eval("document.documentElement.scrollWidth <= window.innerWidth"), "the strip is wider than the screen"
+    assert not await page.unnamed_controls()
+
+    await page.tap("Subtitles on or off", within=".app-strip")
+    await page.tap("Slower", within=".app-strip")
+    await page.tap("Faster", within=".app-strip")
+    await settle()
+    assert keys(web) == ["KEY_C", "KEY_A", "KEY_D"]
+    await page.eval(
+        "(() => { const r = document.querySelector('.app-strip .scrubber'); r.value = 120; r.dispatchEvent(new Event('input'));"
+        " r.dispatchEvent(new Event('change')); })()"
+    )
+    await settle()
+    assert 119 <= hub.backends.media.position(bus) <= 125  # type: ignore[attr-defined]
+    await page.tap("Pause", within=".app-strip")
+    await page.wait_for(f"({STRIP_BUTTONS}).includes('Play')", what="paused")
+    await page.tap("Next video", within=".app-strip")
+    await page.wait_text("Video 2")
+
+    await page.eval("document.querySelector('.app-strip-title').click()")
+    await page.wait_text("In YouTube")
+    assert await page.eval(
+        "['.chips', '.track-menus', '.fill-screen'].every(s => !document.querySelector('.sheet ' + s)?.offsetParent)"
+    ), "no speed value, menus or full screen switch"
+    assert "Queue is empty" not in await page.text() and "Blender" in await page.text()
+    await page.tap("Previous video", within=".sheet")
+    await page.wait_text("Video 1")
+
+
+async def test_only_the_controls_the_hub_lists_are_shown(web: Web) -> None:
+    page, hub = web.page, web.live.hub
+    await web.open_remote()
+    hub.backends.windows.open(APP_ID)  # type: ignore[attr-defined]
+    apps = hub.config.bundle.apps
+    i = next(i for i, a in enumerate(apps) if a.id == "youtube")
+    apps[i] = apps[i].model_copy(update={"player_keys": None})
+    app_video(web, can_seek=False, can_go_next=False, length=None)
+    await page.wait_text("Big Buck Bunny")
+    assert await page.eval(STRIP_BUTTONS) == ["Pause"]
+    assert await page.eval("!document.querySelector('.app-strip .scrubber')?.offsetParent"), "no length, no seek bar"

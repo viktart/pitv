@@ -10,6 +10,7 @@ import contextlib
 import dataclasses
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from ..base import (
@@ -20,6 +21,7 @@ from ..base import (
     CecKey,
     CecPower,
     KeyAction,
+    MediaInfo,
     MediaPlayer,
     PlayerEnded,
     PlayerEvent,
@@ -552,26 +554,128 @@ class FakeProcess(Recorder):
 # ------------------------------------------------------------ media session
 
 
+@dataclass
+class FakeVideo:
+    """What a fake session plays. The position runs with the clock while the status is Playing."""
+
+    title: str = "A Video"
+    artist: str | None = "A Channel"
+    length: float | None = 600.0
+    position: float = 0.0
+    art_url: str | None = "file:///tmp/fake-art"  # a video has a picture; one that ``pictures`` does not hold cannot be read
+    can_seek: bool = True
+    can_go_next: bool = True
+    can_go_previous: bool = True
+    track: int = 1
+    since: float = 0.0  # clock time at which ``position`` was true
+
+
 class FakeMedia(Recorder):
     """MPRIS players the tests (or the fake hub's spawn hook) put on the bus; ``pause`` makes a player Paused."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         super().__init__()
+        self.clock = clock
         self.found: dict[str, MediaPlayer] = {}
+        self.videos: dict[str, FakeVideo] = {}
+        self.pictures: dict[str, bytes] = {}  # art url -> bytes
 
     def add(self, process: str, status: Literal["Playing", "Paused", "Stopped"] = "Playing") -> str:
         bus_name = f"org.mpris.MediaPlayer2.chromium.instance{len(self.found) + 1}"
         self.found[bus_name] = MediaPlayer(bus_name, process, status)
+        self.videos.pop(bus_name, None)
         return bus_name
+
+    def set_video(self, bus_name: str, video: FakeVideo) -> None:
+        video.since = self.clock()
+        self.videos[bus_name] = video
+
+    def position(self, bus_name: str) -> float:
+        v = self.videos[bus_name]
+        at = v.position + (self.clock() - v.since if self.found[bus_name].status == "Playing" else 0.0)
+        return max(0.0, min(at, v.length)) if v.length is not None else max(0.0, at)
+
+    def _settle(self, bus_name: str) -> None:
+        if bus_name in self.videos:
+            self.videos[bus_name].position = self.position(bus_name)
+            self.videos[bus_name].since = self.clock()
 
     async def players(self) -> list[MediaPlayer]:
         self._rec("players")
         return list(self.found.values())
 
-    async def pause(self, bus_name: str) -> None:
+    async def read(self, bus_name: str) -> MediaInfo | None:
+        self._rec("read", bus_name)
+        player = self.found.get(bus_name)
+        if player is None:
+            return None
+        v = self.videos.get(bus_name)
+        if v is None:
+            return MediaInfo(status=player.status)
+        return MediaInfo(
+            status=player.status,
+            position=self.position(bus_name),
+            length=v.length,
+            title=v.title,
+            artist=v.artist,
+            art_url=v.art_url,
+            track_id=f"/org/chromium/MediaPlayer2/TrackList/Track{v.track}",
+            can_seek=v.can_seek,
+            can_go_next=v.can_go_next,
+            can_go_previous=v.can_go_previous,
+        )
+
+    async def artwork(self, art_url: str) -> bytes | None:
+        self._rec("artwork", art_url)
+        return self.pictures.get(art_url)
+
+    def _status(self, bus_name: str, status: Literal["Playing", "Paused"]) -> bool:
+        if bus_name not in self.found:
+            return False
+        self._settle(bus_name)
+        self.found[bus_name] = dataclasses.replace(self.found[bus_name], status=status)
+        return True
+
+    async def pause(self, bus_name: str) -> bool:
         self._rec("pause", bus_name)
-        if bus_name in self.found:
-            self.found[bus_name] = dataclasses.replace(self.found[bus_name], status="Paused")
+        return self._status(bus_name, "Paused")
+
+    async def play(self, bus_name: str) -> bool:
+        self._rec("play", bus_name)
+        return self._status(bus_name, "Playing")
+
+    def _move(self, bus_name: str, position: float) -> bool:
+        if bus_name not in self.videos:
+            return False
+        v = self.videos[bus_name]
+        v.position = max(0.0, min(position, v.length)) if v.length is not None else max(0.0, position)
+        v.since = self.clock()
+        return True
+
+    async def seek(self, bus_name: str, offset: float) -> bool:
+        self._rec("seek", bus_name, offset)
+        return bus_name in self.videos and self._move(bus_name, self.position(bus_name) + offset)
+
+    async def set_position(self, bus_name: str, track_id: str, position: float) -> bool:
+        self._rec("set_position", bus_name, track_id, position)
+        return self._move(bus_name, position)
+
+    def _other_video(self, bus_name: str, step: int) -> bool:
+        if bus_name not in self.videos:
+            return False
+        v = self.videos[bus_name]
+        v.track += step
+        v.title = f"Video {v.track}"
+        v.position, v.since = 0.0, self.clock()
+        return True
+
+    async def next(self, bus_name: str) -> bool:
+        self._rec("next", bus_name)
+        return self._other_video(bus_name, 1)
+
+    async def previous(self, bus_name: str) -> bool:
+        self._rec("previous", bus_name)
+        return self._other_video(bus_name, -1)
 
 
 # ----------------------------------------------------------------- overlay

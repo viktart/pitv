@@ -54,10 +54,13 @@ public struct LiveActivityContent: Codable, Hashable, Sendable {
         let url = pb.item?.url ?? ""
         let title = pb.item?.title?.trimmingCharacters(in: .whitespaces).nonEmpty ?? (url.nonEmpty ?? "Pi TV")
         return LiveActivityContent(
-            title: title, source: siteName(url), live: pb.live, paused: pb.paused || pb.status == "paused", speed: pb.speed,
+            title: title, source: pb.appPlayer.map { appName($0.app) } ?? siteName(url), live: pb.live, paused: pb.paused || pb.status == "paused", speed: pb.speed,
             elapsed: pb.live ? nil : max(pb.position ?? 0, 0), duration: pb.live ? nil : pb.duration.flatMap { $0 > 0 ? $0 : nil }, asOf: asOf
         )
     }
+
+    /// The name of the app whose video plays (it has no address to take a site name from).
+    public static func appName(_ id: String) -> String { id == "youtube" ? "YouTube" : id.capitalized }
 
     public static func siteName(_ url: String) -> String {
         guard let host = URL(string: url)?.host?.lowercased() else { return "Pi TV" }

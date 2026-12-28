@@ -32,7 +32,11 @@ struct ControlCenterShell: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
-                if model.hasMedia { MiniPlayer(onOpen: { showPlayer = true }).shadow(color: .black.opacity(0.4), radius: 12, y: 6) }
+                if tab == .remote && model.showsAppStrip {
+                    AppStripSlot(onOpen: { showPlayer = true })
+                } else if model.hasMedia {
+                    MiniPlayer(onOpen: { showPlayer = true }).shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+                }
                 tabBar
             }
             .padding(.horizontal, 16).padding(.bottom, 8).padding(.top, 8)
