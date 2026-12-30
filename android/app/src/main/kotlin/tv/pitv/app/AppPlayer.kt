@@ -161,7 +161,10 @@ private fun RowScope.StripButton(
     }
 }
 
-/** The position, and a slider when the video can be seeked. [compact] puts the times beside it, for the strip. */
+/**
+ * The position, and a slider when the video can be seeked. [compact] puts the times beside it, for the strip. A live stream
+ * says so; a video whose position the hub cannot tell shows nothing.
+ */
 @Composable
 private fun AppSeekBar(
     vm: AppModel,
@@ -169,6 +172,12 @@ private fun AppSeekBar(
     compact: Boolean = false,
 ) {
     val duration = p.duration
+    if (p.live) {
+        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+            Text("LIVE", style = MaterialTheme.typography.labelMedium, color = Pt.danger, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
     if (duration == null || duration <= 0) {
         Box(Modifier.height(32.dp))
         return

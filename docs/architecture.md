@@ -385,6 +385,8 @@ A video in a web page stays in the browser; the phone controls it there.
 `services/app_player.py` reads the media session of the link-opening app once a second, only while that app is in front and a client is connected. A command from a phone looks at the foreground and the session again first, so it works for HTTP clients too.
 
 - **Session:** the MPRIS player whose program is the entry's `command[0]`. It has a video when its status is not `Stopped` and it has a title and artwork: between two videos VacuumTube shows the page's own title, "YouTube on TV", with no artwork. The last video stays for up to 4 s over that moment. Sessions are listed at most every 3 s while there is none.
+- **Whose numbers (seen on the Pi, 2026-12-30):** position and length are used only for a video first seen below 5 s, or one the hub opened with a link (it looks for that one itself, with or without a client). After next or autoplay VacuumTube reports both shifted by an unknown amount, so they are left out and there is no seek. A length of exactly 50400 s is a live stream: `live`, no position, no seek.
+- **Seeking** is `SetPosition` only, also for relative seeks. The app's `Seek` answers success, does not move and pauses the video.
 - **Controls:** `seek` (`CanSeek`, a length and a track id), `next`, `previous` (the session's own), `subtitles` and `speed_step` (the keys in `player_keys`, sent through the virtual keyboard, only while the app is in front with a video). The phone never names a key.
 - **Artwork:** Chromium gives a `file://` path. The hub reads it only if it is a small PNG or JPEG of its own user under `/tmp` or `$XDG_RUNTIME_DIR`, and serves it at `GET /api/v1/artwork/{id}` with the usual auth.
 - Titles and addresses are never logged.

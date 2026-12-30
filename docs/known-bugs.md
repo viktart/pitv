@@ -56,3 +56,17 @@ blocks a story. When one is fixed, add a regression test, then delete its entry.
   U+200D typed by `wtype`, the result is two separate emoji. Try it in Brave's address bar.
 - Android `LiveTypingField` diffs against the `text` captured at the last recomposition. If an IME delivers two
   `onValueChange` calls in one frame, typed text could be duplicated. Needs the emulator or a phone to confirm.
+
+## Performance (found 2026-12-30 on the Pi)
+
+### KB-P1: The hub is over its idle CPU budget while the YouTube app is open
+
+- **Where:** not found yet. It is not the app's output (`AsyncioProcessBackend` sends it to `/dev/null`) and not the session
+  reads of E13-S12.
+- **Measured** (`idle.py --clients 1 --admin`, percent of one core; target under 1, NFR-PERF-05): freshly restarted, no app
+  0.87; app paused in front 1.17 (build before E13-S12) and 1.23 (with it); app open behind the launcher 1.38. E13-S10
+  measured 0.98 in the paused state on 2026-12-20.
+- **Effect:** none seen. Memory is fine (66 MB of 100).
+- **Next step:** profile the hub with the app open (`py-spy` needs sudo on the Pi), starting with the foreground poll
+  (`wlrctl`) and the audio poll (`wpctl`), which both start processes.
+

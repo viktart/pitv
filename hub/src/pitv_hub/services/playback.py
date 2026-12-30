@@ -507,6 +507,7 @@ class PlaybackService:
         await self._show_loading(f"Opening in {entry.title}…")
         self._app_started[name] = time.monotonic()
         await self.hub.backends.process.spawn(argv, None, name)
+        self.app_player.expect_fresh(entry)  # what it loads now has a position of its own (E13-S12)
         self._spawn(self._watch_app_open(entry))
         log.info("play_app", extra={"app": entry.id, "host": urlsplit(url).netloc, "by": ctx.principal.name})
         return m.PlayResponse(result="opened_in_app", normalized_url=url, app=entry.id).model_dump(mode="json")
@@ -807,16 +808,19 @@ class PlaybackService:
             done = await media.play(bus)
         elif op in ("pause", "stop"):  # stop never closes the app
             done = await media.pause(bus)
-        elif op == "seek":
+        elif op in ("seek", "seek_to"):
             number = a.number()
+            if op == "seek_to" and number is None:
+                raise m.ApiError("invalid_args", "seek_to needs a position in seconds")
             if a.value is not None and number is None:
                 raise m.ApiError("invalid_args", "seek needs seconds")
-            done = await media.seek(bus, number if number is not None else float(self.cfg.seek_step_s))
-        elif op == "seek_to":
-            number = a.number()
-            if number is None:
-                raise m.ApiError("invalid_args", "seek_to needs a position in seconds")
             assert info.length is not None and info.track_id is not None  # "seek" is in controls
+            if op == "seek":
+                # Not the session's ``Seek``: VacuumTube's answers success, does not move, and pauses the video (Pi, 2026-12-30).
+                if info.position is None:
+                    raise m.ApiError("not_implemented", "This video cannot do that")
+                number = info.position + (number if number is not None else float(self.cfg.seek_step_s))
+            assert number is not None
             done = await media.set_position(bus, info.track_id, max(0.0, min(number, info.length - 1.0)))
         elif op == "next":
             done = await media.next(bus)
@@ -865,7 +869,7 @@ class PlaybackService:
             return {}
         app_in_front = self.app_player.front() is not None
         if app_in_front and (a.op in ("previous", "speed_step") or (shown == "app" and a.op != "toggle")):
-            raise m.ApiError("unavailable", "The video in the app has gone away", details={"reason": "gone"})
+            raise m.ApiError("unavailable", "No video is open in the YouTube app", details={"reason": "gone"})
         if a.op in ("previous", "speed_step"):
             raise m.ApiError("not_implemented", "Only for a video in the YouTube app")
         if a.op == "fill":

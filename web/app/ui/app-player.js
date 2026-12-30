@@ -129,6 +129,7 @@ export function mountAppStrip({ element, store, remote, haptics, openPlayer, tim
   const titleText = h('span', { class: 'app-strip-name' });
   const title = h('button', { class: 'btn quiet app-strip-title', type: 'button', onClick: openPlayer }, titleText);
   const seek = createSeekBar(store, remote, timers);
+  const live = h('span', { class: 'live', hidden: true }, 'LIVE');
   /** @param {string} name @param {string} label @param {string} text @param {() => void} fire */
   const plain = (name, label, text, fire) => {
     const button = h('button', { class: 'btn', type: 'button', 'aria-label': label, 'data-app-control': name }, text);
@@ -147,6 +148,7 @@ export function mountAppStrip({ element, store, remote, haptics, openPlayer, tim
     { class: 'app-strip-video' },
     title,
     seek.element,
+    live,
     h('div', { class: 'app-strip-buttons' }, back, play, forward, ...extras.map((e) => e.button)),
   );
   const player = h('button', { class: 'btn', type: 'button', onClick: openPlayer }, 'Now playing');
@@ -168,6 +170,7 @@ export function mountAppStrip({ element, store, remote, haptics, openPlayer, tim
     play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     back.hidden = forward.hidden = !appOffers(pb, 'seek');
     for (const { spec, button } of extras) button.hidden = !appOffers(pb, spec.control);
+    live.hidden = !pb.live;
     seek.tick();
   });
   const timer = timers.setInterval(() => {

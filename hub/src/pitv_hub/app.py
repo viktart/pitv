@@ -209,6 +209,8 @@ class HubContext:
         for svc in (self.audio_service, self.windows_service):
             if svc is not None:
                 await svc.poll_once()
+        if self.playback is not None:
+            await self.playback.app_player.refresh()  # after the foreground: the YouTube app's video is read only while in front
 
     def _render_launcher(self) -> bool:
         from .services import launcher as launcher_service

@@ -567,6 +567,7 @@ class FakeVideo:
     can_go_next: bool = True
     can_go_previous: bool = True
     track: int = 1
+    rate: float = 1.0
     since: float = 0.0  # clock time at which ``position`` was true
 
 
@@ -592,7 +593,7 @@ class FakeMedia(Recorder):
 
     def position(self, bus_name: str) -> float:
         v = self.videos[bus_name]
-        at = v.position + (self.clock() - v.since if self.found[bus_name].status == "Playing" else 0.0)
+        at = v.position + ((self.clock() - v.since) * v.rate if self.found[bus_name].status == "Playing" else 0.0)
         return max(0.0, min(at, v.length)) if v.length is not None else max(0.0, at)
 
     def _settle(self, bus_name: str) -> None:
@@ -623,6 +624,7 @@ class FakeMedia(Recorder):
             can_seek=v.can_seek,
             can_go_next=v.can_go_next,
             can_go_previous=v.can_go_previous,
+            rate=v.rate if player.status == "Playing" else 0.0,
         )
 
     async def artwork(self, art_url: str) -> bytes | None:
@@ -651,10 +653,6 @@ class FakeMedia(Recorder):
         v.position = max(0.0, min(position, v.length)) if v.length is not None else max(0.0, position)
         v.since = self.clock()
         return True
-
-    async def seek(self, bus_name: str, offset: float) -> bool:
-        self._rec("seek", bus_name, offset)
-        return bus_name in self.videos and self._move(bus_name, self.position(bus_name) + offset)
 
     async def set_position(self, bus_name: str, track_id: str, position: float) -> bool:
         self._rec("set_position", bus_name, track_id, position)

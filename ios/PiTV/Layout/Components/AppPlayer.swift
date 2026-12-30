@@ -78,7 +78,8 @@ struct AppStrip: View {
     }
 }
 
-/// The position, and a slider when the video can be seeked. `compact` puts the times beside it, for the strip.
+/// The position, and a slider when the video can be seeked. `compact` puts the times beside it, for the strip. A live stream
+/// says so; a video whose position the hub cannot tell shows nothing.
 struct AppSeekBar: View {
     @Environment(AppModel.self) private var model
     let playback: PlaybackState
@@ -86,7 +87,9 @@ struct AppSeekBar: View {
     @State private var scrub: Double?
 
     var body: some View {
-        if let duration = playback.duration, duration > 0 {
+        if playback.live {
+            Text("LIVE").font(.caption.bold()).foregroundStyle(Theme.danger).frame(minHeight: 34)
+        } else if let duration = playback.duration, duration > 0 {
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
                 let shown = scrub ?? model.displayPosition(at: ctx.date) ?? 0
                 let elapsed = Text(TimeFormat.clock(shown))

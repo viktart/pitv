@@ -662,7 +662,7 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 
 ## ADR-024 — The YouTube app as a third player: MPRIS and the app's own shortcuts
 
-**Status.** Proposed 2026-12-28 (owner request). Built with fakes the same day (E13-S12). It becomes Accepted when the spike in E13-S12 part A has run: only its read-only part has, because a video was playing.
+**Status.** Accepted 2026-12-30: the spike ran on the Pi (findings below) and the design holds with the changes listed there. Decision 4's example no longer applies to speed, which the hub can read.
 
 **Context.** ADR-022 left the YouTube app (VacuumTube) without now-playing data: the phone has a play/pause toggle and the D-pad. The owner wants more convenient controls. Read-only checks on the Pi (VacuumTube 2.1.1, 2026-12-28) showed that the app's MPRIS session has the title, artist, artwork, length and position, and reports that it can seek and go to the next and previous video. Its minimum and maximum rate are both 1, so MPRIS offers no speed. VacuumTube's source has shortcuts for subtitles (`C`) and speed (`A`, `D`, `P`).
 
@@ -680,6 +680,15 @@ Setup: a test page served by the Pi on http 8766 / https 8767 over Wi-Fi. Phones
 - **Artwork** is a `file:///tmp/.org.chromium.Chromium.*` PNG, 150x112, about 27 KB, mode 0600. A phone cannot open it, so the hub serves it (authenticated, `GET /api/v1/artwork/{id}`). It is small, so it looks soft in the full player.
 - **End of a video:** YouTube goes on to the next one and the session never says `Stopped`. For a second or two it shows the title "YouTube on TV" (the page's), no artwork, position 0 and already the next length. So a video needs artwork too, and the last one is held for 4 s.
 - **Position** advanced correctly while playing. `Rate`, `MinimumRate` and `MaximumRate` were 1.
+
+**Findings, second part (same Pi, 2026-12-30, with the hub deployed; each seen in a TV screenshot or in the position).**
+- **`SetPosition` works**, paused and playing, and YouTube's own bar agrees. **`Seek` does not:** it answers success, does not move and pauses the video. The hub never calls it.
+- **Position and length are wrong after the app changes video by itself.** After `next` and after picking from "Up next", both were shifted by the same amount (1089 s and 1170 s on videos of 862 s and 808 s), while `SetPosition` takes time within the video. The shift cannot be read from the session and does not follow from the old video's position. A link opened through `--deeplink` has no shift, also in a running app and when YouTube resumes it part-way. **So** position, length and seek are offered only for a video first seen below 5 s or opened by the hub.
+- **`Rate` follows the app's speed keys** (1.0 → 1.5, position 15 s in 10 s; 0 while paused). The hub reports it as `speed`.
+- **Shortcuts** `A`, `D`, `P` work during playback. `C` turns subtitles on and off; when the app starts with them on, the first `C` does nothing.
+- **When a video ends for the phone:** YouTube's home screen and an error screen report `Stopped`, so the player leaves at once. On the "Up next" screen the session stays `Paused` with the old video.
+- **Live streams** (two checked) reported a length of 50400 s and a position near 46800 s; a seek by those numbers went somewhere else. The hub shows them as live, without position or seek. A real video of exactly 14 h would be treated the same.
+- **`Next`** goes to the next video. **`Previous`** did not leave the current video in either try.
 
 **Alternatives considered.**
 - *YouTube's Lounge API* (the protocol behind casting; the `pyytlounge` library has seek, speed, subtitles and skip ad): commands go through `www.youtube.com/api/lounge`, so this breaks NFR-PRIV-01 for the hub. It is also undocumented, and that library has no quality or audio choice. Rejected.

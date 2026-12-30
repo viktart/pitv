@@ -1,11 +1,11 @@
 # Owner TODO: things that need you
 
-## START HERE: 2026-12-28, YouTube app controls (E13-S12) are built, not yet on the Pi
+## START HERE: 2026-12-30, YouTube app controls (E13-S12) are on the Pi
 
-1. **Tell Claude when the TV is free** (nobody watching, about 20 minutes, someone able to look at it). Claude then runs the rest of the spike (seek, next, previous, and the `C`/`A`/`D`/`P` keys, during a video, an ad, a live stream, a Short and on the home screen), deploys the hub and checks it with `wsclient.py`. A deploy closes the YouTube app.
-2. **Put the new apps on your phones** after that: Android `./gradlew :app:installDebug`; iPhone from Xcode (`cd ios && xcodegen generate`).
-3. **Check** (`testing.md` 5.3): the strip, the full player, the lock-screen card and Android notification, VoiceOver/TalkBack on the new buttons. `tools/test-e2e.sh --ios --only test06c_YouTubeAppControls`, `tools/test-e2e.sh --android --only t09c_youTubeAppControls`, `tools/test-e2e.sh --guided --only youtube-app-controls`.
-4. **Use it for an evening** and say whether the strip is in the right place.
+1. **Put the new apps on your phones:** Android `./gradlew :app:installDebug`; iPhone from Xcode (`cd ios && xcodegen generate`).
+2. **Check** (`testing.md` 5.3): send a YouTube link with "Open in YouTube", then the strip, the full player, the lock-screen card and Android notification, VoiceOver/TalkBack on the new buttons. `tools/test-e2e.sh --ios --only test06c_YouTubeAppControls`, `tools/test-e2e.sh --android --only t09c_youTubeAppControls`, `tools/test-e2e.sh --guided --only youtube-app-controls`.
+3. **Use it for an evening** and say whether the strip is in the right place, and whether losing the seek bar after autoplay bothers you. If it does, that is a reason to approve E13-S13 (ADR-025).
+4. **Decision: the hub's CPU with YouTube open** is 1.2 % of a core against a budget of 1 % (`known-bugs.md` KB-P1; it was so before E13-S12). Accept it, or have it profiled.
 
 ## Earlier: 2026-12-22, page video (E13-S11) is built
 

@@ -551,6 +551,10 @@ label {
   gap: 0.125rem;
 }
 
+.app-strip-video .live {
+  align-self: center;
+}
+
 .app-strip-hint {
   margin: 0;
   text-align: center;

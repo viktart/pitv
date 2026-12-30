@@ -93,6 +93,14 @@ def open_video(media: FakeMedia, windows: FakeWindows, **kw: Any) -> str:
     return bus
 
 
+async def watching(hub: HubContext, media: FakeMedia, windows: FakeWindows, position: float, **kw: Any) -> str:
+    """A video the hub saw start, now at ``position``: its numbers can be trusted."""
+    bus = open_video(media, windows, **kw)
+    await look(hub)
+    media.videos[bus].position, media.videos[bus].since = position, media.clock()
+    return bus
+
+
 def pressed(keys: FakeInput) -> list[str]:
     return [args[0] for kind, args in keys.events if kind == "key"]
 
@@ -101,7 +109,7 @@ def pressed(keys: FakeInput) -> list[str]:
 
 
 async def test_the_video_of_the_app_in_front_is_what_plays(hub: HubContext, media: FakeMedia, windows: FakeWindows) -> None:
-    open_video(media, windows, position=12.0)
+    await watching(hub, media, windows, 12.0)
     state = await look(hub)
     assert state.player == "app" and state.status == "playing" and not state.paused
     assert state.item is not None and (state.item.id, state.item.url, state.item.title, state.item.source) == ("app", "", TITLE, "app")
@@ -184,7 +192,7 @@ async def test_stop_pauses_and_never_closes_the_app(hub: HubContext, media: Fake
 
 
 async def test_seek_and_seek_to(hub: HubContext, media: FakeMedia, windows: FakeWindows) -> None:
-    bus = open_video(media, windows, position=100.0)
+    bus = await watching(hub, media, windows, 100.0)
     await op(hub, "pause")
     await op(hub, "seek", -10)
     assert media.position(bus) == 90.0 and shown(hub).position == 90.0
@@ -304,7 +312,7 @@ async def test_the_phones_play_pauses_mpv_first(hub: HubContext, media: FakeMedi
 async def test_scrubbing_moves_the_apps_video(
     hub: HubContext, media: FakeMedia, windows: FakeWindows, clock: ManualClock
 ) -> None:
-    bus = open_video(media, windows, position=100.0)
+    bus = await watching(hub, media, windows, 100.0)
     await op(hub, "scrub", {"phase": "begin", "position": 100})
     assert media.found[bus].status == "Paused"
     before = len(windows.called("focused_app_id"))
@@ -497,14 +505,12 @@ async def test_commands_go_to_busctl_as_argv(hub: HubContext) -> None:
     assert isinstance(procs, FakeProcess)
     backend = mpris.BusctlMediaBackend(procs)
     bus = "org.mpris.MediaPlayer2.chromium.instance1"
-    assert await backend.seek(bus, -10)
     assert await backend.set_position(bus, "/org/chromium/Track1", 12.5)
     assert await backend.play(bus) and await backend.next(bus) and await backend.previous(bus) and await backend.pause(bus)
     head = ["busctl", "--user", "call", "--", bus, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player"]
     argvs = [list(c[0]) for c in procs.called("run")]
-    assert argvs[0] == [*head, "Seek", "x", "-10000000"]
-    assert argvs[1] == [*head, "SetPosition", "ox", "/org/chromium/Track1", "12500000"]
-    assert [a[-1] for a in argvs[2:]] == ["Play", "Next", "Previous", "Pause"]
+    assert argvs[0] == [*head, "SetPosition", "ox", "/org/chromium/Track1", "12500000"]
+    assert [a[-1] for a in argvs[1:]] == ["Play", "Next", "Previous", "Pause"]
     assert not await backend.set_position(bus, "not a path", 1)
     procs.default_result = RunResult(1, "gone")
     assert not await backend.play(bus)
@@ -541,3 +547,78 @@ async def test_the_video_stays_over_the_moment_between_two_videos(
     await look(hub)
     clock.advance(5)
     assert (await look(hub)).player == "mpv"
+
+
+async def test_a_relative_seek_never_uses_the_sessions_seek(hub: HubContext, media: FakeMedia, windows: FakeWindows) -> None:
+    """On the Pi (2026-12-30) VacuumTube's ``Seek`` answered success, did not move and paused the video. ``SetPosition`` works."""
+    bus = await watching(hub, media, windows, 100.0)
+    await op(hub, "seek", 10)
+    assert not media.called("seek"), "it pauses the video and does not move"
+    assert media.found[bus].status == "Playing" and media.position(bus) == pytest.approx(110.0, abs=1)
+    await op(hub, "seek", -500)
+    assert media.position(bus) == pytest.approx(0.0, abs=1), "not before the start"
+
+
+async def test_a_video_the_app_went_on_to_by_itself_has_no_position_or_seek(
+    hub: HubContext, media: FakeMedia, windows: FakeWindows, keys: FakeInput
+) -> None:
+    """On the Pi (2026-12-30), after next or autoplay the session counts on from the old video: position and length were both
+    1089 s too big, while ``SetPosition`` takes time within the video. A seek from those numbers lands anywhere."""
+    bus = open_video(media, windows)
+    await look(hub)
+    media.set_video(bus, FakeVideo(title="The Next One", art_url=ART, position=1089.0, length=1951.0, track=2))
+    state = await look(hub)
+    assert state.item is not None and state.item.title == "The Next One"
+    assert (state.position, state.duration) == (None, None)
+    assert state.app_player is not None and state.app_player.controls == ["next", "previous", "subtitles", "speed_step"]
+    for name, value in (("seek", -10), ("seek_to", 30)):
+        assert (await refused(hub, name, value)).code == "not_implemented", name
+    assert not media.called("set_position")
+    await op(hub, "subtitles")
+    assert pressed(keys) == ["KEY_C"], "the rest still works"
+    assert (await look(hub)).duration is None, "and stays so while the position runs"
+
+
+async def test_a_link_the_hub_opened_is_trusted_wherever_youtube_resumes_it(
+    hub: HubContext, media: FakeMedia, windows: FakeWindows, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("pitv_hub.services.app_player.EXPECT_POLL_S", 0.01)
+    await cmd(hub, "play", url="https://www.youtube.com/watch?v=abc", mode="app")
+    open_video(media, windows, position=617.0)
+    await asyncio.sleep(0.08)  # no phone is connected: the hub looks by itself after opening a link
+    state = await look(hub)
+    assert (state.position, state.duration) == (617.0, 1000.0)
+    assert state.app_player is not None and "seek" in state.app_player.controls
+
+
+async def test_the_speed_is_the_one_the_session_reports(
+    hub: HubContext, media: FakeMedia, windows: FakeWindows, clock: ManualClock
+) -> None:
+    bus = open_video(media, windows)
+    await look(hub)
+    media.videos[bus].rate = 1.5
+    clock.advance(10)
+    state = await look(hub)
+    assert state.speed == 1.5 and state.position == 15.0
+    await op(hub, "pause")
+    assert shown(hub).speed == 1.0, "a paused session says 0"
+
+
+async def test_a_live_stream_is_live_and_cannot_be_seeked(hub: HubContext, media: FakeMedia, windows: FakeWindows) -> None:
+    """On the Pi (2026-12-30) live streams reported 50400 s whatever they were, and a seek back 10 minutes went somewhere else."""
+    await cmd(hub, "play", url="https://www.youtube.com/watch?v=abc", mode="app")
+    open_video(media, windows, position=46815.0, length=50400.0)
+    state = await look(hub)
+    assert state.live and (state.position, state.duration) == (None, None)
+    assert state.app_player is not None and "seek" not in state.app_player.controls
+    assert (await refused(hub, "seek", -600)).code == "not_implemented"
+
+
+async def test_a_phone_that_connects_is_told_the_state_as_it_is_now(hub: HubContext, media: FakeMedia, windows: FakeWindows) -> None:
+    """Without a client nothing follows the session, so what was published last can be old (seen on the Pi: "playing" after a pause)."""
+    bus = open_video(media, windows)
+    await look(hub)
+    await media.pause(bus)  # with the TV's remote, while no phone is connected
+    assert shown(hub).status == "playing"
+    await hub.refresh_live_state()
+    assert shown(hub).status == "paused"

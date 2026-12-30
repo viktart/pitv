@@ -68,6 +68,7 @@ def parse_info(props: dict[str, Any]) -> MediaInfo:
     artist = ", ".join(a for a in artists if isinstance(a, str) and a) if isinstance(artists, list) else ""
     title, art, track = meta.get("xesam:title"), meta.get("mpris:artUrl"), meta.get("mpris:trackid")
     length = _seconds(meta.get("mpris:length"))
+    rate = props.get("Rate")
     return MediaInfo(
         status=cast("Literal['Playing', 'Paused', 'Stopped']", status) if status in _STATUSES else "Stopped",
         position=_seconds(props.get("Position")),
@@ -79,6 +80,7 @@ def parse_info(props: dict[str, Any]) -> MediaInfo:
         can_seek=props.get("CanSeek") is True,
         can_go_next=props.get("CanGoNext") is True,
         can_go_previous=props.get("CanGoPrevious") is True,
+        rate=float(rate) if isinstance(rate, (int, float)) else 1.0,
     )
 
 
@@ -209,7 +211,7 @@ class BusctlMediaBackend:
 
     async def _call(self, bus_name: str, method: str, *args: str) -> bool:
         self._check(bus_name)
-        # "--": a negative seek offset is an argument, not an option
+        # "--": nothing after it is read as an option
         argv = ["busctl", "--user", "call", "--", bus_name, _PATH, _IFACE, method, *args]
         res = await self._process.run(argv, timeout=_TIMEOUT_S)
         if res.exit_code != 0:
@@ -221,9 +223,6 @@ class BusctlMediaBackend:
 
     async def play(self, bus_name: str) -> bool:
         return await self._call(bus_name, "Play")
-
-    async def seek(self, bus_name: str, offset: float) -> bool:
-        return await self._call(bus_name, "Seek", "x", str(round(offset * 1_000_000)))
 
     async def set_position(self, bus_name: str, track_id: str, position: float) -> bool:
         if not _OBJECT_PATH.match(track_id):
